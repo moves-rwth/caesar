@@ -1,4 +1,4 @@
-// RUN: @caesar verify @file --werr --quantifier-instantiation mbqi --timeout 10
+// RUN: @caesar verify @file --werr --timeout 10
 
 // The generator and countdown each have finite expected runtime.
 // Their composition has infinite expected runtime but terminates almost surely.

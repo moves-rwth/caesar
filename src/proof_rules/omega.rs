@@ -1,19 +1,15 @@
-//! Encode omega-invariant proof rules for loop expectations.
+//! Encode `@omega_invariant` for lower and upper bounds on loop expectations.
 //!
-//! @omega_invariant takes the arguments:
-//!
-//! - `free_variable`: the variable that is used in the omega invariant
-//! - `omega_inv`: the omega invariant of the loop
-//! - `terminator` (optional): the terminator of the loop unfolding in the base case, inferred from the calculus when omitted
-//!
+//! The annotation binds a natural-number index in the invariant expression.
+//! The optional terminator gives the body postexpectation at index zero.
 
 use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
-        QuantOpKind, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl,
-        VarKind, util::VariableCollector, visit::VisitorMut,
+        BinOpKind, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
+        QuantOpKind, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -23,14 +19,15 @@ use crate::{
         AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call_with_optional_args,
     },
     proof_rules::calculus::{ApproximationKind, FixpointKind},
+    slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
-        default_fixpoint_kind_from_terminator, encode_iter, hey_const, intrinsic_param,
-        select_terminator, terminator_mismatch_diagnostic,
+        default_fixpoint_kind_from_terminator, encode_iter, encode_iteration_post,
+        encode_loop_spec, intrinsic_param, select_terminator, terminator_mismatch_diagnostic,
     },
 };
 
@@ -44,14 +41,14 @@ impl OmegaInvAnnotation {
         // TODO: replace the dummy span with a proper span
         let name = Ident::with_dummy_file_span(Symbol::intern("omega_invariant"), file);
 
-        let omega_inv_param = intrinsic_param(file, "omega_inv", TyKind::EUReal, false);
-        let free_var_param = intrinsic_param(file, "free_variable", TyKind::UInt, false);
+        let index_param = intrinsic_param(file, "index", TyKind::UInt, false);
+        let invariant_param = intrinsic_param(file, "invariant", TyKind::EUReal, false);
         let terminator_param = intrinsic_param(file, "terminator", TyKind::SpecTy, false);
 
         let anno_decl = AnnotationDecl {
             name,
             inputs: Spanned::with_dummy_file_span(
-                vec![free_var_param, omega_inv_param, terminator_param],
+                vec![index_param, invariant_param, terminator_param],
                 file,
             ),
             span: Span::dummy_file_span(file),
@@ -84,8 +81,8 @@ impl Encoding for OmegaInvAnnotation {
         let (invariant_args, terminator_args) = args.split_at_mut(args.len().min(2));
         resolve.with_subscope(|resolve| {
             let mut args_iter = invariant_args.iter_mut();
-            if let Some(free_var) = args_iter.next() {
-                if let ExprKind::Var(var_ref) = &free_var.kind {
+            if let Some(index) = args_iter.next() {
+                if let ExprKind::Var(var_ref) = &index.kind {
                     let var_decl = VarDecl {
                         name: *var_ref,
                         ty: TyKind::UInt,
@@ -95,7 +92,7 @@ impl Encoding for OmegaInvAnnotation {
                     };
                     resolve.declare(DeclKind::VarDecl(DeclRef::new(var_decl)))?;
                 } else {
-                    return Err(ResolveError::NotIdent(free_var.span));
+                    return Err(ResolveError::NotIdent(index.span));
                 }
             }
             resolve.visit_exprs(args_iter.into_slice())
@@ -137,13 +134,12 @@ impl Encoding for OmegaInvAnnotation {
         mut enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let span = enc_env.call_span;
-        let free_var = &args[0];
-        let omega_inv = &args[1];
-        let explicit_terminator = args.get(2);
-        let ExprKind::Var(omega_var) = &free_var.kind else {
+        let ExprKind::Var(index) = &args[0].kind else {
             unreachable!("error should have been caught during resolve")
         };
-        let omega_var = *omega_var;
+        let index = *index;
+        let invariant = &args[1];
+        let explicit_terminator = args.get(2);
 
         // The calculus determines the approximation, including when refuting a bound.
         let semantics = infer_fixpoint_kind(self, enc_env.calculus, enc_env.direction, args);
@@ -153,37 +149,17 @@ impl Encoding for OmegaInvAnnotation {
         };
         enc_env.direction = direction;
 
-        let havoc_vars = VariableCollector::from_stmt(inner_stmt)
-            .free_modified()
-            .collect();
-
         let builder = ExprBuilder::new(span);
         let terminator = select_terminator(semantics, explicit_terminator, builder);
         let diagnostic =
             terminator_mismatch_diagnostic(self.name(), semantics, explicit_terminator, builder);
-        let base_case =
-            encode_base_case(tcx, &enc_env, inner_stmt, omega_var, omega_inv, &terminator);
-        let induction_step = encode_induction_step(tcx, &enc_env, inner_stmt, omega_var, omega_inv);
-        let conditions = match direction {
-            Direction::Down => StmtKind::Demonic(base_case, induction_step),
-            Direction::Up => StmtKind::Angelic(base_case, induction_step),
-        };
-
-        // Quantify only the invariant so the solver can simplify the proof obligations separately.
-        let bound = ExprBuilder::new(span).quant(
-            match direction {
-                Direction::Down => QuantOpKind::Sup,
-                Direction::Up => QuantOpKind::Inf,
-            },
-            [omega_var],
-            omega_inv.clone(),
-        );
-        let stmts = vec![
-            // Evaluate the bound at loop entry before havocing the modified variables.
-            Spanned::new(span, StmtKind::Assert(direction, bound)),
-            Spanned::new(span, StmtKind::Havoc(direction, havoc_vars)),
-            Spanned::new(span, conditions),
-        ];
+        let mut stmts = encode_omega_spec(&enc_env, inner_stmt, index, invariant);
+        let body_post = omega_body_post(tcx, span, index, invariant, terminator);
+        let relation = direction.map("≰", "≱");
+        let inductivity_message =
+            format!("ω-invariant might not be inductive (I({index}) {relation} 𝚽(I({index} - 1)))");
+        let post = encode_iteration_post(span, &body_post, direction, tcx, &inductivity_message);
+        stmts.push(encode_iter(&enc_env, inner_stmt, post).unwrap());
 
         Ok(GeneratedEncoding {
             block: Spanned::new(span, stmts),
@@ -201,69 +177,58 @@ impl Encoding for OmegaInvAnnotation {
     }
 }
 
-/// Check I_0 <= Phi_f(terminator), or Psi_f(terminator) <= I_0 for greatest fixed points.
-fn encode_base_case(
-    tcx: &TyCtx,
+/// Assert the supremum or infimum at loop entry and check the invariant at an arbitrary index.
+fn encode_omega_spec(
     enc_env: &EncodingEnvironment,
     loop_stmt: &Stmt,
     index: Ident,
     invariant: &Expr,
-    terminator: &Expr,
-) -> Block {
+) -> Vec<Stmt> {
     let span = enc_env.call_span;
     let direction = enc_env.direction;
-    let builder = ExprBuilder::new(span);
-    let initial_invariant = builder.subst(invariant.clone(), [(index, builder.uint(0))]);
-
-    let iteration = encode_iter(
-        enc_env,
-        loop_stmt,
-        hey_const(span, terminator, direction, tcx).into(),
-    )
-    .unwrap();
-
-    Spanned::new(
-        span,
-        vec![
-            Spanned::new(span, StmtKind::Validate(direction)),
-            Spanned::new(span, StmtKind::Assume(direction, initial_invariant)),
-            iteration,
-        ],
-    )
+    let quantifier = direction.map(QuantOpKind::Sup, QuantOpKind::Inf);
+    let bound = ExprBuilder::new(span).quant(quantifier, [index], invariant.clone());
+    let variables = VariableCollector::from_stmt(loop_stmt)
+        .free_modified()
+        .chain([index])
+        .collect();
+    let [assert, havoc, validate, assume] =
+        encode_loop_spec(span, &bound, variables, invariant, direction);
+    let relation = direction.map("≰", "≱");
+    let entry_message = format!(
+        "pre might not entail the loop-entry bound (pre {relation} {} {index}. I({index}))",
+        quantifier.as_str()
+    );
+    vec![
+        wrap_with_error_message(assert, &entry_message),
+        havoc,
+        validate,
+        wrap_with_success_message(assume, "ω-invariant not necessary for inductivity"),
+    ]
 }
 
-/// Check I_{n+1} <= Phi_f(I_n) for every n, or the dual inequality.
-fn encode_induction_step(
+/// The body postexpectation is I(n - 1), with I(-1) equal to the terminator.
+fn omega_body_post(
     tcx: &TyCtx,
-    enc_env: &EncodingEnvironment,
-    loop_stmt: &Stmt,
+    span: Span,
     index: Ident,
     invariant: &Expr,
-) -> Block {
-    let span = enc_env.call_span;
-    let direction = enc_env.direction;
+    terminator: Expr,
+) -> Expr {
     let builder = ExprBuilder::new(span);
-    let next_index = builder.binary(
-        BinOpKind::Add,
-        Some(TyKind::UInt),
-        builder.var(index, tcx),
-        builder.uint(1),
+    let n = builder.var(index, tcx);
+    let is_zero = builder.binary(
+        BinOpKind::Eq,
+        Some(TyKind::Bool),
+        n.clone(),
+        builder.uint(0),
     );
-    let next_invariant = builder.subst(invariant.clone(), [(index, next_index)]);
-    let iteration = encode_iter(
-        enc_env,
-        loop_stmt,
-        hey_const(span, invariant, direction, tcx).into(),
-    )
-    .unwrap();
-
-    Spanned::new(
-        span,
-        vec![
-            Spanned::new(span, StmtKind::Havoc(direction, vec![index])),
-            Spanned::new(span, StmtKind::Validate(direction)),
-            Spanned::new(span, StmtKind::Assume(direction, next_invariant)),
-            iteration,
-        ],
+    let previous_index = builder.binary(BinOpKind::Sub, Some(TyKind::UInt), n, builder.uint(1));
+    let previous_invariant = builder.subst(invariant.clone(), [(index, previous_index)]);
+    builder.ite(
+        invariant.ty.clone(),
+        is_zero,
+        terminator,
+        previous_invariant,
     )
 }

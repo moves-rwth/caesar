@@ -201,7 +201,7 @@ fn test_explicit_terminator_expressions_are_preserved() {
         );
         let (result, mut server) = single_desugar_test_with_werr(&source, false);
         let result = result.unwrap();
-        assert!(result.contains("assert (x + cast(EUReal, 2))"), "{result}");
+        assert!(result.contains("(x + cast(EUReal, 2))"), "{result}");
         assert_eq!(server.diagnostics.len(), 1);
         let diagnostic = server.diagnostics.pop().unwrap();
         assert_eq!(diagnostic.kind(), ReportKind::Warning);
@@ -307,10 +307,7 @@ fn test_omega_terminator_uses_outer_scope() {
     let (result, server) = single_desugar_test_with_werr(source, false);
     let result = result.unwrap();
     assert_eq!(server.diagnostics.len(), 1);
-    assert!(
-        result.contains("assert cast(EUReal, ite(n, 2, 3))"),
-        "{result}"
-    );
+    assert!(result.contains("cast(EUReal, ite(n, 2, 3))"), "{result}");
 }
 
 #[test]
@@ -320,29 +317,20 @@ fn test_omega_transform() {
             proc main() -> () {
                 var x: UInt
                 {
+                    @error_msg("pre might not entail the loop-entry bound (pre ≰ sup n. I(n))")
                     assert sup n. [(n > x)]
-                    havoc x
-                    if ⊓ {
-                        validate
-                        assume ([(n > x)])[n -> 0]
-                        if (1 <= x) {
-                            x = (x - 1)
-                            assert cast(EUReal, 0)
-                            assume cast(EUReal, 0)
-                        } else {
-
-                        }
+                    havoc x, n
+                    validate
+                    @success_msg("ω-invariant not necessary for inductivity")
+                    assume [(n > x)]
+                    if (1 <= x) {
+                        x = (x - 1)
+                        @error_msg("ω-invariant might not be inductive (I(n) ≰ 𝚽(I(n - 1)))")
+                        assert ite((n == 0), cast(EUReal, 0), ([(n > x)])[n -> (n - 1)])
+                        @success_msg("while could be an if statement")
+                        assume cast(EUReal, 0)
                     } else {
-                        havoc n
-                        validate
-                        assume ([(n > x)])[n -> (n + 1)]
-                        if (1 <= x) {
-                            x = (x - 1)
-                            assert [(n > x)]
-                            assume cast(EUReal, 0)
-                        } else {
 
-                        }
                     }
                 }
             }
@@ -431,6 +419,33 @@ fn assert_omega_counterexample(source: &str) -> String {
 }
 
 #[test]
+fn test_omega_error_slice_identifies_the_failed_obligation() {
+    let inductivity_message = "ω-invariant might not be inductive (I(k) ≰ 𝚽(I(k - 1)))";
+    for (invariant, message, witness) in [
+        (
+            "0",
+            "pre might not entail the loop-entry bound (pre ≰ sup k. I(k))",
+            None,
+        ),
+        ("1", inductivity_message, Some("bound variable k is 0")),
+        (
+            "[k > 0]",
+            inductivity_message,
+            Some("bound variable k is 1"),
+        ),
+    ] {
+        let source = format!(
+            "@wp proc main() -> () pre 1 post 0 {{ @omega_invariant(k, {invariant}) while true {{}} }}"
+        );
+        let diagnostics = assert_omega_counterexample(&source);
+        assert!(diagnostics.contains(message), "{diagnostics}");
+        if let Some(witness) = witness {
+            assert!(diagnostics.contains(witness), "{diagnostics}");
+        }
+    }
+}
+
+#[test]
 fn test_omega_wlp_refutation_uses_greatest_fixed_point() {
     let diagnostics = assert_omega_counterexample(
         r#"
@@ -466,7 +481,7 @@ fn test_omega_wp_refutation_uses_least_fixed_point() {
 
 #[test]
 fn test_omega_unbounded_upper_bound_starts_at_top() {
-    assert_omega_counterexample(
+    let diagnostics = assert_omega_counterexample(
         r#"
             coproc main() -> ()
                 pre 1
@@ -476,6 +491,10 @@ fn test_omega_unbounded_upper_bound_starts_at_top() {
                 while true {}
             }
         "#,
+    );
+    assert!(
+        diagnostics.contains("ω-invariant might not be inductive (I(n) ≱ 𝚽(I(n - 1)))"),
+        "{diagnostics}"
     );
 }
 

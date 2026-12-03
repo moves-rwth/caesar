@@ -82,6 +82,17 @@ const eMatching = ['--quantifier-instantiation', 'e-matching'];
 // Within each group, examples appear in this order.
 export const examples = [
   {
+    id: 'classical-loop-variant',
+    group: 'random-walks',
+    category: 'boolean',
+    title: 'Countdown to a Lower Bound',
+    summary: 'Prove that a countdown reaches its lower bound using the counter as a loop variant.',
+    topics: ['termination'],
+    variants: [
+      variant('countdown', 'Countdown with a loop variant', 'tests/loop-rules/omega_invariants/classical-variant.heyvl', ['omega-invariants'], ['--werr']),
+    ],
+  },
+  {
     id: 'geometric-loop',
     group: 'random-walks',
     papers: ["batz-2021", "hark-2020"],
@@ -96,6 +107,7 @@ export const examples = [
       variant('invariant', 'Expected number of tails: upper bound by Park induction', 'tests/loop-rules/induction/geometric.heyvl', ['invariants']),
       variant('k-induction', 'Expected number of tails: upper bound by 2-induction', 'tests/loop-rules/k_induction/geo1.heyvl', ['k-induction']),
       variant('optional-stopping', 'Expected number of tails: lower bound by optional stopping', 'tests/loop-rules/ost2019/annotated.heyvl', ['optional-stopping']),
+      variant('omega-invariant', 'Probability of eventually seeing heads', 'tests/loop-rules/omega_invariants/first-heads.heyvl', ['omega-invariants'], ['--werr']),
       variant('refutation', 'Refuting the upper bound of 0.99 tails', 'tests/loop-rules/bmc/refute-geo2_bmc.heyvl', ['unrolling'], ['--slice-error-first'], 'refutation'),
       variant('recursive', 'Expected number of tails: recursive specification', 'tests/case-studies/geo-recursive.heyvl', ['recursion']),
     ],
@@ -183,7 +195,7 @@ export const examples = [
       "Their composition terminates almost surely but has infinite expected runtime.",
     topics: ['runtime', 'expectation', 'termination'],
     detailSlug: 'runtime-composition',
-    variants: [variant('main', 'Finite component runtimes and arbitrary lower bounds on composed runtime', 'tests/case-studies/ert-composition.heyvl', ['invariants', 'omega-invariants'], ['--werr', '--quantifier-instantiation', 'mbqi', '--timeout', '10'])],
+    variants: [variant('main', 'Finite component runtimes and arbitrary lower bounds on composed runtime', 'tests/case-studies/ert-composition.heyvl', ['invariants', 'omega-invariants'], ['--werr', '--timeout', '10'])],
   },
   {
     id: 'tortoise-hare',

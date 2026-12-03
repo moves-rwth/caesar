@@ -26,7 +26,10 @@ use crate::{
 
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding,
-    util::{encode_extend, encode_iter, encode_loop_spec, hey_const, intrinsic_param, lit_u128},
+    util::{
+        encode_extend, encode_iter, encode_iteration_post, encode_loop_spec, hey_const,
+        intrinsic_param, lit_u128,
+    },
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
@@ -296,7 +299,8 @@ fn encode_induction_spec(
         Direction::Up => "pre ≱ I",
     };
     let error_msg = format!("pre might not entail the invariant ({error_condition})");
-    let [assert, havoc, validate, assume] = encode_loop_spec(span, invariant, variables, direction);
+    let [assert, havoc, validate, assume] =
+        encode_loop_spec(span, invariant, variables, invariant, direction);
     vec![
         wrap_with_error_message(assert, &error_msg),
         havoc,
@@ -317,9 +321,5 @@ fn park_iteration_terminator(
         Direction::Up => "I ≱ 𝚽(I)",
     };
     let error_msg = format!("invariant might not be inductive ({error_condition})");
-    let [assert, assume] = hey_const(span, expr, direction, tcx);
-    vec![
-        wrap_with_error_message(assert, &error_msg),
-        wrap_with_success_message(assume, "while could be an if statement"),
-    ]
+    encode_iteration_post(span, expr, direction, tcx, &error_msg)
 }

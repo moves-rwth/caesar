@@ -1,0 +1,13 @@
+// RUN: @caesar verify @file --werr
+
+@wp
+proc first_heads(k: UInt) -> ()
+    pre k / (k + 1)
+    post 1
+{
+    var heads: Bool = false
+    @omega_invariant(n, ite(heads, 1, n / (n + 1)))
+    while !heads {
+        heads = flip(0.5)
+    }
+}
