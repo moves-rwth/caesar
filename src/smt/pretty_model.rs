@@ -1,6 +1,6 @@
 //! Pretty-printing an SMT model.
 
-use std::{collections::BTreeMap, fmt::Display, rc::Rc};
+use std::{collections::BTreeMap, rc::Rc};
 
 use itertools::Itertools;
 use z3rro::model::{InstrumentedModel, ModelConsistency, SmtEval, SmtEvalError};
@@ -69,40 +69,35 @@ pub fn pretty_vc_value<'smt, 'ctx>(
     model: &InstrumentedModel<'ctx>,
     slice_model: &SliceModel,
 ) -> Doc {
-    let original_program_vc = if slice_model.count_sliced_stmts() == 0 {
-        vc_expr.expr.clone()
-    } else {
-        // reconstruct the original program's vc by substituting the slice
-        // variables by `true`.
-        let builder = ExprBuilder::new(Span::dummy_span());
-        let expr_true = builder.bool_lit(true);
-        let subst_expr = builder.subst_by(
-            vc_expr.expr.clone(),
-            slice_model.iter_variables(),
-            |_ident| expr_true.clone(),
-        );
-        let mut res = subst_expr;
-
-        // The limit error is not handled here, therefore discard the result
-        apply_subst(translate.ctx.tcx(), &mut res, &LimitsRef::new(None, None)).unwrap();
-
-        res
+    // Substitute the slice choices before Z3 can complete an omitted Boolean flag to false.
+    let mut pre_quantity = |force_enabled: &[Ident]| {
+        let mut expr = vc_expr.expr.clone();
+        if !force_enabled.is_empty() {
+            let builder = ExprBuilder::new(Span::dummy_span());
+            let enabled = builder.bool_lit(true);
+            expr = builder.subst_by(expr, force_enabled.iter().copied(), |_| enabled.clone());
+            apply_subst(translate.ctx.tcx(), &mut expr, &LimitsRef::new(None, None)).unwrap();
+        }
+        let value = translate.t_symbolic(&expr);
+        pretty_eval_result(value.eval_for_display(translate.ctx, model))
     };
-
-    let mut lines = vec![];
-
-    let ast = translate.t_symbolic(&original_program_vc);
-    let value = ast.eval(model);
-    let res = pretty_eval_result(value);
-    lines.push(
-        Doc::text("the pre-quantity evaluated to:").append(Doc::hardline().append(res).nest(4)),
-    );
-
     let num_sliced_stmts = slice_model.count_sliced_stmts();
+    let pre = if num_sliced_stmts == 0 {
+        pre_quantity(&slice_model.unassigned_flags)
+    } else {
+        let original_flags = slice_model
+            .iter_variables()
+            .chain(slice_model.unassigned_flags.iter().copied())
+            .unique()
+            .collect_vec();
+        pre_quantity(&original_flags)
+    };
+    let mut lines = vec![
+        Doc::text("the pre-quantity evaluated to:").append(Doc::hardline().append(pre).nest(4))
+    ];
+
     if num_sliced_stmts > 0 {
-        let ast = translate.t_symbolic(&vc_expr.expr);
-        let value = ast.eval(model);
-        let slice_pre = pretty_eval_result(value)
+        let slice_pre = pre_quantity(&slice_model.unassigned_flags)
             .append(Doc::line_())
             .append(Doc::text(format!(
                 "(slicing removed {}/{} assertions)",
@@ -162,7 +157,7 @@ pub fn pretty_globals<'smt, 'ctx>(
 
                 lines.push(
                     Doc::text(format!("{}: ", var_decl.original_name()))
-                        .append(value)
+                        .append(model_value_doc(&value))
                         .append(span),
                 );
             }
@@ -183,20 +178,21 @@ pub fn pretty_var_value<'smt, 'ctx>(
     // atomically evaluate the value in the model, so that if an error occurs
     // the accessed variables will still show up in the "unaccessed" block later
     // on.
-    let res = model.atomically(|| symbolic.eval(model));
-
-    match res {
-        Ok(value) => format!("{value}"),
-        Err(err) => format!("({err})"),
-    }
+    model
+        .atomically(|| symbolic.eval_for_display(translate.ctx, model))
+        .unwrap_or_else(|err| format!("({err})"))
 }
 
-fn pretty_eval_result<T>(res: Result<T, SmtEvalError>) -> Doc
-where
-    T: Display,
-{
+fn model_value_doc(value: &str) -> Doc {
+    Doc::intersperse(
+        value.lines().map(|line| Doc::text(line.to_owned())),
+        Doc::hardline(),
+    )
+}
+
+fn pretty_eval_result(res: Result<String, SmtEvalError>) -> Doc {
     match res {
-        Ok(value) => Doc::text(format!("{value}")),
+        Ok(value) => model_value_doc(&value),
         Err(err) => Doc::text(format!("({err})")),
     }
 }
@@ -277,4 +273,27 @@ pub fn pretty_unaccessed(model: &InstrumentedModel<'_>) -> Option<Doc> {
         lines.push(line);
     }
     Some(Doc::intersperse(lines, Doc::hardline()).nest(4))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::driver::commands::verify::verify_test;
+
+    #[test]
+    fn renders_quantified_counterexample() {
+        let (result, server) = verify_test(
+            "proc witness(x: UReal, k: UInt) -> ()
+                 pre 2 * [x * x == 2 && k == 4]
+                 post ite((forall n: UInt. n * n != k), 2, 0.5)
+             {}",
+        );
+        assert!(!result.unwrap());
+        let files = server.files.lock().unwrap();
+        assert!(server.diagnostics.into_iter().any(|diagnostic| {
+            let report = diagnostic.into_string(&files);
+            report.contains("variable x is (root-obj")
+                && report.contains("(forall")
+                && report.contains("(symbolic SMT expression)")
+        }));
+    }
 }

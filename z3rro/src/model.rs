@@ -9,7 +9,7 @@ use std::{
 use num::{BigInt, BigRational};
 use thiserror::Error;
 use z3::{
-    FuncDecl, FuncInterp, Model,
+    DeclKind, FuncDecl, FuncInterp, Model,
     ast::{Ast, Bool, Dynamic, Int, Real},
 };
 
@@ -83,6 +83,15 @@ impl<'ctx> InstrumentedModel<'ctx> {
         Some(res)
     }
 
+    fn eval_scalar<T: Ast<'ctx>>(&self, ast: &T) -> Result<T, SmtEvalError> {
+        let value = self.eval_ast(ast, true).ok_or(SmtEvalError::EvalError)?;
+        if value.is_const() && value.decl().kind() != DeclKind::UNINTERPRETED {
+            Ok(value)
+        } else {
+            Err(SmtEvalError::NonConcrete)
+        }
+    }
+
     /// Get the function interpretation for this `f`.
     pub fn get_func_interp(&self, f: &FuncDecl<'ctx>) -> Option<FuncInterp<'ctx>> {
         self.accessed_decls.borrow_mut().mark_func_decl(f);
@@ -119,6 +128,8 @@ impl Display for InstrumentedModel<'_> {
 pub enum SmtEvalError {
     #[error("solver failed to evaluate a value")]
     EvalError,
+    #[error("solver left a symbolic expression in the model")]
+    NonConcrete,
     #[error("could not parse value from solver")]
     ParseError,
 }
@@ -173,11 +184,10 @@ impl<'ctx> SmtEval<'ctx> for Bool<'ctx> {
     type Value = bool;
 
     fn eval(&self, model: &InstrumentedModel<'ctx>) -> Result<bool, SmtEvalError> {
-        Ok(model
-            .eval_ast(self, false)
-            .ok_or(SmtEvalError::EvalError)?
+        model
+            .eval_scalar(self)?
             .as_bool()
-            .unwrap_or(true))
+            .ok_or(SmtEvalError::NonConcrete)
     }
 }
 
@@ -187,8 +197,7 @@ impl<'ctx> SmtEval<'ctx> for Int<'ctx> {
     fn eval(&self, model: &InstrumentedModel<'ctx>) -> Result<BigInt, SmtEvalError> {
         // TODO: Z3's as_i64 only returns an i64 value. is there something more complete?
         let value = model
-            .eval_ast(self, true)
-            .ok_or(SmtEvalError::EvalError)?
+            .eval_scalar(self)?
             .as_i64()
             .ok_or(SmtEvalError::ParseError)?;
         Ok(BigInt::from(value))
@@ -218,9 +227,7 @@ impl<'ctx> SmtEval<'ctx> for Real<'ctx> {
     type Value = BigRational;
 
     fn eval(&self, model: &InstrumentedModel<'ctx>) -> Result<Self::Value, SmtEvalError> {
-        let res = model
-            .eval_ast(self, false) // TODO
-            .ok_or(SmtEvalError::EvalError)?;
+        let res = model.eval_scalar(self)?;
 
         // The .as_real() method only returns a pair of i64 values. If the
         // results don't fit in these types, we start some funky string parsing.
