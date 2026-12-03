@@ -159,8 +159,9 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     self.visit_expr(value)?;
                 }
                 self.subst.push_subst(substs);
-                self.visit_expr(expr)?;
+                let result = self.visit_expr(expr);
                 self.subst.pop();
+                result?;
                 *e = expr.clone();
                 Ok(())
             }
@@ -247,12 +248,12 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     self.translate.fresh(quant_var.name());
                 }
 
-                self.visit_expr(expr)?;
+                let result = self.visit_expr(expr);
 
                 self.translate.pop();
                 self.solver.pop();
                 self.subst.pop();
-                Ok(())
+                result
             }
             _ => walk_expr(self, e),
         }
