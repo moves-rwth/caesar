@@ -11,7 +11,7 @@ use std::{
 
 use crate::ast::FuncDecl;
 use crate::{
-    ast::{DeclKind, DeclRef, DomainDecl, Ident, LitKind, Span, Symbol, TyKind, VarKind},
+    ast::{DeclKind, DeclRef, DomainDecl, Ident, LitKind, Span, Symbol, TyKind, VarDecl, VarKind},
     intrinsic::distributions::DistributionProc,
 };
 
@@ -92,6 +92,20 @@ impl TyCtx {
                 return new_ident;
             }
         }
+    }
+
+    /// Declare a fresh variable and return its identifier.
+    pub fn declare_fresh_var(&self, prefix: &str, span: Span, ty: TyKind, kind: VarKind) -> Ident {
+        let base = Ident::with_dummy_span(Symbol::intern(prefix));
+        let name = self.fresh_ident(base, span);
+        self.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+            name,
+            ty,
+            kind,
+            span,
+            created_from: None,
+        })));
+        name
     }
 
     /// Generate a fresh variable declaration from an existing variable declaration with the given `var_kind`.

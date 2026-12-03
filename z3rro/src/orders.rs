@@ -279,7 +279,7 @@ fn extremum_invariant_axiom<'ctx>(
     invariant: &Bool<'ctx>,
 ) -> Bool<'ctx> {
     args_scope.forall(
-        &meta.variant(Cow::Borrowed("extremum_invariant")),
+        &meta.variant_without_patterns(Cow::Borrowed("extremum_invariant")),
         invariant,
     )
 }
@@ -297,7 +297,7 @@ fn extremum_lower_bound_axiom<'ctx, T: SmtPartialOrd<'ctx>>(
         &extremum.smt_le(body),
     );
     args_scope.forall(
-        &meta.variant(Cow::Borrowed("extremum_lower_bound_outer")),
+        &meta.variant_without_patterns(Cow::Borrowed("extremum_lower_bound_outer")),
         &for_all_q,
     )
 }
@@ -316,7 +316,7 @@ fn extremum_glb_axiom<'ctx, T: SmtPartialOrd<'ctx>>(
         &pointwise_candidate.smt_le(body),
     );
     pointwise_glb_scope.forall(
-        &meta.variant(Cow::Borrowed("extremum_glb_outer")),
+        &meta.variant_without_patterns(Cow::Borrowed("extremum_glb_outer")),
         &candidate_is_lower_bound.implies(&pointwise_candidate.smt_le(extremum)),
     )
 }

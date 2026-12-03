@@ -518,11 +518,21 @@ impl ExprBuilder {
         idents: impl IntoIterator<Item = Ident>,
         operand: Expr,
     ) -> Expr {
-        let quant_vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        let vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        self.quant_with_ann(kind, vars, QuantAnn::default(), operand)
+    }
+
+    /// Quantify an expression with the given bindings and annotations.
+    pub fn quant_with_ann(
+        &self,
+        kind: QuantOpKind,
+        vars: Vec<QuantVar>,
+        ann: QuantAnn,
+        operand: Expr,
+    ) -> Expr {
         let ty = operand.ty.clone();
-        let ann = QuantAnn::default();
         Shared::new(ExprData {
-            kind: ExprKind::Quant(Spanned::new(self.span, kind), quant_vars, ann, operand),
+            kind: ExprKind::Quant(Spanned::new(self.span, kind), vars, ann, operand),
             ty,
             span: self.span,
         })

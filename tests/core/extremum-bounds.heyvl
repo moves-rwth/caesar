@@ -1,0 +1,27 @@
+// RUN: @caesar verify @file --no-slice-error --quantifier-instantiation mbqi --timeout 5
+
+proc fair_coin(a: UReal, b: UReal) -> (hit: Bool)
+    pre 0.5 * a + b
+    post a * [hit] + b
+{
+    hit = flip(0.5)
+}
+
+proc affine_coin_bound() -> (hit: Bool)
+    pre 2
+    post 2 * [hit] + 1
+{
+    var a: UReal
+    var b: UReal
+    cohavoc a, b
+    hit = fair_coin(a, b)
+}
+
+// Opening the outer cohavoc leaves x free inside the bound on the inner havoc.
+coproc dependent_havoc() -> (x: UReal, y: UReal)
+    pre 0
+    post [x != y]
+{
+    cohavoc x
+    havoc y
+}

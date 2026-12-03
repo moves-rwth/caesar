@@ -83,6 +83,14 @@ impl<'ctx> QuantifierMeta<'ctx> {
             ..self.clone()
         }
     }
+
+    /// Create a variant that lets Z3 infer patterns for its own bound variables.
+    pub fn variant_without_patterns(&self, variant: Cow<'static, str>) -> Self {
+        let mut meta = self.variant(variant);
+        meta.patterns.clear();
+        meta.no_patterns.clear();
+        meta
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

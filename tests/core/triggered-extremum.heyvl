@@ -1,0 +1,11 @@
+// RUN: @caesar verify @file --no-qelim --no-boolify --no-slice-error --quantifier-instantiation mbqi --timeout 5
+
+domain TriggeredExtremum {
+    func f(x: UInt): EUReal
+    axiom f_is_one forall x: UInt @trigger(f(x)). f(x) == 1
+}
+
+proc triggered_extremum() -> ()
+    pre 1
+    post (inf a: UInt. inf x: UInt @trigger(f(x)). f(x) + a)
+{}

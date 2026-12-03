@@ -1,0 +1,21 @@
+// RUN: bash -o pipefail -c '"@caesar" verify "@file" --strict --no-slice-error --timeout 5 --print-smt --no-pretty-smtlib | awk "/declare-fun extremum!/ {bad = 1} /:pattern [(][(]guard_pattern / {trigger = 1} {print} END {exit bad || !trigger}"'
+
+// Both conditions equal p because the supremum is 1 and the infimum is [p].
+proc lower_guard(p: Bool) -> ()
+    pre 1
+    post ite((sup x: Bool. [x]) <= (inf y: Bool. [p] + [y]), [p], [!p])
+{}
+
+coproc upper_guard(p: Bool) -> ()
+    pre 0
+    post ite((inf y: Bool. [p] + [y]) >= (sup x: Bool. [x]), [!p], [p])
+{}
+
+domain GuardTrigger {
+    func guard_pattern(x: Bool): Bool
+}
+
+proc triggered_guard(p: Bool) -> ()
+    pre 1
+    post ite((forall x: Bool @trigger(guard_pattern(x)). (sup y: Bool. [guard_pattern(x) || y]) <= [p]), [p], [!p])
+{}
