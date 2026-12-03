@@ -20,6 +20,8 @@ import recursiveSource from '@site/../tests/case-studies/geo-recursive.heyvl?raw
 import recursiveDownload from '@site/../tests/case-studies/geo-recursive.heyvl?download';
 import stoppingSource from '@site/../tests/loop-rules/ost2019/annotated.heyvl?raw';
 import stoppingDownload from '@site/../tests/loop-rules/ost2019/annotated.heyvl?download';
+import firstHeadsSource from '@site/../tests/loop-rules/omega_invariants/first-heads.heyvl?raw';
+import firstHeadsDownload from '@site/../tests/loop-rules/omega_invariants/first-heads.heyvl?download';
 import refutationSource from '@site/../tests/loop-rules/bmc/refute-geo2_bmc.heyvl?raw';
 import refutationDownload from '@site/../tests/loop-rules/bmc/refute-geo2_bmc.heyvl?download';
 
@@ -71,6 +73,18 @@ If `init_running` is false, the loop performs no flips and returns `init_count` 
 An active loop terminates with probability one.
 
 </ExecutionDiagram>
+
+<details id="omega-invariant">
+<summary>Proof of almost-sure termination</summary>
+
+The [ω-invariant](../../proof-rules/omega-invariants.md#first-heads) proves a lower bound of $k/(k+1)$ on the probability of eventually seeing heads for every natural number $k$.
+Taking the supremum gives termination probability one.
+
+<ExampleSources exampleId="geometric-loop" sources={[{
+  variantId: 'omega-invariant', code: firstHeadsSource, downloadUrl: firstHeadsDownload,
+}]} />
+
+</details>
 
 Starting with `count = 0` and `running = true`, the expected counter is one, as the verification below establishes.
 The expected number of all flips is two, since it also includes the final heads.

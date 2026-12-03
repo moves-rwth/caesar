@@ -255,6 +255,7 @@ impl Encoding for ASTAnnotation {
                     annotation_span,
                     &invariant_expr,
                     encoding.modified_vars,
+                    &invariant_expr,
                     Direction::Down,
                 )
                 .into(),
