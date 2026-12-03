@@ -651,12 +651,7 @@ fn check_seed<'ctx>(
     limits_ref: &LimitsRef,
     seed: &IndexSet<Bool<'ctx>>,
 ) -> Result<SatResult, LimitError> {
-    let mut timeout = Duration::from_millis(100);
-    if let Some(time_left) = limits_ref.time_left() {
-        timeout = timeout.min(time_left);
-    }
-
-    solver.set_timeout(Some(timeout));
+    solver.set_timeout(limits_ref.time_left_with_cap(Some(Duration::from_millis(100))));
 
     let (all_on, all_off): (IndexSet<_>, IndexSet<_>) = all_variables
         .iter()
