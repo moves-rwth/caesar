@@ -320,10 +320,12 @@ impl SimplePretty for QuantVar {
     }
 }
 
-/// Annotations on quantifiers. Right now, that's just (optional) triggers.
+/// Annotations on quantifiers.
 #[derive(Debug, Clone, Default)]
 pub struct QuantAnn {
     pub triggers: ThinSlice<Trigger>,
+    /// Keep MBQI enabled for Boolean quantifiers generated from quantitative bounds.
+    pub mbqi: bool,
 }
 
 impl SimplePretty for QuantAnn {

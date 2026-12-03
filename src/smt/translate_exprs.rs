@@ -258,6 +258,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 let qid = format!("span{:?}", quant_op.span);
                 let mut meta = QuantifierMeta::new(qid);
                 meta.set_patterns(patterns);
+                meta.mbqi = ann.mbqi;
 
                 match quant_op.node {
                     QuantOpKind::Forall | QuantOpKind::Inf => scope.forall(&meta, &operand),

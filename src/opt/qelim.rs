@@ -5,8 +5,9 @@ use tracing::debug;
 
 use crate::{
     ast::{
-        BinOpKind, Direction, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind, QuantOpKind,
-        QuantVar, Span, SpanVariant, TyKind, UnOpKind, VarKind,
+        BinOpKind, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprData, ExprKind, Ident,
+        LitKind, QuantAnn, QuantOpKind, QuantVar, Span, SpanVariant, Spanned, Symbol, TyKind,
+        UnOpKind, VarDecl, VarKind,
     },
     driver::quant_proof::QuantVcProveTask,
     tyctx::TyCtx,
@@ -63,10 +64,13 @@ impl<'tcx> Qelim<'tcx> {
                 _ => {}
             },
             ExprKind::Cast(inner) => self.qelim_inf(inner),
-            ExprKind::Quant(quant_op, quant_vars, _, operand) => match quant_op.node {
+            ExprKind::Quant(quant_op, quant_vars, ann, operand) => match quant_op.node {
                 QuantOpKind::Inf | QuantOpKind::Forall => {
                     self.qelim_inf(operand);
                     *expr = self.elim_quant(expr_data.span, quant_vars, operand.clone());
+                }
+                QuantOpKind::Sup if expr_data.ty == Some(TyKind::EUReal) => {
+                    *expr = self.elim_extremum(quant_op, quant_vars, ann, operand.clone());
                 }
                 _ => {}
             },
@@ -110,16 +114,80 @@ impl<'tcx> Qelim<'tcx> {
                 _ => {}
             },
             ExprKind::Cast(inner) => self.qelim_sup(inner),
-            ExprKind::Quant(quant_op, quant_vars, _, operand) => match quant_op.node {
+            ExprKind::Quant(quant_op, quant_vars, ann, operand) => match quant_op.node {
                 QuantOpKind::Sup | QuantOpKind::Exists => {
                     self.qelim_sup(operand);
                     *expr = self.elim_quant(expr_data.span, quant_vars, operand.clone());
+                }
+                QuantOpKind::Inf if expr_data.ty == Some(TyKind::EUReal) => {
+                    *expr = self.elim_extremum(quant_op, quant_vars, ann, operand.clone());
                 }
                 _ => {}
             },
             ExprKind::Subst(..) => panic!("cannot handle subst"),
             ExprKind::Lit(_) => {}
         }
+    }
+
+    /// Express a supremum as the least upper bound and an infimum as the greatest lower bound in EUReal.
+    ///
+    /// ```text
+    /// sup x. e = inf u. ite(forall x. e <= u, u, ∞)
+    /// inf x. e = sup l. ite(forall x. e >= l, l, 0)
+    /// ```
+    ///
+    /// The right-hand extrema are attained at these bounds, even when the original extrema are unattained.
+    ///
+    /// The current polarity lets us eliminate the outer quantifier and leave `u` or `l` free.
+    /// A counterexample to `r <= sup x. e` then requires `u < r && (forall x. e <= u)`.
+    /// A counterexample to `inf x. e <= r` then requires `r < l && (forall x. e >= l)`.
+    fn elim_extremum(
+        &self,
+        quant_op: &Spanned<QuantOpKind>,
+        quant_vars: &[QuantVar],
+        ann: &QuantAnn,
+        operand: Expr,
+    ) -> Expr {
+        let span = quant_op.span.variant(SpanVariant::Qelim);
+        let builder = ExprBuilder::new(span);
+        let (bound_name, comparison_op, fallback) = match quant_op.node {
+            QuantOpKind::Sup => ("upper_bound", BinOpKind::Le, builder.infinity_lit()),
+            QuantOpKind::Inf => (
+                "lower_bound",
+                BinOpKind::Ge,
+                builder.bot_lit(&TyKind::EUReal),
+            ),
+            QuantOpKind::Forall | QuantOpKind::Exists => unreachable!(),
+        };
+
+        let name = self
+            .tcx
+            .fresh_ident(Ident::with_dummy_span(Symbol::intern(bound_name)), span);
+        self.tcx.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+            name,
+            ty: TyKind::EUReal,
+            kind: VarKind::Quant,
+            span,
+            created_from: None,
+        })));
+
+        let bound = builder.var(name, self.tcx);
+        let comparison = builder.binary(comparison_op, Some(TyKind::Bool), operand, bound.clone());
+        let mut ann = ann.clone();
+        // Keep the same instantiation policy as for the original extremum axioms.
+        ann.mbqi = true;
+        // The original variables remain local to the guard.
+        let guard = Expr::new(ExprData {
+            kind: ExprKind::Quant(
+                Spanned::new(span, QuantOpKind::Forall),
+                quant_vars.to_vec(),
+                ann,
+                comparison,
+            ),
+            ty: Some(TyKind::Bool),
+            span,
+        });
+        builder.ite(Some(TyKind::EUReal), guard, bound, fallback)
     }
 
     fn elim_quant(&mut self, span: Span, quant_vars: &[QuantVar], operand: Expr) -> Expr {

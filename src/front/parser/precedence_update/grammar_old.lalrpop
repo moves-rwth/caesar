@@ -87,7 +87,7 @@ QuantVar: QuantVar = {
 }
 
 QuantAnn: QuantAnn = {
-    <triggers: Trigger*> => QuantAnn { triggers: ThinSlice::new(triggers.into_iter()) },
+    <triggers: Trigger*> => QuantAnn { triggers: ThinSlice::new(triggers.into_iter()), ..Default::default() },
 }
 
 Trigger: Trigger = {
