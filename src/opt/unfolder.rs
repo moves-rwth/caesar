@@ -22,7 +22,7 @@
 //! unreachability. However, we must *never* falsely eliminate reachable
 //! parts of the expression.
 
-use std::ops::DerefMut;
+use std::{ops::DerefMut, time::Duration};
 
 use z3::SatResult;
 use z3rro::solver::{IncrementalMode, SolverSession};
@@ -41,6 +41,9 @@ use crate::{
 };
 
 use crate::smt::translate_exprs::TranslateExprs;
+
+/// Reachability checks are optional optimizations and should stay cheap.
+const REACHABILITY_TIMEOUT: Duration = Duration::from_millis(10);
 
 /// An assumed predicate on an expression's lattice value.
 enum Guard<'a> {
@@ -102,6 +105,20 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
         res
     }
 
+    /// Check satisfiability within the remaining time and the per-query cap.
+    fn check_sat(&mut self) -> Result<SatResult, LimitError> {
+        let limits = &self.subst.limits_ref;
+        limits.check_limits()?;
+        self.solver
+            .set_timeout(limits.time_left_with_cap(Some(REACHABILITY_TIMEOUT)));
+        let result = self.solver.check();
+        limits.check_limits()?;
+        if result == SatResult::Unknown {
+            tracing::trace!("inconclusive reachability check");
+        }
+        Ok(result)
+    }
+
     /// Unfold `expr` using cheap facts implied by `guard`.
     /// Return `Unreachable` without visiting `expr` only when the guard is proved impossible.
     fn unfold_under(
@@ -153,9 +170,7 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
 
         self.with_solver_scope(|this| {
             this.solver.assert(&condition_z3);
-            tracing::trace!(condition = %condition_z3, "added guard to unfolder solver");
-            if this.solver.check() == SatResult::Unsat {
-                tracing::trace!(solver = ?this.solver, "skipping unreachable expression");
+            if this.check_sat()? == SatResult::Unsat {
                 Ok(UnfoldResult::Unreachable)
             } else {
                 this.visit_expr(expr)?;
