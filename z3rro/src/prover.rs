@@ -45,7 +45,8 @@ impl<'ctx> Prover<'ctx> {
         }
     }
 
-    pub fn set_timeout(&mut self, timeout: Duration) {
+    /// See [`SolverSession::set_timeout`].
+    pub fn set_timeout(&mut self, timeout: Option<Duration>) {
         self.session.set_timeout(timeout);
     }
 

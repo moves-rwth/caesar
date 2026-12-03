@@ -55,9 +55,9 @@ impl<'ctx> SolverSession<'ctx> {
             ctx,
             timeout: None,
             solver: match mode {
-                IncrementalMode::Native => StackSolver::Native(Self::create_solver(ctx, None)),
+                IncrementalMode::Native => StackSolver::Native(Self::create_solver(ctx)),
                 IncrementalMode::Emulated => {
-                    StackSolver::Emulated(Self::create_solver(ctx, None), vec![Vec::new()])
+                    StackSolver::Emulated(Self::create_solver(ctx), vec![Vec::new()])
                 }
             },
             level: 0,
@@ -65,11 +65,9 @@ impl<'ctx> SolverSession<'ctx> {
         }
     }
 
-    fn create_solver(ctx: &'ctx Context, timeout: Option<Duration>) -> Solver<'ctx> {
+    fn create_solver(ctx: &'ctx Context) -> Solver<'ctx> {
         let solver = Solver::new(ctx);
-        if let Some(timeout) = timeout {
-            set_solver_timeout(&solver, timeout);
-        }
+        set_solver_timeout(&solver, None);
         solver
     }
 
@@ -93,17 +91,17 @@ impl<'ctx> SolverSession<'ctx> {
         self.get_solver().get_assertions()
     }
 
-    /// Set the timeout for subsequent checks and allow an unknown query to be retried.
-    pub fn set_timeout(&mut self, duration: Duration) {
-        self.timeout = Some(duration);
-        set_solver_timeout(self.get_solver(), duration);
-        if self
-            .last_check
-            .as_ref()
-            .is_some_and(|check| check.result == SatResult::Unknown)
-        {
-            self.last_check = None;
+    /// `None` means unlimited, and a budget below a millisecond returns `Unknown` without checking.
+    pub fn set_timeout(&mut self, timeout: Option<Duration>) {
+        let timeout_ms = timeout.as_ref().map(Duration::as_millis);
+        if self.timeout.as_ref().map(Duration::as_millis) == timeout_ms {
+            return;
         }
+        if timeout_ms != Some(0) {
+            set_solver_timeout(self.get_solver(), timeout);
+        }
+        self.timeout = timeout;
+        self.last_check = None;
     }
 
     pub fn assert(&mut self, value: &Bool<'ctx>) {
@@ -126,6 +124,9 @@ impl<'ctx> SolverSession<'ctx> {
     /// Check the current assertions under temporary assumptions.
     /// Only consecutive checks without temporary assumptions may reuse the last result.
     pub fn check_assuming(&mut self, assumptions: &[Bool<'ctx>]) -> SatResult {
+        if self.timeout.is_some_and(|timeout| timeout.as_millis() == 0) {
+            return SatResult::Unknown;
+        }
         if assumptions.is_empty()
             && let Some(check) = self
                 .last_check
@@ -169,8 +170,11 @@ impl<'ctx> SolverSession<'ctx> {
         self.get_solver().get_unsat_core()
     }
 
-    /// See [`Solver::get_reason_unknown`].
+    /// Return the reason for an unknown result or an exhausted timeout.
     pub fn get_reason_unknown(&self) -> Option<ReasonUnknown> {
+        if self.timeout.is_some_and(|timeout| timeout.as_millis() == 0) {
+            return Some(ReasonUnknown::Timeout);
+        }
         if self.last_check.as_ref()?.result != SatResult::Unknown {
             return None;
         }
@@ -205,10 +209,12 @@ impl<'ctx> SolverSession<'ctx> {
                     return;
                 }
 
-                *solver = Self::create_solver(self.ctx, self.timeout);
+                *solver = Self::create_solver(self.ctx);
                 for level in stack.iter().flatten() {
                     solver.assert(level);
                 }
+                let timeout = self.timeout.take();
+                self.set_timeout(timeout);
             }
         }
     }
@@ -269,7 +275,7 @@ mod test {
             let ctx = Context::new(&Config::default());
             let p = Bool::new_const(&ctx, "p");
             let mut session = SolverSession::new(&ctx, mode);
-            session.set_timeout(Duration::from_secs(5));
+            session.set_timeout(Some(Duration::from_secs(5)));
             session.assert(&p);
             assert_eq!(session.check(), SatResult::Sat);
             session.push();

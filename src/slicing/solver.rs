@@ -226,9 +226,7 @@ impl<'ctx> SliceSolver<'ctx> {
         let selection = SliceSelection::VERIFIED_SELECTION;
         let (active_toggle_values, inactive_formula) = self.translate_selection(&selection);
 
-        if let Some(timeout) = limits_ref.time_left() {
-            self.solver.set_timeout(timeout);
-        }
+        self.solver.set_timeout(limits_ref.time_left());
 
         self.solver.assert(&self.slice_stmts.constraints);
         self.solver.assert(&inactive_formula);
@@ -506,9 +504,7 @@ fn slice_sat_binary_search<'ctx>(
         .entered();
 
         set_at_most_true(solver, n);
-        if let Some(timeout) = limits_ref.time_left() {
-            solver.set_timeout(timeout);
-        }
+        solver.set_timeout(limits_ref.time_left());
         let res = check_sat_interruptibly(solver, limits_ref)?;
 
         entered.record("res", tracing::field::debug(res));
@@ -566,14 +562,12 @@ fn slice_sat_binary_search<'ctx>(
         // only reset if the solver isn't already in the correct state
         if cur_solver_n != enabled {
             set_at_most_true(solver, enabled);
-            if let Some(timeout) = limits_ref.time_left() {
-                solver.set_timeout(timeout);
-            }
+            solver.set_timeout(limits_ref.time_left());
             let res = check_sat_interruptibly(solver, limits_ref)?;
             if minimize.min_accept().is_some() {
                 assert!(res == SatResult::Sat || res == SatResult::Unknown);
             } else if minimize.max_reject().is_some() {
-                assert_eq!(res, SatResult::Unsat);
+                assert!(matches!(res, SatResult::Unsat | SatResult::Unknown));
             } else if !active_slice_vars.is_empty() {
                 assert_eq!(res, SatResult::Unknown);
             }
@@ -662,7 +656,7 @@ fn check_seed<'ctx>(
         timeout = timeout.min(time_left);
     }
 
-    solver.set_timeout(timeout);
+    solver.set_timeout(Some(timeout));
 
     let (all_on, all_off): (IndexSet<_>, IndexSet<_>) = all_variables
         .iter()

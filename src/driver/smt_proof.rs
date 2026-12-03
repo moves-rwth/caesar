@@ -437,9 +437,7 @@ fn mk_valid_query_prover<'smt, 'ctx>(
 ) -> Prover<'ctx> {
     // create the prover and set the params
     let mut prover = Prover::new(ctx, IncrementalMode::Native);
-    if let Some(remaining) = limits_ref.time_left() {
-        prover.set_timeout(remaining);
-    }
+    prover.set_timeout(limits_ref.time_left());
 
     // add the definition of all used Lit marker functions
     smt_translate.ctx.add_lit_axioms_to_prover(&mut prover);
