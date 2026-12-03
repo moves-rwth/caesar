@@ -6,49 +6,52 @@
 // Integers are unbounded, and arithmetic adds no runtime steps.
 
 @ert
-coproc generator() -> (stake: UInt)
+coproc generator() -> (counter: UInt)
     pre 2
     post 0
 {
-    stake = 1
-    var more: Bool = true
-    @invariant(2 * [more])
-    while more {
+    counter = 1
+    var heads: Bool = false
+    @invariant(2 * [!heads])
+    while !heads {
         tick 1
-        more = flip(0.5)
-        stake = 2 * stake
+        heads = flip(0.5)
+        counter = 2 * counter
     }
 }
 
 @ert
-coproc countdown(init_stake: UInt) -> (stake: UInt)
-    pre init_stake
+coproc countdown(start: UInt) -> ()
+    pre start
     post 0
 {
-    stake = init_stake
-    @invariant(stake)
-    while stake > 0 {
+    var counter: UInt = start
+    @invariant(counter)
+    while counter > 0 {
         tick 1
-        stake = stake - 1
+        counter = counter - 1
     }
 }
 
 @ert
-proc composition(target: UInt) -> (stake: UInt)
-    pre target
+proc composition(lower_bound: UInt) -> ()
+    pre lower_bound
     post 0
 {
-    stake = 1
-    var more: Bool = true
-    @omega_invariant(n, ite(more, stake * (n ⊓ target), stake))
-    while more {
+    var counter: UInt = 1
+    var heads: Bool = false
+    // Count the countdown ticks on runs that stop within the next n flips.
+    @omega_invariant(n, ite(heads, counter, n * counter))
+    while !heads {
         tick 1
-        more = flip(0.5)
-        stake = 2 * stake
+        heads = flip(0.5)
+        counter = 2 * counter
     }
-    @omega_invariant(n, n ⊓ stake)
-    while stake > 0 {
+
+    // Count the ticks in a finite prefix of the countdown.
+    @omega_invariant(steps, steps ⊓ counter)
+    while counter > 0 {
         tick 1
-        stake = stake - 1
+        counter = counter - 1
     }
 }
