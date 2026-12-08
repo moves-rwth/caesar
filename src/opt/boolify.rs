@@ -24,6 +24,7 @@ impl VisitorMut for Boolify {
         }
 
         let span = e.span;
+        let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
 
         let res = match &mut e.kind {
             ExprKind::Binary(bin_op, lhs, rhs)
@@ -49,7 +50,6 @@ impl VisitorMut for Boolify {
                         let ty = lhs.ty.clone();
                         match &mut lhs.kind {
                             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                                let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
                                 Some(builder.ite(
                                     ty,
                                     operand.clone(),
@@ -68,7 +68,6 @@ impl VisitorMut for Boolify {
                         let ty = lhs.ty.clone();
                         match &mut lhs.kind {
                             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                                let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
                                 Some(builder.ite(
                                     ty,
                                     operand.clone(),
@@ -81,6 +80,17 @@ impl VisitorMut for Boolify {
                         }
                     }
                     _ => None,
+                }
+            }
+            // match !?(b) or ~?(b), both equivalent to ?(!b)
+            ExprKind::Unary(op, operand) if matches!(op.node, UnOpKind::Not | UnOpKind::Non) => {
+                self.visit_expr(operand)?;
+                match &operand.kind {
+                    ExprKind::Unary(embed, b) if embed.node == UnOpKind::Embed => {
+                        let not_b = builder.unary(UnOpKind::Not, Some(TyKind::Bool), b.clone());
+                        Some(builder.unary(UnOpKind::Embed, e.ty.clone(), not_b))
+                    }
+                    _ => return Ok(()),
                 }
             }
             _ => None,
