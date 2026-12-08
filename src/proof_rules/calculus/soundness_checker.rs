@@ -10,7 +10,9 @@ use itertools::Itertools;
 use z3rro::prover::ProveResult;
 
 use crate::{
-    ast::{Block, DeclKind, Diagnostic, Direction, Label, ProcDecl, Span, Stmt, StmtKind},
+    ast::{
+        Block, DeclKind, Diagnostic, Direction, ExprKind, Label, ProcDecl, Span, Stmt, StmtKind,
+    },
     driver::{
         front::{Module, SourceUnit},
         item::SourceUnitName,
@@ -24,6 +26,7 @@ use crate::{
 pub enum StmtKindName {
     Stmt,
     Loop,
+    Call(Direction),
 }
 
 impl fmt::Display for StmtKindName {
@@ -31,6 +34,7 @@ impl fmt::Display for StmtKindName {
         match self {
             StmtKindName::Stmt => write!(f, "statement"),
             StmtKindName::Loop => write!(f, "loop"),
+            StmtKindName::Call(direction) => f.write_str(direction.map("proc call", "coproc call")),
         }
     }
 }
@@ -114,8 +118,8 @@ impl ProcSoundness {
                         approx.stmt_kind
                     ),
                     _ => format!(
-                        "This statement is an {} of the real program behavior",
-                        approx.kind
+                        "This {} is an {} of the real program behavior",
+                        approx.stmt_kind, approx.kind
                     ),
                 };
                 Label::new(approx.span).with_message(msg)
@@ -150,7 +154,7 @@ impl ProcSoundness {
 /// the original semantics. See the constants [`EXACT`][Self::EXACT], [`UNDER`][Self::UNDER],
 /// [`OVER`][Self::OVER], and [`UNKNOWN`][Self::UNKNOWN] for the four possible combinations.
 ///
-/// Approximations arise from encoding annotations on loops or from negations in the program.
+/// Approximations arise from loop annotations, modular procedure calls, and negations.
 /// The reference semantics is determined by the calculus annotation, or inferred from loop direction and encoding (see [`infer_fixpoint_kind`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApproximationKind {
@@ -307,6 +311,23 @@ fn track_approximation_in_statement(
                 });
             }
             inner_approximation_list
+        }
+        StmtKind::Assign(_, rhs) | StmtKind::Var(_, Some(rhs)) => {
+            let ExprKind::Call(callee, _) = rhs.kind else {
+                return vec![];
+            };
+            match tcx.get(callee).unwrap().as_ref() {
+                // The call encoding uses the bound from the callee's specification.
+                DeclKind::ProcDecl(proc) => {
+                    let direction = proc.borrow().direction;
+                    vec![ApproximationRecord {
+                        span: rhs.span,
+                        stmt_kind: StmtKindName::Call(direction),
+                        kind: direction.map(ApproximationKind::UNDER, ApproximationKind::OVER),
+                    }]
+                }
+                _ => vec![],
+            }
         }
         // Negations lead to unknown approximations
         StmtKind::Negate(_) => vec![ApproximationRecord {

@@ -289,7 +289,7 @@ See the [calculus soundness checks](../proof-rules/approximations#what-is-checke
 
 The following example models running an engine with a spare engine available.
 In `runPrimaryOrSpare`, the primary engine works with probability of 90%.
-If it fails, we have another spare available that is guaranteed to work with the same probability.
+If it fails, the spare is guaranteed to work with probability at least 90%.
 
 ```heyvl
 proc spare() -> (working: Bool)
@@ -311,7 +311,7 @@ proc runPrimaryOrSpare() -> (working: Bool)
 ```
 
 The specification of `spare` says `working` is true with probability of at least `0.9` (and in fact the coin flip says it is `0.95`).
-Thus, we can verify a success probability of `runOrSpare` of at least `0.99`.
+Thus, we can verify a success probability of `runPrimaryOrSpare` of at least `0.99`.
 However, we cannot verify a lower bound of `0.995` because the specification of `spare` does not guarantee it (even though it is true here).
 
 ### Multiple Or No Return Values
@@ -335,10 +335,10 @@ proc runPrimaryOrSpare() -> (working: Bool)
 {
     working = flip(0.9)
     if !working {
-        assert 0.95
-        havoc success
+        assert 0.9
+        havoc working
         validate
-        assume [success]
+        assume [working]
     } else {}
 }
 ```
@@ -356,10 +356,13 @@ proc runPrimaryOrSpare() -> (working: Bool)
 </details>
 
 We can now read the encoding as follows:
- 1. Before the call, `assert` the `pre` `spare()`. This means that the expected value (going backwards) is at most `0.95`.
- 2. We then forget the current value of `success` via `havoc`. This models that `spare` can have arbitrary effects on return values.
+
+ 1. Before the call, `assert` the `pre` of `spare`.
+    This means that the expected value (going backwards) is at most `0.9`.
+ 2. We then forget the current value of `working` via `havoc`.
+    This models that `spare` can have arbitrary effects on return values.
  3. We `validate` (the following assumption must be absolutely true).
- 4. We can only `assume` the `post` of `spare`, i.e. that `success` is true.
+ 4. We can only `assume` the `post` of `spare`, i.e. the expectation `[working]`.
 
 This generalizes the Boolean setting:
  1. Before the call, the `pre` must hold.

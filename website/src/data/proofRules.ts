@@ -74,6 +74,9 @@ export const PROOF_RULES: Record<RuleId, Rule> = {
     title: 'Procedure Calls',
     href: '/docs/heyvl/procs#calling-procedures',
     annotations: [],
-    cases: inductionCases.map((entry) => ({ ...entry, refutation: true })),
+    cases: FIXED_POINTS.flatMap<BoundCase>(({ id, calculi }) => [
+      { fixedPoint: id, calculi, approximation: 'Under' },
+      { fixedPoint: id, calculi, approximation: 'Over' },
+    ]),
   },
 };

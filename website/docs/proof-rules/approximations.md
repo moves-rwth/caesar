@@ -60,7 +60,7 @@ For an overview of what Caesar does and does not check automatically, see [What 
 ## Quick Overview
 
 To verify or refute a lower/upper bound (<TokProc />/<TokCoproc />), the proof rules must induce the right approximation (<TokOver />/<TokUnder />) between original semantics ($orig$) and verification condition semantics ($vc$).
-See [Proof Rule Approximations](#proof-rule-approximations) for the loop-body conditions.
+See [Proof Rule Approximations](#proof-rule-approximations) for the conditions on individual rules.
 
 {(() => {
   const cards = [
@@ -409,6 +409,9 @@ See the [Quick Overview](#quick-overview) for supported refutations.
     )))}
   </tbody>
 </table>
+
+If the callee satisfies its specification, the [procedure call rule](../heyvl/procs#calling-procedures) gives a lower bound on its preexpectation for a <TokProc /> and an upper bound for a <TokCoproc />.
+For recursive calls, the [calculus restrictions](#what-is-checked) also apply.
 
 For loops, the loop-body approximation must be compatible with the chosen rule.
 For example, for k-Induction under <TokLFP />, the loop body must be <TokOver /> so the whole loop is <TokOver />.

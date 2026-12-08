@@ -141,6 +141,33 @@ fn test_unsound_refutation() {
 }
 
 #[test]
+fn test_modular_call_refutes_only_verification() {
+    for (direction, body) in [
+        ("proc", "ok = half()"),
+        ("coproc", "var result: Bool = half()\n ok = result"),
+    ] {
+        let source = format!(
+            r#"
+            @wp {direction} half() -> (ok: Bool)
+                pre 0.2 post 0.4 * [ok]
+            {{ ok = flip(0.5) }}
+
+            @wp {direction} caller() -> (ok: Bool)
+                pre 0.4 post 0.8 * [ok]
+            {{ {body} }}
+            "#
+        );
+        let (result, mut server) = verify_test(&source);
+        assert!(!result.unwrap());
+        let diagnostics = diagnostics_text(&mut server);
+        assert!(
+            diagnostics.contains("Counter-example to verification found"),
+            "{diagnostics}"
+        );
+    }
+}
+
+#[test]
 fn test_wp_with_kind_ok() {
     let source = r#"
     @wp
