@@ -254,7 +254,7 @@ impl Dist {
     fn binom(n: u128, pa: u128, pb: u128, builder: ExprBuilder) -> Dist {
         let dist = (0..=n).map(|k| {
             (
-                binomial(n, k) * pa.pow(k as u32) * pb.pow((pb - pa) as u32),
+                binomial(n, k) * pa.pow(k as u32) * pb.pow((n - k) as u32),
                 builder.uint(k),
             )
         });
