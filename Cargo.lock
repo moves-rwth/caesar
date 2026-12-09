@@ -278,6 +278,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shlex 2.0.1",
+ "smallvec",
  "stacker",
  "string-interner",
  "tempfile",

@@ -596,16 +596,20 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
         self.allow_impure_calls = false;
 
         match &mut expr.kind {
-            ExprKind::Subst(ident, val, expr) => {
-                self.visit_ident(ident)?;
-                self.visit_expr(val)?;
-                if let Some(DeclKind::VarDecl(decl_ref)) = self.tcx.get_mut(*ident) {
-                    let mut decl = decl_ref.borrow_mut();
-                    if matches!(decl.ty, TyKind::None) {
-                        decl.ty = val.ty.clone().unwrap();
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
+                for (ident, value) in substs {
+                    self.visit_ident(ident)?;
+                    if let Some(DeclKind::VarDecl(decl_ref)) = self.tcx.get_mut(*ident) {
+                        let mut decl = decl_ref.borrow_mut();
+                        if matches!(decl.ty, TyKind::None) {
+                            decl.ty = value.ty.clone().unwrap();
+                        }
+                    } else {
+                        unreachable!();
                     }
-                } else {
-                    unreachable!();
                 }
                 self.visit_expr(expr)?;
             }
@@ -788,7 +792,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                 }
                 operand_ty
             }
-            ExprKind::Subst(_, _, operand) => operand.ty.clone().unwrap(),
+            ExprKind::Subst(_, operand) => operand.ty.clone().unwrap(),
             ExprKind::Lit(lit) => self.tcx.lit_ty(&lit.node),
         };
 

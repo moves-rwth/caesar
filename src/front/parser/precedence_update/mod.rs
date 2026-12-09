@@ -367,11 +367,13 @@ fn check_expr_mismatch(new_expr: &Expr, old_expr: &Expr) -> Result<(), SubexprMi
             check_expr_mismatch(new_inner, old_inner)?;
             Err(mismatch())
         }
-        (
-            ExprKind::Subst(new_ident, new_by, new_inner),
-            ExprKind::Subst(old_ident, old_by, old_inner),
-        ) if new_ident == old_ident => {
-            check_expr_mismatch(new_by, old_by)?;
+        (ExprKind::Subst(new_substs, new_inner), ExprKind::Subst(old_substs, old_inner)) => {
+            // both grammars read the same let binder
+            assert_eq!(new_substs.len(), old_substs.len());
+            for ((new_ident, new_by), (old_ident, old_by)) in new_substs.iter().zip(old_substs) {
+                assert_eq!(new_ident, old_ident);
+                check_expr_mismatch(new_by, old_by)?;
+            }
             check_expr_mismatch(new_inner, old_inner)?;
             Err(mismatch())
         }
@@ -467,10 +469,14 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
             out.push('}');
             write_expr_fingerprint(expr, out);
         }
-        ExprKind::Subst(ident, by, expr) => {
-            let _ = write!(out, "subst({})(", ident.name);
-            write_expr_fingerprint(by, out);
-            out.push(',');
+        ExprKind::Subst(substs, expr) => {
+            out.push_str("subst[");
+            for (ident, value) in substs {
+                let _ = write!(out, "{}=", ident.name);
+                write_expr_fingerprint(value, out);
+                out.push(';');
+            }
+            out.push_str("](");
             write_expr_fingerprint(expr, out);
             out.push(')');
         }

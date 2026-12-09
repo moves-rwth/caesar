@@ -153,9 +153,11 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                 }
                 Ok(())
             }
-            ExprKind::Subst(ident, subst, expr) => {
-                self.visit_expr(subst)?;
-                self.subst.push_subst(*ident, subst.clone());
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
+                self.subst.push_subst(substs);
                 self.visit_expr(expr)?;
                 self.subst.pop();
                 *e = expr.clone(); // TODO: this is an unnecessary clone

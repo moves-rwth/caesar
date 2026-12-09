@@ -15,6 +15,8 @@ pub struct VariableCollector {
     pub modified_variables: IndexSet<Ident>,
     /// Free variables used in expressions.
     pub used_variables: IndexSet<Ident>,
+    /// Variables bound by enclosing quantifiers or substitutions while visiting an expression.
+    bound_variables: IndexSet<Ident>,
 }
 
 impl VariableCollector {
@@ -85,7 +87,9 @@ impl VariableCollector {
     pub fn add_expr(&mut self, expr: &Expr) {
         match &expr.kind {
             ExprKind::Var(ident) => {
-                self.used_variables.insert(*ident);
+                if !self.bound_variables.contains(ident) {
+                    self.used_variables.insert(*ident);
+                }
             }
             ExprKind::Call(_, args) => {
                 for arg in args {
@@ -102,31 +106,30 @@ impl VariableCollector {
                 self.add_expr(rhs);
             }
             ExprKind::Unary(_, expr) | ExprKind::Cast(expr) => self.add_expr(expr),
-            ExprKind::Quant(_, bound, _, expr) => {
-                // Keep any variables that already occurred free outside this quantifier.
-                let bound_and_not_free: Vec<Ident> = bound
-                    .iter()
-                    .map(|v| v.name())
-                    .filter(|v| !self.used_variables.contains(v))
-                    .collect();
-
-                // Ignore quantifier annotations when collecting free variables.
-                self.add_expr(expr);
-
-                for var in bound_and_not_free {
-                    self.used_variables.shift_remove(&var);
-                }
+            ExprKind::Quant(_, vars, _, body) => {
+                // ignore quantifier annotations when collecting free variables
+                self.add_expr_in_scope_of(body, vars.iter().map(|var| var.name()));
             }
-            ExprKind::Subst(ident, value, expr) => {
-                self.add_expr(value);
-                let already_free = self.used_variables.contains(ident);
-                self.add_expr(expr);
-                if !already_free {
-                    self.used_variables.shift_remove(ident);
+            ExprKind::Subst(substs, body) => {
+                // the substituted variables are bound only in the body
+                for (_, value) in substs {
+                    self.add_expr(value);
                 }
+                self.add_expr_in_scope_of(body, substs.iter().map(|(var, _)| *var));
             }
             ExprKind::Lit(_) => {}
         }
+    }
+
+    /// Let `B` be the set of variables already bound on entry.
+    /// For the inner quantifier in `forall x: UInt. exists y: UInt. E`, we have `B = {x}`, `vars = {y}`, and `body = E`.
+    /// Update `used_variables` to `used_variables ∪ (FV(body) ∖ (B ∪ vars))`.
+    fn add_expr_in_scope_of(&mut self, body: &Expr, vars: impl Iterator<Item = Ident>) {
+        let outer_scope_len = self.bound_variables.len();
+        self.bound_variables.extend(vars);
+        self.add_expr(body);
+        // existing variables keep their positions, so truncation removes only variables first bound here
+        self.bound_variables.truncate(outer_scope_len);
     }
 
     /// Iterate over modified variables not declared locally.
@@ -225,6 +228,14 @@ mod test {
                 vec![x],
             ),
             (
+                builder.quant(
+                    QuantOpKind::Exists,
+                    [x],
+                    and(builder.quant(QuantOpKind::Exists, [x], var(x)), var(x)),
+                ),
+                vec![],
+            ),
+            (
                 builder.subst(and(var(x), var(z)), [(x, var(y))]),
                 vec![y, z],
             ),
@@ -235,6 +246,10 @@ mod test {
             (
                 and(var(x), builder.subst(and(var(x), var(z)), [(x, var(y))])),
                 vec![x, y, z],
+            ),
+            (
+                builder.subst(and(var(x), var(y)), [(x, var(y)), (y, var(z))]),
+                vec![y, z],
             ),
             (
                 builder.subst(

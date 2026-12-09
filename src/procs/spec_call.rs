@@ -251,7 +251,7 @@ impl<'tcx> SpecCall<'tcx> {
 fn subst<'a>(expr: Expr, iter: impl IntoIterator<Item = (&'a Param, Expr)>) -> Expr {
     iter.into_iter().fold(expr.clone(), |acc, (param, rhs)| {
         Shared::new(ExprData {
-            kind: ExprKind::Subst(param.name, rhs, acc),
+            kind: ExprKind::Subst([(param.name, rhs)].into(), acc),
             ty: expr.ty.clone(),
             span: expr.span.variant(SpanVariant::SpecCall),
         })

@@ -47,13 +47,15 @@ impl<'a> Subst<'a> {
         }
     }
 
-    /// Push the stack and add a substitution.
-    pub fn push_subst(&mut self, ident: Ident, expr: Expr) {
+    /// Push one frame for the whole substitution after visiting all right-hand sides.
+    pub fn push_subst(&mut self, substs: &[(Ident, Expr)]) {
         self.stack.push(self.cur.clone());
-        self.cur
-            .free_vars
-            .extend(VariableCollector::from_expr(&expr).used_variables);
-        self.cur.substs.insert(ident, expr);
+        let mut free_vars = VariableCollector::new();
+        for (ident, value) in substs {
+            free_vars.add_expr(value);
+            self.cur.substs.insert(*ident, value.clone());
+        }
+        self.cur.free_vars.extend(free_vars.used_variables);
     }
 
     /// Push the stack and handle quantified variables.
@@ -123,9 +125,11 @@ impl<'a> VisitorMut for Subst<'a> {
                 self.pop();
                 Ok(())
             }
-            ExprKind::Subst(ident, subst, expr) => {
-                self.visit_expr(subst)?;
-                self.push_subst(*ident, subst.clone());
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
+                self.push_subst(substs);
                 self.visit_expr(expr)?;
                 self.pop();
                 *e = expr.clone(); // TODO: this is an unnecessary clone

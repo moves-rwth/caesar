@@ -265,7 +265,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 };
                 quant
             }
-            ExprKind::Subst(_, _, _) => panic!("illegal exprkind"),
+            ExprKind::Subst(..) => panic!("illegal exprkind"),
             ExprKind::Lit(lit) => match lit.node {
                 LitKind::Bool(value) => Bool::from_bool(self.ctx.ctx, value),
                 _ => panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr),
@@ -325,7 +325,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 }
             }
             ExprKind::Quant(_, _, _, _) => todo!(),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => {
                 panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr)
             }
@@ -378,7 +378,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 panic!("illegal cast to {:?} from {:?}", expr.ty, operand.ty)
             }
             ExprKind::Quant(_, _, _, _) => todo!(),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => match &lit.node {
                 LitKind::UInt(value) => UInt::from_big_uint(self.ctx.ctx, value),
                 _ => panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr),
@@ -448,7 +448,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 }
             }
             ExprKind::Quant(_, _, _, _) => todo!(),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => {
                 panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr)
             }
@@ -513,7 +513,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 }
             }
             ExprKind::Quant(_, _, _, _) => todo!(),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => match &lit.node {
                 LitKind::Frac(frac) => {
                     UReal::unchecked_from_real(Real::from_big_rational(self.ctx.ctx, frac))
@@ -621,7 +621,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                     QuantOpKind::Forall | QuantOpKind::Exists => panic!("illegal quantopkind"),
                 }
             }
-            ExprKind::Subst(_, _, _) => panic!("illegal exprkind"),
+            ExprKind::Subst(..) => panic!("illegal exprkind"),
             ExprKind::Lit(lit) => {
                 let eureal = match &lit.node {
                     LitKind::Infinity => EUReal::infinity(self.ctx.eureal()),
@@ -666,7 +666,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             },
             ExprKind::Cast(_) => panic!("illegal exprkind"),
             ExprKind::Quant(_, _, _, _) => todo!(),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => {
                 panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr)
             }
@@ -704,7 +704,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             },
             ExprKind::Cast(_) => panic!("illegal exprkind"),
             ExprKind::Quant(_, _, _, _) => unreachable!(),
-            ExprKind::Subst(_, _, _) => unreachable!(),
+            ExprKind::Subst(..) => unreachable!(),
             ExprKind::Lit(_) => panic!("illegal exprkind"),
         };
 

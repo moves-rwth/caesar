@@ -199,9 +199,11 @@ pub fn walk_expr<V: VisitorMut>(visitor: &mut V, e: &mut Expr) -> Result<(), V::
             walk_quant_ann(visitor, ann)?;
             visitor.visit_expr(expr)?;
         }
-        ExprKind::Subst(ref mut ident, ref mut by, ref mut expr) => {
-            visitor.visit_ident(ident)?;
-            visitor.visit_expr(by)?;
+        ExprKind::Subst(ref mut substs, ref mut expr) => {
+            for (ident, value) in substs {
+                visitor.visit_ident(ident)?;
+                visitor.visit_expr(value)?;
+            }
             visitor.visit_expr(expr)?;
         }
         ExprKind::Lit(_) => {}

@@ -267,17 +267,20 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
         let span = e.span;
         match &mut e.kind {
             ExprKind::Quant(_, _, _, _) => self.with_subscope(|this| walk_expr(this, e)),
-            ExprKind::Subst(ident, val, expr) => {
-                self.visit_expr(val)?;
-                let decl = DeclKind::VarDecl(DeclRef::new(VarDecl {
-                    name: *ident,
-                    ty: TyKind::None,
-                    kind: VarKind::Subst,
-                    span,
-                    created_from: None,
-                }));
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
                 self.with_subscope(|this| {
-                    this.declare(decl)?;
+                    for (ident, _) in substs {
+                        this.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+                            name: *ident,
+                            ty: TyKind::None,
+                            kind: VarKind::Subst,
+                            span,
+                            created_from: None,
+                        })))?;
+                    }
                     this.visit_expr(expr)
                 })
             }

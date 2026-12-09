@@ -2,7 +2,9 @@
 
 use std::fmt;
 
+use itertools::Itertools;
 use num::{BigInt, BigRational, BigUint, One, Zero};
+use smallvec::SmallVec;
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::{
@@ -63,9 +65,9 @@ pub enum ExprKind {
     Cast(Expr),
     /// A quantifier over some variables.
     Quant(QuantOp, Vec<QuantVar>, QuantAnn, Expr),
-    /// A substitution `Subst(var, subst, expr)` that replaces all occurrences
-    /// of `var` in `expr` with `subst`.
-    Subst(Ident, Expr, Expr),
+    /// A simultaneous substitution `expr[x -> e, ...]`.
+    /// Each right-hand side is evaluated in the enclosing scope.
+    Subst(SmallVec<[(Ident, Expr); 1]>, Expr),
     /// A value literal.
     Lit(Lit),
 }
@@ -81,7 +83,11 @@ impl Expr {
             ExprKind::Unary(_, operand) => vec![operand],
             ExprKind::Cast(operand) => vec![operand],
             ExprKind::Quant(_, _, _, expr) => vec![expr],
-            ExprKind::Subst(_, subst, expr) => vec![subst, expr],
+            ExprKind::Subst(substs, expr) => substs
+                .iter()
+                .map(|(_, value)| value)
+                .chain(std::iter::once(expr))
+                .collect(),
         }
     }
 }
@@ -130,11 +136,18 @@ impl SimplePretty for Expr {
                 .append(ann.pretty())
                 .append(Doc::text(". "))
                 .append(expr.pretty()),
-            ExprKind::Subst(var, subst, expr) => parens_group(expr.pretty())
-                .append(Doc::text("["))
-                .append(Doc::as_string(var.name))
-                .append(Doc::text(" -> ").append(subst.pretty()))
-                .append(Doc::text("]")),
+            ExprKind::Subst(substs, expr) => {
+                let substs = substs.iter().map(|(var, value)| {
+                    Doc::as_string(var.name)
+                        .append(" -> ")
+                        .append(value.pretty())
+                });
+                let substs = Doc::intersperse(substs, Doc::text(",").append(Doc::line()));
+                parens_group(expr.pretty())
+                    .append("[")
+                    .append(substs.nest(4))
+                    .append("]")
+            }
             ExprKind::Lit(lit) => lit.node.pretty(),
         };
         Doc::group(res)
@@ -529,14 +542,17 @@ impl ExprBuilder {
         })
     }
 
-    pub fn subst(&self, expr: Expr, iter: impl IntoIterator<Item = (Ident, Expr)>) -> Expr {
-        iter.into_iter().fold(expr, |acc, (lhs, rhs)| {
-            let ty = acc.ty.clone();
-            Shared::new(ExprData {
-                kind: ExprKind::Subst(lhs, rhs, acc),
-                ty,
-                span: self.span,
-            })
+    /// Apply a simultaneous substitution with distinct left-hand sides.
+    pub fn subst(&self, expr: Expr, substs: impl IntoIterator<Item = (Ident, Expr)>) -> Expr {
+        let substs: SmallVec<_> = substs.into_iter().collect();
+        if substs.is_empty() {
+            return expr;
+        }
+        debug_assert!(substs.iter().map(|(var, _)| var).all_unique());
+        Shared::new(ExprData {
+            ty: expr.ty.clone(),
+            kind: ExprKind::Subst(substs, expr),
+            span: self.span,
         })
     }
 

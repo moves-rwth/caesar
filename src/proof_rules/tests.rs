@@ -584,17 +584,16 @@ fn test_ost_transform() {
                 pre cast(EUReal, cast(UReal, 1))
                 post ite(
                     (
-                        (((cast(EUReal, b) + [a]))[b -> init_b])[a -> init_a] <= (
+                        ((cast(EUReal, b) + [a]))[b -> init_b, a -> init_a] <= (
                             cast(EUReal, b) + [a]
                         )
                     ),
                     (
-                        (cast(EUReal, b) + [a]) - (
-                            ((cast(EUReal, b) + [a]))[b -> init_b]
-                        )[a -> init_a]
+                        (cast(EUReal, b) + [a]) - ((cast(EUReal, b) + [a]))[b -> init_b,
+                            a -> init_a]
                     ),
                     (
-                        (((cast(EUReal, b) + [a]))[b -> init_b])[a -> init_a] - (
+                        ((cast(EUReal, b) + [a]))[b -> init_b, a -> init_a] - (
                             cast(EUReal, b) + [a]
                         )
                     )
@@ -618,7 +617,7 @@ fn test_ost_transform() {
             proc optional_stopping_lower_bound_0(
                 init_prob_choice: Bool, init_a: Bool, init_b: UInt, init_k: UInt
             ) -> (prob_choice: Bool, a: Bool, b: UInt, k: UInt)
-                pre (((cast(EUReal, b) + [a]))[b -> init_b])[a -> init_a]
+                pre ((cast(EUReal, b) + [a]))[b -> init_b, a -> init_a]
                 post cast(EUReal, b)
             {
                 prob_choice = init_prob_choice
@@ -997,8 +996,8 @@ fn test_ast_transform() {
                 ! ((1 <= x)) || (
                     (
                         cast(UReal, x) + (cast(UReal, 1))[v -> (
-                            cast(UReal, x)
-                        )[x -> init_x]]
+                                cast(UReal, x)
+                            )[x -> init_x]]
                     ) <= (cast(UReal, x))[x -> init_x]
                 )
             )]

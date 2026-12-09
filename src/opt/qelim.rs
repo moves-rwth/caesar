@@ -1,5 +1,6 @@
 //! HeyLo quantifier elimination.
 
+use indexmap::IndexSet;
 use tracing::debug;
 
 use crate::{
@@ -69,7 +70,7 @@ impl<'tcx> Qelim<'tcx> {
                 }
                 _ => {}
             },
-            ExprKind::Subst(_, _, _) => panic!("cannot handle subst"),
+            ExprKind::Subst(..) => panic!("cannot handle subst"),
             ExprKind::Lit(_) => {}
         }
     }
@@ -116,7 +117,7 @@ impl<'tcx> Qelim<'tcx> {
                 }
                 _ => {}
             },
-            ExprKind::Subst(_, _, _) => panic!("cannot handle subst"),
+            ExprKind::Subst(..) => panic!("cannot handle subst"),
             ExprKind::Lit(_) => {}
         }
     }
@@ -124,7 +125,8 @@ impl<'tcx> Qelim<'tcx> {
     fn elim_quant(&mut self, span: Span, quant_vars: &[QuantVar], operand: Expr) -> Expr {
         debug!(span=?span, quant_vars=?quant_vars, "eliminating quantifier");
         let span = span.variant(SpanVariant::Qelim);
-        let idents: Vec<Ident> = quant_vars
+        // havoc x, x binds x twice but needs only one substitution x -> x'
+        let idents: IndexSet<Ident> = quant_vars
             .iter()
             .flat_map(|quant_var| match quant_var {
                 QuantVar::Shadow(ident) => Some(*ident),
@@ -132,7 +134,7 @@ impl<'tcx> Qelim<'tcx> {
             })
             .collect();
         let builder = ExprBuilder::new(span);
-        builder.subst_by(operand, idents.iter().cloned(), |ident| {
+        builder.subst_by(operand, idents, |ident| {
             let clone_var = self.tcx.clone_var(ident, span, VarKind::Quant);
             let fresh_ident = clone_var;
             builder.var(fresh_ident, self.tcx)

@@ -465,7 +465,7 @@ impl<'a> ExprTranslator<'a> {
             // TODO: for the cast we just hope for the best
             ExprKind::Cast(operand) => self.translate(operand),
             ExprKind::Quant(_, _, _, _) => Err(unsupported_expr_err()),
-            ExprKind::Subst(_, _, _) => todo!(),
+            ExprKind::Subst(..) => todo!(),
             ExprKind::Lit(lit) => match &lit.node {
                 LitKind::UInt(val) => Ok(Expression::from(
                     TryInto::<u64>::try_into(val).map_err(|_| unsupported_expr_err())?,
