@@ -448,7 +448,9 @@ A more formal treatment of the encoding and semantics of procedure calls can be 
 
 [^spec-combination]: The combination of specifications is a logical consequence of their encodings in HeyVL. When *verifying* a procedure, `pre` annotations will be translated to `assume` and `post` annotations will be translated to `assert` statements.
 One can prove that the HeyVL statements `assume A1; assume A2` are equivalent to `assume (A1 ⊓ A2)`, and also that the sequence `assert A1; assert A2` is equivalent to `assert (A1 ⊓ A2)`.
-The same equalities can be used for the procedure *call* encoding.
+At a procedure call, Caesar emits one `validate` followed by an `assume` for each post clause.
+With no post clauses, the `validate` alone checks the default post.
+Coprocedure calls use `covalidate` and `coassume`.
 
 [^on-negative-numbers]: Many verification tasks that require reasoning with negative numbers can be embedded in this framework.
     First, note that we can still have negative numbers in our program states, we just have to ensure that the `post` is non-negative.

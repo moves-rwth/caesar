@@ -170,7 +170,7 @@ impl<'tcx> SpecCall<'tcx> {
                     }
                 }
 
-                // Save arguments used in postconditions before havocing the outputs.
+                // save arguments used in postconditions before havocing the outputs
                 let stable_inputs: Vec<(&Param, Expr)> = {
                     let mut visitor = VariableCollector::new();
                     for spec in &proc.spec {
@@ -200,7 +200,10 @@ impl<'tcx> SpecCall<'tcx> {
                     buf.push(Spanned::new(span, stmt_kind));
                 }
 
-                // finally, push all compares
+                // push a validate statement
+                buf.push(Spanned::new(span, StmtKind::Validate(direction)));
+
+                // for each postcondition, push an assume statement
                 {
                     let builder = ExprBuilder::new(span);
                     let lhs_exprs = lhses.iter().map(|ident| builder.var(*ident, self.tcx));
@@ -209,8 +212,8 @@ impl<'tcx> SpecCall<'tcx> {
                         stable_inputs.into_iter().chain(output_subst).collect();
                     for (i, spec) in proc.spec.iter().enumerate() {
                         if let ProcSpec::Ensures(expr) = spec {
-                            let compare_expr = subst(expr.clone(), substs.iter().cloned());
-                            let stmt_kind = StmtKind::Compare(direction, compare_expr);
+                            let post = subst(expr.clone(), substs.iter().cloned());
+                            let stmt_kind = StmtKind::Assume(direction, post);
                             buf.push(wrap_with_success_message(
                                 Spanned::new(span, stmt_kind),
                                 &format!("post #{i} is not necessary"),
@@ -259,6 +262,24 @@ fn subst<'a>(expr: Expr, iter: impl IntoIterator<Item = (&'a Param, Expr)>) -> E
 mod test {
 
     use crate::driver::commands::verify::verify_test;
+
+    #[test]
+    fn call_with_default_post() {
+        let source = r#"
+            coproc charge() -> () pre 1 { tick 1 }
+            coproc client() -> () pre 1 post 0 { charge() charge() }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn call_with_multiple_posts() {
+        let source = r#"
+            proc skip() -> () pre 1 post 1 post 2 {}
+            proc client() -> () pre 1 post 1 { skip() }
+        "#;
+        assert!(verify_test(source).0.unwrap());
+    }
 
     /// Test the classic bug when encoding procedure calls. When a variable
     /// occurs on both the left-hand side and the right-hand side of a procedure
