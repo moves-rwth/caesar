@@ -1,4 +1,4 @@
-// RUN: @caesar verify --function-encoding fuel-param-computation @file
+// RUN: @caesar verify --function-encoding decreasing --quantifier-instantiation e-matching @file
 // Verify membership, extrema, and insertion for trees specified by domain axioms.
 
 domain Tree {

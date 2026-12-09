@@ -1,4 +1,4 @@
-// RUN: @caesar @file --timeout 30 --max-fuel 4 --quantifier-instantiation e-matching --werr
+// RUN: @caesar @file --timeout 30 --function-encoding fuel-mono --max-fuel 1 --quantifier-instantiation e-matching --strict --werr
 
 // Matching probability bounds establish uniformity for every positive range size n.
 // The finite expected-bit certificate and terminating preparation establish almost-sure termination.

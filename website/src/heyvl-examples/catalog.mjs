@@ -153,7 +153,7 @@ export const examples = [
     topics: ['sampling', 'probability', 'functions', 'termination'],
     detailSlug: 'fast-dice-roller',
     variants: [
-      variant('slow', 'Slow Dice Roller: probability bounds and expected bit cost', 'tests/case-studies/slow-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast', 'expectation']),
+      variant('slow', 'Slow Dice Roller: probability bounds and expected bit cost', 'tests/case-studies/slow-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--function-encoding', 'fuel-mono', '--max-fuel', '1', ...eMatching, '--strict', '--werr'], 'proof', ['ast', 'expectation']),
       variant('power-of-two', 'Binary sampler: matching probability bounds and termination', 'tests/case-studies/power-of-two-sampling.heyvl', ['invariants', 'ast'], ['--timeout', '20', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast']),
       variant('main', 'Arbitrary ranges: matching probability bounds and termination', 'tests/case-studies/fast-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast']),
     ],
@@ -397,7 +397,7 @@ export const examples = [
       "Under the domain axioms, Caesar proves that queries return the specified values and insertion preserves tree ordering on termination.",
     topics: ['trees', 'axioms', 'functions'],
     detailSlug: 'binary-search-trees',
-    variants: [variant('main', 'Membership, extrema, and insertion', 'tests/boolean/algorithms/binary_search_trees.heyvl', ['recursion'], computation)],
+    variants: [variant('main', 'Membership, extrema, and insertion', 'tests/boolean/algorithms/binary_search_trees.heyvl', ['recursion'], ['--function-encoding', 'decreasing', ...eMatching])],
   },
 ];
 
