@@ -362,8 +362,8 @@ mod test {
 
         match parse_raw(file.id, &file.source) {
             Err(ref e @ ParseError::UnrecognizedToken { span, expected: _ }) => {
-                assert_eq!(span.start, 6);
-                assert_eq!(span.end, 7);
+                assert_eq!(span.start(), 6);
+                assert_eq!(span.end(), 7);
 
                 let mut buf = Vec::new();
                 e.diagnostic()

@@ -70,7 +70,7 @@ impl Server for TestServer {
 
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
@@ -83,7 +83,7 @@ impl Server for TestServer {
     fn set_ongoing_unit(&mut self, name: &SourceUnitName) -> Result<(), CaesarError> {
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
@@ -112,7 +112,7 @@ impl Server for TestServer {
 
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 

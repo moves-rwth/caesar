@@ -206,7 +206,7 @@ fn test_explicit_terminator_expressions_are_preserved() {
         let diagnostic = server.diagnostics.pop().unwrap();
         assert_eq!(diagnostic.kind(), ReportKind::Warning);
         let span = diagnostic.span();
-        assert_eq!(&source[span.start..span.end], "x + 2");
+        assert_eq!(&source[span.start()..span.end()], "x + 2");
         let text = diagnostic.into_string(&server.files.lock().unwrap());
         assert!(text.contains("[terminator-mismatch]"), "{text}");
         assert!(

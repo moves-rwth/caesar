@@ -625,7 +625,7 @@ impl<'ctx> SmtVcProveResult<'ctx> {
                 // unaccessed variables do not include the locals
                 let labels: Vec<Label> = translate
                     .local_idents()
-                    .sorted_by_key(|ident| ident.span.start)
+                    .sorted_by_key(|ident| ident.span.start())
                     .map(|ident| translate.ctx.tcx().get(ident).unwrap())
                     .filter(|decl| decl.kind_name() != DeclKindName::Var(VarKind::Slice))
                     .filter_map(|decl_kind| {

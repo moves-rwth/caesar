@@ -404,7 +404,7 @@ impl Server for LspServer {
 
     fn add_diagnostic(&mut self, diagnostic: Diagnostic) -> Result<(), CaesarError> {
         self.file_statuses
-            .entry(diagnostic.span().file)
+            .entry(diagnostic.span().file())
             .or_default()
             .diagnostics
             .push(diagnostic);
@@ -425,7 +425,7 @@ impl Server for LspServer {
             explanation.shrink_to_block(&files);
 
             self.file_statuses
-                .entry(explanation.span.file)
+                .entry(explanation.span.file())
                 .or_default()
                 .vc_explanations
                 .push((
@@ -447,7 +447,7 @@ impl Server for LspServer {
         let name = source_unit.name().clone();
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
@@ -466,12 +466,12 @@ impl Server for LspServer {
     fn set_ongoing_unit(&mut self, name: &SourceUnitName) -> Result<(), CaesarError> {
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
         statuses.update_status(name, VerifyStatus::Ongoing);
-        self.set_file_status_type(&name.span().file, FileStatusType::Ongoing)?;
+        self.set_file_status_type(&name.span().file(), FileStatusType::Ongoing)?;
 
         self.publish_document_statuses()
             .map_err(CaesarError::ServerError)?;
@@ -500,7 +500,7 @@ impl Server for LspServer {
         result.emit_diagnostics(name.span(), self, translate, proc_soundness)?;
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
@@ -514,7 +514,7 @@ impl Server for LspServer {
             .results
             .iter()
             .all(|(_, status)| !matches!(status, VerifyStatus::Todo | VerifyStatus::Ongoing))
-            && let Some(status) = self.file_statuses.get_mut(&name.span().file)
+            && let Some(status) = self.file_statuses.get_mut(&name.span().file())
         {
             status.status_type = FileStatusType::Done;
         }

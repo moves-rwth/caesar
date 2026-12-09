@@ -166,7 +166,7 @@ impl<'tcx> StmtSliceVisitor<'tcx> {
     /// [`SliceStmts`] to be used with the slice solver.
     pub fn finish(self) -> SliceStmts {
         let mut slice_vars = self.slice_stmts;
-        slice_vars.stmts.sort_by_key(|s| s.ident.span.start);
+        slice_vars.stmts.sort_by_key(|s| s.ident.span.start());
         slice_vars
     }
 }

@@ -117,10 +117,10 @@ fn test_expr_precedence_mismatch_reports_subexpression_span() {
     let input = "forall x: Int. a ==> b && c";
     match parse_expr(FileId::DUMMY, input) {
         Err(ParseError::ChangedPrecedence(data)) => {
-            assert_eq!(data.top_span.start, 0);
-            assert_eq!(data.top_span.end, input.len());
-            assert_eq!(data.subexpr.span.start, 15);
-            assert_eq!(data.subexpr.span.end, input.len());
+            assert_eq!(data.top_span.start(), 0);
+            assert_eq!(data.top_span.end(), input.len());
+            assert_eq!(data.subexpr.span.start(), 15);
+            assert_eq!(data.subexpr.span.end(), input.len());
             assert_eq!(data.top_old_expr, "forall x: Int. ((a → b) && c)");
             assert_eq!(data.top_new_expr, "forall x: Int. (a → (b && c))");
             assert_eq!(data.subexpr.old_expr, "((a → b) && c)");
