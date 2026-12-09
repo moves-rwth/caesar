@@ -786,7 +786,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                 }
                 // check that triggers contain all quantified variables
                 let quantified: IndexSet<Ident> = idents.iter().map(QuantVar::name).collect();
-                for trigger in &ann.triggers {
+                for trigger in ann.triggers.iter() {
                     let mut captured = VariableCollector::default();
                     for term in trigger.terms() {
                         captured.add_expr(term);

@@ -42,6 +42,8 @@ ariadne = "0.6"
 thiserror = "2.0"
 indexmap = "2.7"
 smallvec = "1"
+slice-dst = "1.6"
+erasable = "1.3"
 pretty = "0.12"
 z3rro = { path = "./z3rro" }
 dashmap = "6.1"

@@ -1,6 +1,6 @@
 use crate::ast::*;
 use crate::front::parser::parser_util::*;
-use crate::util::Shared;
+use crate::util::{Shared, ThinSlice};
 use std::str::FromStr;
 use std::cell::RefCell;
 use num::bigint::BigUint;
@@ -69,13 +69,8 @@ ExprKindStart = ExprKindQuant;
 pub Expr = ExprTier<ExprKindStart>;
 
 ExprKindQuant: ExprKind = {
-    <quant: QuantOp> <vars: CommaPlus<QuantVar>> <anns: QuantAnn*> "." <expr: ExprTier<ExprKindQuant>> => {
-        let mut all_anns = QuantAnn::default();
-        for ann in anns {
-            all_anns.add(ann);
-        }
-        ExprKind::Quant(quant, vars, all_anns, expr)
-    },
+    <quant: QuantOp> <vars: CommaPlus<QuantVar>> <ann: QuantAnn> "." <expr: ExprTier<ExprKindQuant>>
+        => ExprKind::Quant(quant, vars, ann, expr),
     ExprKindOr
 }
 
@@ -92,11 +87,11 @@ QuantVar: QuantVar = {
 }
 
 QuantAnn: QuantAnn = {
-    <l: @L> "@trigger" "(" <exprs: Comma<Expr>> ")" <r: @R> => {
-        let mut ann = QuantAnn::default();
-        ann.triggers.push(Trigger::new(span(file, l, r), exprs));
-        ann
-    }
+    <triggers: Trigger*> => QuantAnn { triggers: ThinSlice::new(triggers.into_iter()) },
+}
+
+Trigger: Trigger = {
+    <l: @L> "@trigger" "(" <exprs: Comma<Expr>> ")" <r: @R> => Trigger::new(span(file, l, r), exprs),
 }
 
 ExprKindOr: ExprKind = {

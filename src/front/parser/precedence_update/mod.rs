@@ -458,7 +458,7 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
                 }
             }
             out.push_str("]{");
-            for trigger in &ann.triggers {
+            for trigger in ann.triggers.iter() {
                 out.push('[');
                 for term in trigger.terms() {
                     write_expr_fingerprint(term, out);

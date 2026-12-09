@@ -212,7 +212,7 @@ pub fn walk_expr<V: VisitorMut>(visitor: &mut V, e: &mut Expr) -> Result<(), V::
 }
 
 pub fn walk_quant_ann<V: VisitorMut>(visitor: &mut V, ann: &mut QuantAnn) -> Result<(), V::Err> {
-    for trigger in &mut ann.triggers {
+    for trigger in ann.triggers.iter_mut() {
         for term in trigger.terms_mut() {
             visitor.visit_expr(term)?;
         }

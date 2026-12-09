@@ -10,7 +10,7 @@ use z3rro::eureal::ConcreteEUReal;
 use crate::{
     pretty::{Doc, SimplePretty, parens_group, pretty_list},
     tyctx::TyCtx,
-    util::Shared,
+    util::{Shared, ThinSlice},
 };
 
 use super::{DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl};
@@ -323,14 +323,7 @@ impl SimplePretty for QuantVar {
 /// Annotations on quantifiers. Right now, that's just (optional) triggers.
 #[derive(Debug, Clone, Default)]
 pub struct QuantAnn {
-    pub triggers: Vec<Trigger>,
-}
-
-impl QuantAnn {
-    /// Add the annotations from `other` to `self`.
-    pub fn add(&mut self, other: Self) {
-        self.triggers.extend(other.triggers);
-    }
+    pub triggers: ThinSlice<Trigger>,
 }
 
 impl SimplePretty for QuantAnn {
