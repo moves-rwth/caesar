@@ -1,6 +1,9 @@
 //! Encodings of declarations, definitions, and expressions into SMT.
 
-use self::{translate_exprs::TranslateExprs, uninterpreted::Uninterpreteds};
+use self::{
+    translate_exprs::{TranslateExprs, translate_domain_axiom},
+    uninterpreted::Uninterpreteds,
+};
 use crate::depgraph::Dependencies;
 use crate::smt::funcs::FunctionEncoder;
 use crate::{
@@ -137,7 +140,11 @@ impl<'ctx> SmtCtx<'ctx> {
                             DepConfig::SpecsOnly => continue,
                             _ => {}
                         }
-                        axioms.push((axiom.name, translate.t_bool(&axiom.axiom)));
+                        axioms.extend(
+                            translate_domain_axiom(self, &axiom.axiom)
+                                .into_iter()
+                                .map(|formula| (axiom.name, formula)),
+                        );
                     }
                 }
             }

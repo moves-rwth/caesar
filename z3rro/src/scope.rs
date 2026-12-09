@@ -116,6 +116,10 @@ impl<'ctx> SmtScope<'ctx> {
         self.bounds.iter()
     }
 
+    pub fn constraints(&self) -> &[Bool<'ctx>] {
+        &self.constraints
+    }
+
     /// Remove all constraints from this scope. You'll have to know what you are doing!
     pub fn clear_constraints(&mut self) {
         self.constraints.clear();

@@ -1,0 +1,11 @@
+// RUN: @caesar verify @file --no-qelim --timeout 5
+
+domain Extrema {
+    func flag(): Bool
+    axiom flag_value flag() == ((sup y: Bool. [y]) == 1)
+}
+
+proc domain_axiom() -> ()
+    pre 1
+    post [flag()]
+{}
