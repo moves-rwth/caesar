@@ -32,6 +32,14 @@ use z3rro::{
     scope::SmtScope,
 };
 
+/// Translate an explicit domain axiom together with the definitions of any extrema in it.
+pub fn translate_domain_axiom<'ctx>(ctx: &SmtCtx<'ctx>, expr: &Expr) -> Vec<Bool<'ctx>> {
+    let mut translate = TranslateExprs::new(ctx);
+    let mut axioms = vec![translate.t_bool(expr)];
+    axioms.extend_from_slice(translate.global_scope_mut().constraints());
+    axioms
+}
+
 /// Translates Caesar expressions to Z3 formulas.
 /// Fresh variables are created for local variables that occur in the expression.
 ///
