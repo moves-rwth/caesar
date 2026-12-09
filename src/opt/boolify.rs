@@ -225,7 +225,7 @@ impl Boolify {
                 }
             }
             // match \not g
-            ExprKind::Unary(un_op, ref mut operand) => {
+            ExprKind::Unary(un_op, operand) => {
                 match un_op.node {
                     UnOpKind::Not => {
                         return self.visit_eq_bot(inner_span, operand);
@@ -287,7 +287,7 @@ impl Boolify {
                     _ => {}
                 }
             }
-            ExprKind::Unary(un_op, ref mut operand) => {
+            ExprKind::Unary(un_op, operand) => {
                 match un_op.node {
                     // match \sim g, equivalent to g = \top
                     UnOpKind::Non => {

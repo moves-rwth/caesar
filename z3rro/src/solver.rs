@@ -126,14 +126,13 @@ impl<'ctx> SolverSession<'ctx> {
     /// Check the current assertions under temporary assumptions.
     /// Only consecutive checks without temporary assumptions may reuse the last result.
     pub fn check_assuming(&mut self, assumptions: &[Bool<'ctx>]) -> SatResult {
-        if assumptions.is_empty() {
-            if let Some(check) = self
+        if assumptions.is_empty()
+            && let Some(check) = self
                 .last_check
                 .as_ref()
                 .filter(|check| !check.has_assumptions)
-            {
-                return check.result;
-            }
+        {
+            return check.result;
         }
         let result = if assumptions.is_empty() {
             self.get_solver().check()
@@ -197,7 +196,7 @@ impl<'ctx> SolverSession<'ctx> {
 
         match &mut self.solver {
             StackSolver::Native(solver) => solver.pop(1),
-            StackSolver::Emulated(ref mut solver, stack) => {
+            StackSolver::Emulated(solver, stack) => {
                 let old_top = stack.pop().expect("stack was empty, cannot call pop");
                 debug_assert_eq!(stack.len(), self.level + 1);
 

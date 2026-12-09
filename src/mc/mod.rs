@@ -221,15 +221,15 @@ pub fn proc_to_model(
 }
 
 fn check_calculus_annotation(proc: &ProcDecl) -> Result<(), JaniConversionError> {
-    if let Some(calculus) = proc.calculus {
-        if &calculus.name != "wp" && &calculus.name != "ert"
-        // yeah that's ugly
-        {
-            return Err(JaniConversionError::UnsupportedCalculus {
-                proc: proc.name,
-                calculus,
-            });
-        }
+    if let Some(calculus) = proc.calculus
+        && &calculus.name != "wp"
+        && &calculus.name != "ert"
+    // yeah that's ugly
+    {
+        return Err(JaniConversionError::UnsupportedCalculus {
+            proc: proc.name,
+            calculus,
+        });
     }
     Ok(())
 }
@@ -558,15 +558,15 @@ fn extract_embed(expr: &Expr) -> Option<Expr> {
         match op.node {
             UnOpKind::Embed => return Some(operand.clone()),
             UnOpKind::Not => {
-                if let ExprKind::Unary(op, inner_operand) = &operand.kind {
-                    if op.node == UnOpKind::Embed {
-                        let builder = ExprBuilder::new(expr.span);
-                        return Some(builder.unary(
-                            UnOpKind::Not,
-                            Some(TyKind::Bool),
-                            inner_operand.clone(),
-                        ));
-                    }
+                if let ExprKind::Unary(op, inner_operand) = &operand.kind
+                    && op.node == UnOpKind::Embed
+                {
+                    let builder = ExprBuilder::new(expr.span);
+                    return Some(builder.unary(
+                        UnOpKind::Not,
+                        Some(TyKind::Bool),
+                        inner_operand.clone(),
+                    ));
                 }
             }
             _ => {}

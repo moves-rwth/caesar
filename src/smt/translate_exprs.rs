@@ -175,10 +175,10 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             "expr is not of type Bool: {expr:?}"
         );
 
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                return res.clone().into_bool().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            return res.clone().into_bool().unwrap();
         }
 
         let res = match &expr.kind {
@@ -259,11 +259,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 let qid = format!("span{:?}", quant_op.span);
                 let mut meta = QuantifierMeta::new(qid);
                 meta.set_patterns(patterns);
-                let quant = match quant_op.node {
+
+                match quant_op.node {
                     QuantOpKind::Forall | QuantOpKind::Inf => scope.forall(&meta, &operand),
                     QuantOpKind::Exists | QuantOpKind::Sup => scope.exists(&meta, &operand),
-                };
-                quant
+                }
             }
             ExprKind::Subst(..) => panic!("illegal exprkind"),
             ExprKind::Lit(lit) => match lit.node {
@@ -285,11 +285,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             "expr is not of type Int: {expr:?}"
         );
 
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_int().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_int().unwrap();
         }
 
         let res = match &expr.kind {
@@ -345,11 +345,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             "expr is not of type UInt: {expr:?}"
         );
 
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_uint().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_uint().unwrap();
         }
 
         let res = match &expr.kind {
@@ -400,11 +400,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             "expr is not of type Real: {expr:?}"
         );
 
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_real().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_real().unwrap();
         }
 
         let res = match &expr.kind {
@@ -468,11 +468,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             "expr is not of type UReal: {expr:?}"
         );
 
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_ureal().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_ureal().unwrap();
         }
 
         let res = match &expr.kind {
@@ -622,27 +622,24 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 }
             }
             ExprKind::Subst(..) => panic!("illegal exprkind"),
-            ExprKind::Lit(lit) => {
-                let eureal = match &lit.node {
-                    LitKind::Infinity => EUReal::infinity(self.ctx.eureal()),
-                    LitKind::Frac(frac) => EUReal::from_ureal(
-                        self.ctx.eureal(),
-                        &UReal::unchecked_from_real(Real::from_big_rational(self.ctx.ctx, frac)),
-                    ),
-                    _ => panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr),
-                };
-                eureal
-            }
+            ExprKind::Lit(lit) => match &lit.node {
+                LitKind::Infinity => EUReal::infinity(self.ctx.eureal()),
+                LitKind::Frac(frac) => EUReal::from_ureal(
+                    self.ctx.eureal(),
+                    &UReal::unchecked_from_real(Real::from_big_rational(self.ctx.ctx, frac)),
+                ),
+                _ => panic!("illegal exprkind {:?} of expression {:?}", lit.node, expr),
+            },
         };
         self.wrap_if_literal(expr, res)
     }
 
     pub fn t_uninterpreted(&mut self, expr: &Expr) -> Dynamic<'ctx> {
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_uninterpreted().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_uninterpreted().unwrap();
         }
 
         let res = match &expr.kind {
@@ -681,11 +678,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     }
 
     pub fn t_list(&mut self, expr: &Expr) -> List<'ctx> {
-        if is_expr_worth_caching(expr) {
-            if let Some(res) = self.cache.get(expr) {
-                tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_list().unwrap();
-            }
+        if is_expr_worth_caching(expr)
+            && let Some(res) = self.cache.get(expr)
+        {
+            tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
+            return res.clone().into_list().unwrap();
         }
 
         let res = match &expr.kind {

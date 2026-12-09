@@ -166,10 +166,10 @@ impl Encoding for ASTAnnotation {
         calculus: Option<Calculus>,
     ) -> ApproximationKind {
         // @ast is only sound with @wp; @ert also uses LFP but is not appropriate here.
-        if let Some(c) = calculus {
-            if !matches!(c.calculus_type, CalculusType::Wp) {
-                return ApproximationKind::UNKNOWN;
-            }
+        if let Some(c) = calculus
+            && !matches!(c.calculus_type, CalculusType::Wp)
+        {
+            return ApproximationKind::UNKNOWN;
         }
         match (fixpoint_kind, inner_approximation_kind) {
             (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
@@ -613,13 +613,13 @@ impl VisitorMut for AstBodyValidator<'_> {
     }
 
     fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &expr.kind {
-            if matches!(
+        if let ExprKind::Call(ident, _) = &expr.kind
+            && matches!(
                 self.tcx.get(*ident).unwrap().as_ref(),
                 DeclKind::ProcDecl(_)
-            ) {
-                return Err(self.unsupported(expr.span, "Procedure calls are not allowed.", None));
-            }
+            )
+        {
+            return Err(self.unsupported(expr.span, "Procedure calls are not allowed.", None));
         }
         walk_expr(self, expr)
     }

@@ -75,7 +75,7 @@ impl ExprGen {
             });
     }
 
-    fn mk_strategy(&self) -> impl Strategy<Value = (Expr, Expr)> {
+    fn mk_strategy(&self) -> impl Strategy<Value = (Expr, Expr)> + use<> {
         let bool_leafs = prop_oneof![
             3 => lit_strategy(prop::bool::ANY.prop_map(LitKind::Bool), TyKind::Bool),
             1 => prop::sample::select(self.bool_exprs.clone()),
@@ -141,7 +141,7 @@ impl ExprGen {
         })
     }
 
-    fn mk_eureal_strategy(&self) -> impl Strategy<Value = Expr> {
+    fn mk_eureal_strategy(&self) -> impl Strategy<Value = Expr> + use<> {
         self.mk_strategy().prop_map(|(_, eureal_expr)| eureal_expr)
     }
 }

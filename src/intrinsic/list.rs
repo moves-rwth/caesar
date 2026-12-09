@@ -43,7 +43,7 @@ impl FuncIntrin for SelectIntrin {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError> {
-        let (list, index) = if let [ref mut list, ref mut index] = args {
+        let (list, index) = if let [list, index] = args {
             (list, index)
         } else {
             return Err(TycheckError::ArgumentCountMismatch {
@@ -70,7 +70,7 @@ impl FuncIntrin for SelectIntrin {
         translate: &mut TranslateExprs<'smt, 'ctx>,
         args: &[Expr],
     ) -> Symbolic<'ctx> {
-        let element_ty = if let Some(TyKind::List(ref element_ty)) = &args[0].ty {
+        let element_ty = if let Some(TyKind::List(element_ty)) = &args[0].ty {
             element_ty
         } else {
             unreachable!()
@@ -101,7 +101,7 @@ impl FuncIntrin for StoreIntrin {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError> {
-        let (list, index, value) = if let [ref mut list, ref mut index, ref mut value] = args {
+        let (list, index, value) = if let [list, index, value] = args {
             (list, index, value)
         } else {
             return Err(TycheckError::ArgumentCountMismatch {

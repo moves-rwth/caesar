@@ -185,10 +185,10 @@ impl<'tcx> Vcgen<'tcx> {
                 // walk through. this may happen if the slicing transformer
                 // didn't run at all (slicing disabled) or when it errored, but
                 // we still continue.
-                if let Some(decl_ref) = self.tcx.get(*ident) {
-                    if let DeclKind::AnnotationDecl(AnnotationKind::Slicing(_)) = *decl_ref {
-                        return self.vcgen_stmt(inner_stmt, post);
-                    }
+                if let Some(decl_ref) = self.tcx.get(*ident)
+                    && let DeclKind::AnnotationDecl(AnnotationKind::Slicing(_)) = *decl_ref
+                {
+                    return self.vcgen_stmt(inner_stmt, post);
                 }
                 // only if explanations are enabled, explain the while loop and
                 // return the invariant as the pre. otherwise, error.

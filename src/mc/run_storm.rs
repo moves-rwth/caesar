@@ -244,10 +244,10 @@ fn find_property_result(
         return StormValue::NotFound;
     };
     let mut value = value.to_string();
-    if options.storm_exact {
-        if let Ok(rational) = value.parse::<BigRational>() {
-            value = PrettyRational::from(rational).to_string();
-        }
+    if options.storm_exact
+        && let Ok(rational) = value.parse::<BigRational>()
+    {
+        value = PrettyRational::from(rational).to_string();
     }
     let operator = match (options.storm_exact, options.storm_state_limit) {
         (true, None) => "",

@@ -113,10 +113,10 @@ impl Encoding for PASTAnnotation {
         calculus: Option<Calculus>,
     ) -> ApproximationKind {
         // @past is only sound with @ert; any other explicit calculus yields unknown.
-        if let Some(c) = calculus {
-            if !matches!(c.calculus_type, CalculusType::Ert) {
-                return ApproximationKind::UNKNOWN;
-            }
+        if let Some(c) = calculus
+            && !matches!(c.calculus_type, CalculusType::Ert)
+        {
+            return ApproximationKind::UNKNOWN;
         }
         match (fixpoint_kind, inner_approximation_kind) {
             (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::OVER,
@@ -275,13 +275,13 @@ impl VisitorMut for PastBodyValidator<'_> {
     }
 
     fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &expr.kind {
-            if matches!(
+        if let ExprKind::Call(ident, _) = &expr.kind
+            && matches!(
                 self.tcx.get(*ident).unwrap().as_ref(),
                 DeclKind::ProcDecl(_)
-            ) {
-                return Err(self.unsupported(expr.span, "Procedure calls are not supported."));
-            }
+            )
+        {
+            return Err(self.unsupported(expr.span, "Procedure calls are not supported."));
         }
         walk_expr(self, expr)
     }

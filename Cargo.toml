@@ -14,7 +14,7 @@ homepage = "https://www.caesarverifier.org/"
 repository = "https://github.com/moves-rwth/caesar"
 license = "MIT"
 keywords = ["verification", "probabilistic programming"]
-edition = "2021"
+edition = "2024"
 build = "build.rs" # LALRPOP preprocessing
 
 [features]

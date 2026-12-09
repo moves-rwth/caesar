@@ -116,12 +116,12 @@ impl VcExplanation {
     /// Adds an explanation step to the explanations. If multiple explanation
     /// steps are added for the same span, this must be done consecutively.
     pub fn add_expr(&mut self, span: Span, expr: Expr, is_block_itself: bool) {
-        if let Some(last) = self.exprs.last_mut() {
-            if last.span == span {
-                assert_eq!(last.block, self.current_block);
-                last.steps.push(expr);
-                return;
-            }
+        if let Some(last) = self.exprs.last_mut()
+            && last.span == span
+        {
+            assert_eq!(last.block, self.current_block);
+            last.steps.push(expr);
+            return;
         }
         self.exprs.push(ExprExplanation {
             span,
@@ -188,25 +188,23 @@ pub(super) fn explain_annotated_while(
     stmt: &Stmt,
     post: &Expr,
 ) -> Result<Expr, CaesarError> {
-    if let StmtKind::Annotation(anno_span, ident, args, inner_stmt) = &stmt.node {
-        if let StmtKind::While(_, body) = &inner_stmt.node {
-            if let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
-                vcgen.tcx.get(*ident).unwrap().as_ref()
-            {
-                if anno_ref
-                    .as_any()
-                    .downcast_ref::<InvariantAnnotation>()
-                    .is_some()
-                {
-                    return explain_park_induction(vcgen, &args[0], body);
-                }
+    if let StmtKind::Annotation(anno_span, ident, args, inner_stmt) = &stmt.node
+        && let StmtKind::While(_, body) = &inner_stmt.node
+        && let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
+            vcgen.tcx.get(*ident).unwrap().as_ref()
+    {
+        if anno_ref
+            .as_any()
+            .downcast_ref::<InvariantAnnotation>()
+            .is_some()
+        {
+            return explain_park_induction(vcgen, &args[0], body);
+        }
 
-                if let Some(annotation) = anno_ref.as_any().downcast_ref::<UnrollAnnotation>() {
-                    return explain_unroll(
-                        vcgen, annotation, inner_stmt, args, stmt.span, *anno_span, post,
-                    );
-                }
-            }
+        if let Some(annotation) = anno_ref.as_any().downcast_ref::<UnrollAnnotation>() {
+            return explain_unroll(
+                vcgen, annotation, inner_stmt, args, stmt.span, *anno_span, post,
+            );
         }
     }
 

@@ -245,7 +245,7 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
         });
 
         let mut body = proc.body.borrow_mut();
-        if let Some(ref mut block) = &mut *body {
+        if let Some(block) = &mut *body {
             self.visit_block(block)?;
         }
 

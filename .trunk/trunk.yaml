@@ -9,13 +9,13 @@ plugins:
 lint:
   enabled:
     - markdownlint@0.33.0
-    - clippy@1.65.0
+    - clippy@1.100.1
     - prettier@2.8.3
     - git-diff-check
     - gitleaks@8.15.3
     - taplo@0.7.0
     - actionlint@1.6.23
-    - rustfmt@1.65.0
+    - rustfmt@1.100.1
     - isort@5.11.4
     - flake8@6.0.0
     - yapf@0.32.0

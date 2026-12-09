@@ -118,10 +118,10 @@ where
     {
         debug_assert!(!self.scopes.is_empty());
         for map in self.scopes.iter().rev() {
-            if let Some(entry) = map.get(key) {
-                if let Some(res) = f(entry) {
-                    return Some(res);
-                }
+            if let Some(entry) = map.get(key)
+                && let Some(res) = f(entry)
+            {
+                return Some(res);
             }
         }
         None

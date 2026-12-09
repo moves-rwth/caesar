@@ -54,27 +54,25 @@ impl<'tcx> VisitorMut for CalculusVisitor<'tcx> {
     type Err = CalculusVisitorError;
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ref ident, _) = e.deref_mut().kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-                let proc = proc_ref.borrow();
+        if let ExprKind::Call(ref ident, _) = e.deref_mut().kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_ref = proc_ref.clone(); // lose the reference to &mut self
+            let proc = proc_ref.borrow();
 
-                if let Some(proc_context) = &self.proc_context {
-                    if let Some(context_calculus) = proc_context.calculus {
-                        if let Some(call_calculus_ident) = proc.calculus {
-                            if context_calculus.name != call_calculus_ident {
-                                // Throw mismatched calculus unsoundness error
-                                return Err(CalculusVisitorError::UnsoundnessError(
-                                    AnnotationUnsoundnessError::CalculusCallMismatch {
-                                        span: e.span,
-                                        context_calculus: context_calculus.name,
-                                        call_calculus: call_calculus_ident,
-                                    },
-                                ));
-                            }
-                        }
-                    }
-                }
+            if let Some(proc_context) = &self.proc_context
+                && let Some(context_calculus) = proc_context.calculus
+                && let Some(call_calculus_ident) = proc.calculus
+                && context_calculus.name != call_calculus_ident
+            {
+                // Throw mismatched calculus unsoundness error
+                return Err(CalculusVisitorError::UnsoundnessError(
+                    AnnotationUnsoundnessError::CalculusCallMismatch {
+                        span: e.span,
+                        context_calculus: context_calculus.name,
+                        call_calculus: call_calculus_ident,
+                    },
+                ));
             }
         }
         Ok(())
@@ -132,7 +130,7 @@ impl<'tcx> VisitorMut for CalculusVisitor<'tcx> {
 
         let mut body = proc.body.borrow_mut();
         let res = {
-            if let Some(ref mut block) = &mut *body {
+            if let Some(block) = &mut *body {
                 self.visit_block(block)
             } else {
                 Ok(())

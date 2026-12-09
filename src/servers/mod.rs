@@ -144,7 +144,7 @@ impl VerifyStatusList {
             })
     }
 
-    pub fn iter_spans(&self) -> impl Iterator<Item = (Span, VerifyStatus)> {
+    pub fn iter_spans(&self) -> impl Iterator<Item = (Span, VerifyStatus)> + use<> {
         let mut by_span: IndexMap<Span, VerifyStatus> = IndexMap::new();
         for (name, result) in &self.results {
             // Drop the variant information from the span, as we properly need

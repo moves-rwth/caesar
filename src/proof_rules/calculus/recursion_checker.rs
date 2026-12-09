@@ -62,7 +62,7 @@ impl VisitorMut for CallGraphVisitor<'_> {
         // Visit the body of the procedure.
         let mut body = proc.body.borrow_mut();
         let res = {
-            if let Some(ref mut block) = &mut *body {
+            if let Some(block) = &mut *body {
                 self.visit_block(block)
             } else {
                 Ok(())
@@ -74,19 +74,19 @@ impl VisitorMut for CallGraphVisitor<'_> {
     }
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ref ident, _) = e.deref_mut().kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_name = proc_ref.borrow().name;
+        if let ExprKind::Call(ref ident, _) = e.deref_mut().kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_name = proc_ref.borrow().name;
 
-                let Some(current_proc_ident) = self.current_proc else {
-                    return Ok(());
-                };
+            let Some(current_proc_ident) = self.current_proc else {
+                return Ok(());
+            };
 
-                let from_index = self.get_node(proc_name);
-                let to_index = self.get_node(current_proc_ident);
-                // Note that the direction of the edge is from the callee to the caller!
-                self.graph.add_edge(from_index, to_index, e.span);
-            }
+            let from_index = self.get_node(proc_name);
+            let to_index = self.get_node(current_proc_ident);
+            // Note that the direction of the edge is from the callee to the caller!
+            self.graph.add_edge(from_index, to_index, e.span);
         }
         Ok(())
     }

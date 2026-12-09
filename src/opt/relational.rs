@@ -18,16 +18,16 @@ impl VisitorMut for Relational {
 
     fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
         // The lattice rewrites below require EUReal operands.
-        if let ExprKind::Binary(_, lhs, _) = &expr.kind {
-            if lhs.ty.as_ref() != Some(&TyKind::EUReal) {
-                return walk_expr(self, expr);
-            }
+        if let ExprKind::Binary(_, lhs, _) = &expr.kind
+            && lhs.ty.as_ref() != Some(&TyKind::EUReal)
+        {
+            return walk_expr(self, expr);
         }
 
         let span = expr.span;
         #[allow(clippy::single_match)]
         match &mut expr.kind {
-            ExprKind::Binary(ref mut bin_op, ref mut lhs, ref mut rhs) => match bin_op.node {
+            ExprKind::Binary(bin_op, lhs, rhs) => match bin_op.node {
                 BinOpKind::Le => {
                     self.visit_expr(lhs)?;
                     self.visit_expr(rhs)?;

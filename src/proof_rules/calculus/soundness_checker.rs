@@ -231,7 +231,7 @@ pub fn get_soundness_map(
                 DeclKind::ProcDecl(proc_decl) => soundness_blame_of_proc(&proc_decl.borrow(), tcx),
                 _ => None,
             },
-            SourceUnit::Raw(ref block) => Some(soundness_blame_of_raw(block, tcx)),
+            SourceUnit::Raw(block) => Some(soundness_blame_of_raw(block, tcx)),
         };
         if let Some(soundness_blame) = soundness {
             soundness_map.insert(source_unit.name().clone(), soundness_blame);
@@ -268,10 +268,10 @@ fn track_approximation_in_statement(
             .iter()
             .flat_map(|stmt| track_approximation_in_statement(stmt, direction, calculus, tcx))
             .collect(),
-        StmtKind::If(_, ref block1, ref block2)
-        | StmtKind::Demonic(ref block1, ref block2)
-        | StmtKind::Angelic(ref block1, ref block2)
-        | StmtKind::Additive(ref block1, ref block2) => {
+        StmtKind::If(_, block1, block2)
+        | StmtKind::Demonic(block1, block2)
+        | StmtKind::Angelic(block1, block2)
+        | StmtKind::Additive(block1, block2) => {
             let mut acc = track_approximation_in_block(block1, direction, calculus, tcx);
             acc.extend(track_approximation_in_block(
                 block2, direction, calculus, tcx,
@@ -280,9 +280,7 @@ fn track_approximation_in_statement(
         }
         // While loops don't introduce approximations themselves — any approximation comes from the
         // encoding annotation wrapping them. Recurse so the annotation case picks up inner approximations.
-        StmtKind::While(_, ref block) => {
-            track_approximation_in_block(block, direction, calculus, tcx)
-        }
+        StmtKind::While(_, block) => track_approximation_in_block(block, direction, calculus, tcx),
         // Encoding annotations introduce approximations based on direction, calculus, and the loop body's approximation.
         StmtKind::Annotation(_, ident, args, inner_stmt) => {
             let mut inner_approximation_list =

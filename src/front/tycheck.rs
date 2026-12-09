@@ -448,11 +448,11 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
         let mut proc = proc_ref.borrow_mut();
         for spec in &mut proc.spec {
             let expr = match spec {
-                ProcSpec::Requires(ref mut expr) => {
+                ProcSpec::Requires(expr) => {
                     self.checking_pre = true;
                     expr
                 }
-                ProcSpec::Ensures(ref mut expr) => expr,
+                ProcSpec::Ensures(expr) => expr,
             };
             let res = self.visit_expr(expr);
             self.checking_pre = false;
@@ -465,7 +465,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
         drop(proc);
         let proc = proc_ref.borrow();
         let mut body = proc.body.borrow_mut();
-        if let Some(ref mut block) = &mut *body {
+        if let Some(block) = &mut *body {
             self.visit_block(block)?;
         }
         Ok(())
@@ -475,7 +475,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
         walk_func(self, func_ref)?;
         let func = func_ref.borrow();
         let mut body = func.body.borrow_mut();
-        if let Some(ref mut body) = &mut *body {
+        if let Some(body) = &mut *body {
             self.try_cast(body.span, &func.output, body)?;
         }
         Ok(())
@@ -501,15 +501,15 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                 if let Some(init) = init {
                     let decl = decl.borrow();
                     // Procedure calls have tuple types even when they return one value.
-                    if let TyKind::Tuple(tys) = init.ty.as_ref().unwrap() {
-                        if tys.as_slice() == std::slice::from_ref(&decl.ty) {
-                            return Ok(());
-                        }
+                    if let TyKind::Tuple(tys) = init.ty.as_ref().unwrap()
+                        && tys.as_slice() == std::slice::from_ref(&decl.ty)
+                    {
+                        return Ok(());
                     }
                     self.try_cast(init.span, &decl.ty, init)?;
                 }
             }
-            StmtKind::Assign(lhses, ref mut rhs) => {
+            StmtKind::Assign(lhses, rhs) => {
                 // TODO: handle mutability on LHS
 
                 // this complicated code does some magic to make assignments
@@ -568,21 +568,19 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                     }
                 }
             }
-            StmtKind::Assert(_, ref mut expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
-            StmtKind::Assume(_, ref mut expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
-            StmtKind::Compare(_, ref mut expr) => {
-                self.try_cast(s.span, self.tcx.spec_ty(), expr)?
-            }
+            StmtKind::Assert(_, expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
+            StmtKind::Assume(_, expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
+            StmtKind::Compare(_, expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
             StmtKind::Negate(_) => {}
             StmtKind::Validate(_) => {}
-            StmtKind::Tick(ref mut expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
-            StmtKind::Weigh(ref mut expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
+            StmtKind::Tick(expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
+            StmtKind::Weigh(expr) => self.try_cast(s.span, self.tcx.spec_ty(), expr)?,
             StmtKind::Demonic(_, _) => {}
             StmtKind::Angelic(_, _) => {}
             StmtKind::Additive(_, _) => {}
-            StmtKind::If(ref mut cond, _, _) => self.try_cast(s.span, &TyKind::Bool, cond)?,
-            StmtKind::While(ref mut cond, _) => self.try_cast(s.span, &TyKind::Bool, cond)?,
-            StmtKind::Annotation(_, ref ident, ref mut args, _) => {
+            StmtKind::If(cond, _, _) => self.try_cast(s.span, &TyKind::Bool, cond)?,
+            StmtKind::While(cond, _) => self.try_cast(s.span, &TyKind::Bool, cond)?,
+            StmtKind::Annotation(_, ident, args, _) => {
                 match self.tcx.get(*ident).as_deref() {
                     None => {} // Declaration not found
                     Some(DeclKind::AnnotationDecl(intrin)) => {
@@ -678,12 +676,12 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                     }
                 }
             }
-            ExprKind::Ite(ref mut cond, ref mut lhs, ref mut rhs) => {
+            ExprKind::Ite(cond, lhs, rhs) => {
                 self.try_cast(cond.span, &TyKind::Bool, cond)?;
                 // TODO: forbid tuple types
                 self.try_unify(expr_span, lhs, rhs)?
             }
-            ExprKind::Binary(bin_op, ref mut a, ref mut b) => match bin_op.node {
+            ExprKind::Binary(bin_op, a, b) => match bin_op.node {
                 BinOpKind::Add | BinOpKind::Mul => {
                     ops_ty_check!(
                         expr_span,
@@ -753,7 +751,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                     self.try_unify(expr_span, a, b)?
                 }
             },
-            ExprKind::Unary(un_op, ref mut operand) => match un_op.node {
+            ExprKind::Unary(un_op, operand) => match un_op.node {
                 UnOpKind::Not | UnOpKind::Non => {
                     op_ty_check!(expr_span, operand, TyKind::Bool | TyKind::EUReal);
                     operand.ty.clone().unwrap()

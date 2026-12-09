@@ -36,11 +36,11 @@ impl<'tcx> Qelim<'tcx> {
         match &mut expr_data.kind {
             ExprKind::Var(_) => {}
             ExprKind::Call(_, _) => {}
-            ExprKind::Ite(_, ref mut lhs, ref mut rhs) => {
+            ExprKind::Ite(_, lhs, rhs) => {
                 self.qelim_inf(lhs);
                 self.qelim_inf(rhs);
             }
-            ExprKind::Binary(bin_op, ref mut a, ref mut b) => match bin_op.node {
+            ExprKind::Binary(bin_op, a, b) => match bin_op.node {
                 BinOpKind::Add
                 | BinOpKind::And
                 | BinOpKind::Or
@@ -57,12 +57,12 @@ impl<'tcx> Qelim<'tcx> {
                 }
                 _ => {}
             },
-            ExprKind::Unary(un_op, ref mut operand) => match un_op.node {
+            ExprKind::Unary(un_op, operand) => match un_op.node {
                 UnOpKind::Not => self.qelim_sup(operand),
                 UnOpKind::Parens => self.qelim_inf(operand),
                 _ => {}
             },
-            ExprKind::Cast(ref mut inner) => self.qelim_inf(inner),
+            ExprKind::Cast(inner) => self.qelim_inf(inner),
             ExprKind::Quant(quant_op, quant_vars, _, operand) => match quant_op.node {
                 QuantOpKind::Inf | QuantOpKind::Forall => {
                     self.qelim_inf(operand);
@@ -83,11 +83,11 @@ impl<'tcx> Qelim<'tcx> {
         match &mut expr_data.kind {
             ExprKind::Var(_) => {}
             ExprKind::Call(_, _) => {}
-            ExprKind::Ite(_, ref mut lhs, ref mut rhs) => {
+            ExprKind::Ite(_, lhs, rhs) => {
                 self.qelim_sup(lhs);
                 self.qelim_sup(rhs);
             }
-            ExprKind::Binary(bin_op, ref mut a, ref mut b) => match bin_op.node {
+            ExprKind::Binary(bin_op, a, b) => match bin_op.node {
                 BinOpKind::Add
                 | BinOpKind::And
                 | BinOpKind::Or
@@ -104,12 +104,12 @@ impl<'tcx> Qelim<'tcx> {
                 }
                 _ => {}
             },
-            ExprKind::Unary(un_op, ref mut operand) => match un_op.node {
+            ExprKind::Unary(un_op, operand) => match un_op.node {
                 UnOpKind::Non => self.qelim_inf(operand),
                 UnOpKind::Parens => self.qelim_sup(operand),
                 _ => {}
             },
-            ExprKind::Cast(ref mut inner) => self.qelim_sup(inner),
+            ExprKind::Cast(inner) => self.qelim_sup(inner),
             ExprKind::Quant(quant_op, quant_vars, _, operand) => match quant_op.node {
                 QuantOpKind::Sup | QuantOpKind::Exists => {
                     self.qelim_sup(operand);

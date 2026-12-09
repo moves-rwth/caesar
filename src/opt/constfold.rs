@@ -119,18 +119,17 @@ impl VisitorMut for ConstFold {
         }
 
         match &e.kind {
-            ExprKind::Binary(op, ref lhs, ref rhs) => {
+            ExprKind::Binary(op, lhs, rhs) => {
                 if let Some(const_expr) = const_binop(builder, ty, op.node, lhs, rhs) {
                     *e = const_expr;
                 }
             }
-            ExprKind::Ite(_cond, ref lhs, ref rhs) => {
+            ExprKind::Ite(_cond, lhs, rhs) => {
                 if let (ExprKind::Lit(lhs_lit), ExprKind::Lit(rhs_lit)) =
                     (&deref_cast(lhs).kind, &deref_cast(rhs).kind)
+                    && lhs_lit.node == rhs_lit.node
                 {
-                    if lhs_lit.node == rhs_lit.node {
-                        *e = lhs.clone();
-                    }
+                    *e = lhs.clone();
                 }
             }
             _ => (),

@@ -407,7 +407,7 @@ impl<'ctx> SliceModelSearch<'ctx> {
             self.first_accepted = Some(slice_vars_len);
         }
 
-        if let Some(ref mut optimum_so_far) = &mut self.optimum_so_far {
+        if let Some(optimum_so_far) = &mut self.optimum_so_far {
             if optimum_so_far.len() > slice_vars_len {
                 *optimum_so_far = slice_vars;
             }
@@ -514,31 +514,30 @@ fn slice_sat_binary_search<'ctx>(
         entered.record("res", tracing::field::debug(res));
 
         let mut done = false;
-        if let Some(model) = solver.get_model() {
-            if model.consistency() == ModelConsistency::Consistent
-                || options.unknown == UnknownHandling::Accept
-            {
-                let num_actually_true = slice_searcher.found_model(model);
-                assert!(num_actually_true <= n);
-                if num_actually_true != n {
-                    debug!(
-                        actually_true = num_actually_true,
-                        distance = n - num_actually_true,
-                        "obtained a better upper bound from model"
-                    );
-                }
+        if let Some(model) = solver.get_model()
+            && (model.consistency() == ModelConsistency::Consistent
+                || options.unknown == UnknownHandling::Accept)
+        {
+            let num_actually_true = slice_searcher.found_model(model);
+            assert!(num_actually_true <= n);
+            if num_actually_true != n {
+                debug!(
+                    actually_true = num_actually_true,
+                    distance = n - num_actually_true,
+                    "obtained a better upper bound from model"
+                );
+            }
 
-                cur_solver_n = Some(num_actually_true);
-                minimize.add_result(num_actually_true, PartialMinimizeResult::AcceptUpwards);
+            cur_solver_n = Some(num_actually_true);
+            minimize.add_result(num_actually_true, PartialMinimizeResult::AcceptUpwards);
 
-                done = true;
+            done = true;
 
-                // TODO: for subset inclusion we also want to add
-                // constraints on the next model so that we only find a subset
-                match options.minimality {
-                    SliceMinimality::Any => break,
-                    SliceMinimality::Subset | SliceMinimality::Size => {}
-                }
+            // TODO: for subset inclusion we also want to add
+            // constraints on the next model so that we only find a subset
+            match options.minimality {
+                SliceMinimality::Any => break,
+                SliceMinimality::Subset | SliceMinimality::Size => {}
             }
         }
 

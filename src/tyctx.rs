@@ -159,11 +159,10 @@ impl TyCtx {
 
     pub fn get_distributions(&self) -> IndexMap<Ident, Rc<DistributionProc>> {
         IndexMap::from_iter(self.declarations.borrow().iter().flat_map(|(ident, decl)| {
-            if let DeclKind::ProcIntrin(intrin) = decl.deref() {
-                if let Ok(distribution) = intrin.clone().as_any_rc().downcast::<DistributionProc>()
-                {
-                    return Some((*ident, distribution));
-                }
+            if let DeclKind::ProcIntrin(intrin) = decl.deref()
+                && let Ok(distribution) = intrin.clone().as_any_rc().downcast::<DistributionProc>()
+            {
+                return Some((*ident, distribution));
             };
             None
         }))

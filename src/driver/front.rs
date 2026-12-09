@@ -378,13 +378,13 @@ impl SourceUnit {
     /// Check procedures for monotonicity.
     #[instrument(skip(self))]
     fn check_monotonicity(&mut self) -> Result<(), Diagnostic> {
-        if let SourceUnit::Decl(decl_kind) = self {
-            if let DeclKind::ProcDecl(decl_ref) = decl_kind {
-                let mut visitor = MonotonicityVisitor::new(decl_ref.clone());
-                visitor
-                    .visit_decl(decl_kind)
-                    .map_err(|err| err.diagnostic())?;
-            }
+        if let SourceUnit::Decl(decl_kind) = self
+            && let DeclKind::ProcDecl(decl_ref) = decl_kind
+        {
+            let mut visitor = MonotonicityVisitor::new(decl_ref.clone());
+            visitor
+                .visit_decl(decl_kind)
+                .map_err(|err| err.diagnostic())?;
         }
         Ok(())
     }

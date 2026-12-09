@@ -185,10 +185,10 @@ impl LimitsRef {
         if let Some(err) = self.0.error() {
             return Err(err);
         }
-        if let Some(timeout) = self.0.timeout {
-            if Instant::now() >= timeout {
-                return Err(self.0.set_error(LimitError::Timeout));
-            }
+        if let Some(timeout) = self.0.timeout
+            && Instant::now() >= timeout
+        {
+            return Err(self.0.set_error(LimitError::Timeout));
         }
         Ok(())
     }

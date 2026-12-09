@@ -102,10 +102,10 @@ impl LspServer {
 
         let (id, params) = self.connection.initialize_start()?;
         let init_params: InitializeParams = serde_json::from_value(params)?;
-        if let Some(Value::Object(obj)) = init_params.initialization_options {
-            if let Some(Value::String(version)) = obj.get("vscodeExtensionVersion") {
-                tracing::info!("initializing with VSCode extension {}", version)
-            }
+        if let Some(Value::Object(obj)) = init_params.initialization_options
+            && let Some(Value::String(version)) = obj.get("vscodeExtensionVersion")
+        {
+            tracing::info!("initializing with VSCode extension {}", version)
         }
         let initialize_data = serde_json::json!({
             "capabilities": server_capabilities,
@@ -514,10 +514,9 @@ impl Server for LspServer {
             .results
             .iter()
             .all(|(_, status)| !matches!(status, VerifyStatus::Todo | VerifyStatus::Ongoing))
+            && let Some(status) = self.file_statuses.get_mut(&name.span().file)
         {
-            if let Some(status) = self.file_statuses.get_mut(&name.span().file) {
-                status.status_type = FileStatusType::Done;
-            }
+            status.status_type = FileStatusType::Done;
         }
 
         self.publish_document_statuses()?;

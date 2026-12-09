@@ -119,7 +119,7 @@ impl<'a> VisitorMut for Subst<'a> {
                 }
                 Ok(())
             }
-            ExprKind::Quant(_, ref mut vars, _, ref mut expr) => {
+            ExprKind::Quant(_, vars, _, expr) => {
                 self.push_quant(span, vars, self.tcx);
                 self.visit_expr(expr)?;
                 self.pop();

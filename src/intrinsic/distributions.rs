@@ -196,10 +196,10 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
 }
 
 fn lit_uint(expr: &Expr) -> &BigUint {
-    if let ExprKind::Lit(lit) = &expr.kind {
-        if let LitKind::UInt(value) = &lit.node {
-            return value;
-        }
+    if let ExprKind::Lit(lit) = &expr.kind
+        && let LitKind::UInt(value) = &lit.node
+    {
+        return value;
     };
     unreachable!()
 }

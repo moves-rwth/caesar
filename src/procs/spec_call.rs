@@ -69,22 +69,22 @@ impl<'tcx> VisitorMut for SpecCall<'tcx> {
     type Err = SpecCallError;
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &e.kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-                let proc = proc_ref.borrow();
-                let context_direction = &self.direction;
+        if let ExprKind::Call(ident, _) = &e.kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_ref = proc_ref.clone(); // lose the reference to &mut self
+            let proc = proc_ref.borrow();
+            let context_direction = &self.direction;
 
-                if *context_direction != proc.direction {
-                    // Throw direction unsoundness mismatch error
-                    return Err(SpecCallError::ProcDirectionMismatch {
-                        calling_direction: *context_direction,
-                        called_direction: proc.direction,
-                        span: e.span,
-                        calling_proc: self.proc_name.clone(), // If there is a direction, there should be an ident as well
-                        called_proc: proc.name,
-                    });
-                }
+            if *context_direction != proc.direction {
+                // Throw direction unsoundness mismatch error
+                return Err(SpecCallError::ProcDirectionMismatch {
+                    calling_direction: *context_direction,
+                    called_direction: proc.direction,
+                    span: e.span,
+                    calling_proc: self.proc_name.clone(), // If there is a direction, there should be an ident as well
+                    called_proc: proc.name,
+                });
             }
         }
         Ok(())
@@ -140,86 +140,86 @@ impl<'tcx> SpecCall<'tcx> {
     }
 
     fn encode_assign(&mut self, span: Span, lhses: &[Ident], rhs: &Expr) -> Option<Stmt> {
-        if let ExprKind::Call(ident, args) = &rhs.kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-                let proc = proc_ref.borrow();
+        if let ExprKind::Call(ident, args) = &rhs.kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_ref = proc_ref.clone(); // lose the reference to &mut self
+            let proc = proc_ref.borrow();
 
-                let direction = proc.direction;
+            let direction = proc.direction;
 
-                let mut buf: Vec<Stmt> = vec![];
+            let mut buf: Vec<Stmt> = vec![];
 
-                let span = span.variant(SpanVariant::SpecCall);
+            let span = span.variant(SpanVariant::SpecCall);
 
-                // first push all asserts
-                for (i, spec) in proc.spec.iter().enumerate() {
-                    #[allow(clippy::single_match)]
-                    match spec {
-                        ProcSpec::Requires(expr) => {
-                            let assert_expr =
-                                subst(expr, proc.inputs.node.iter().zip(args.iter().cloned()));
-                            buf.push(wrap_with_error_message(
-                                Spanned::new(span, StmtKind::Assert(direction, assert_expr)),
-                                &format!("pre#{i} might not hold"),
-                            ));
-                        }
-                        _ => {}
+            // first push all asserts
+            for (i, spec) in proc.spec.iter().enumerate() {
+                #[allow(clippy::single_match)]
+                match spec {
+                    ProcSpec::Requires(expr) => {
+                        let assert_expr =
+                            subst(expr, proc.inputs.node.iter().zip(args.iter().cloned()));
+                        buf.push(wrap_with_error_message(
+                            Spanned::new(span, StmtKind::Assert(direction, assert_expr)),
+                            &format!("pre#{i} might not hold"),
+                        ));
                     }
+                    _ => {}
                 }
-
-                // save arguments used in postconditions before havocing the outputs
-                let stable_inputs: Vec<(&Param, Expr)> = {
-                    let mut visitor = VariableCollector::new();
-                    for spec in &proc.spec {
-                        if let ProcSpec::Ensures(expr) = &spec {
-                            visitor.add_expr(expr);
-                        }
-                    }
-                    proc.inputs
-                        .node
-                        .iter()
-                        .zip(args)
-                        .map(|(input, arg)| {
-                            if visitor.used_variables.contains(&input.name) {
-                                let (stmt, expr) = self.save_argument(input, arg.clone());
-                                buf.push(stmt);
-                                (input, expr)
-                            } else {
-                                (input, arg.clone())
-                            }
-                        })
-                        .collect()
-                };
-
-                // now push the havoc
-                {
-                    let stmt_kind = StmtKind::Havoc(direction, lhses.to_vec());
-                    buf.push(Spanned::new(span, stmt_kind));
-                }
-
-                // push a validate statement
-                buf.push(Spanned::new(span, StmtKind::Validate(direction)));
-
-                // for each postcondition, push an assume statement
-                {
-                    let builder = ExprBuilder::new(span);
-                    let lhs_exprs = lhses.iter().map(|ident| builder.var(*ident, self.tcx));
-                    let output_subst = proc.outputs.node.iter().zip(lhs_exprs);
-                    let substs: Vec<(&Param, Expr)> =
-                        stable_inputs.into_iter().chain(output_subst).collect();
-                    for (i, spec) in proc.spec.iter().enumerate() {
-                        if let ProcSpec::Ensures(expr) = spec {
-                            let post = subst(expr, substs.iter().cloned());
-                            let stmt_kind = StmtKind::Assume(direction, post);
-                            buf.push(wrap_with_success_message(
-                                Spanned::new(span, stmt_kind),
-                                &format!("post #{i} is not necessary"),
-                            ));
-                        };
-                    }
-                }
-                return Some(Spanned::new(span, StmtKind::Seq(buf)));
             }
+
+            // save arguments used in postconditions before havocing the outputs
+            let stable_inputs: Vec<(&Param, Expr)> = {
+                let mut visitor = VariableCollector::new();
+                for spec in &proc.spec {
+                    if let ProcSpec::Ensures(expr) = &spec {
+                        visitor.add_expr(expr);
+                    }
+                }
+                proc.inputs
+                    .node
+                    .iter()
+                    .zip(args)
+                    .map(|(input, arg)| {
+                        if visitor.used_variables.contains(&input.name) {
+                            let (stmt, expr) = self.save_argument(input, arg.clone());
+                            buf.push(stmt);
+                            (input, expr)
+                        } else {
+                            (input, arg.clone())
+                        }
+                    })
+                    .collect()
+            };
+
+            // now push the havoc
+            {
+                let stmt_kind = StmtKind::Havoc(direction, lhses.to_vec());
+                buf.push(Spanned::new(span, stmt_kind));
+            }
+
+            // push a validate statement
+            buf.push(Spanned::new(span, StmtKind::Validate(direction)));
+
+            // for each postcondition, push an assume statement
+            {
+                let builder = ExprBuilder::new(span);
+                let lhs_exprs = lhses.iter().map(|ident| builder.var(*ident, self.tcx));
+                let output_subst = proc.outputs.node.iter().zip(lhs_exprs);
+                let substs: Vec<(&Param, Expr)> =
+                    stable_inputs.into_iter().chain(output_subst).collect();
+                for (i, spec) in proc.spec.iter().enumerate() {
+                    if let ProcSpec::Ensures(expr) = spec {
+                        let post = subst(expr, substs.iter().cloned());
+                        let stmt_kind = StmtKind::Assume(direction, post);
+                        buf.push(wrap_with_success_message(
+                            Spanned::new(span, stmt_kind),
+                            &format!("post #{i} is not necessary"),
+                        ));
+                    };
+                }
+            }
+            return Some(Spanned::new(span, StmtKind::Seq(buf)));
         }
         None
     }

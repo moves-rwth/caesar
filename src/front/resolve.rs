@@ -134,7 +134,7 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             }
 
             let mut body = proc.body.borrow_mut();
-            if let Some(ref mut block) = &mut *body {
+            if let Some(block) = &mut *body {
                 this.visit_block(block)?;
             }
 
@@ -177,7 +177,7 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             }
             this.visit_ty(&mut func.output)?;
             let mut body = func.body.borrow_mut();
-            if let Some(ref mut body) = &mut *body {
+            if let Some(body) = &mut *body {
                 this.visit_expr(body)?;
             }
             Ok(())
@@ -189,29 +189,29 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
 
     fn visit_stmt(&mut self, s: &mut Stmt) -> Result<(), Self::Err> {
         match &mut s.node {
-            StmtKind::Seq(ref mut block) => self.with_subscope(|this| this.visit_stmts(block)),
-            StmtKind::Demonic(ref mut lhs, ref mut rhs) => {
+            StmtKind::Seq(block) => self.with_subscope(|this| this.visit_stmts(block)),
+            StmtKind::Demonic(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::Angelic(ref mut lhs, ref mut rhs) => {
+            StmtKind::Angelic(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::Additive(ref mut lhs, ref mut rhs) => {
+            StmtKind::Additive(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::If(ref mut cond, ref mut lhs, ref mut rhs) => {
+            StmtKind::If(cond, lhs, rhs) => {
                 self.visit_expr(cond)?;
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::While(ref mut cond, ref mut block) => {
+            StmtKind::While(cond, block) => {
                 self.visit_expr(cond)?;
                 self.with_subscope(|this| this.visit_block(block))
             }
-            StmtKind::Annotation(_, ref mut ident, ref mut args, ref mut inner_stmt) => {
+            StmtKind::Annotation(_, ident, args, inner_stmt) => {
                 // Resolve the annotation ident to the declaration
                 // Here we only look through annotation declarations therefore other declarations do not shadow annotations
                 let intrin = self.scope_map.find_map(&ident.name, |entry| match entry {
@@ -253,7 +253,7 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
                     _ => {}
                 }
             }
-            TyKind::List(ref mut element_ty) => self.visit_ty(element_ty)?,
+            TyKind::List(element_ty) => self.visit_ty(element_ty)?,
             TyKind::SpecTy => {
                 *ty = self.tcx.spec_ty().clone(); // replace SpecTy with the actual type
                 return Ok(());

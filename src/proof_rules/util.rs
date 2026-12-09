@@ -345,7 +345,7 @@ pub fn five_args(args: &[Expr]) -> [&Expr; 5] {
 }
 
 pub fn mut_five_args(args: &mut [Expr]) -> [&mut Expr; 5] {
-    if let [ref mut a, ref mut b, ref mut c, ref mut d, ref mut e] = args {
+    if let [a, b, c, d, e] = args {
         [a, b, c, d, e]
     } else {
         unreachable!()
@@ -370,10 +370,10 @@ pub fn lit_rational(expr: &Expr) -> BigRational {
 }
 
 pub fn lit_u128(expr: &Expr) -> u128 {
-    if let ExprKind::Lit(lit) = &expr.kind {
-        if let LitKind::UInt(value) = &lit.node {
-            return TryInto::<u128>::try_into(value).unwrap();
-        }
+    if let ExprKind::Lit(lit) = &expr.kind
+        && let LitKind::UInt(value) = &lit.node
+    {
+        return TryInto::<u128>::try_into(value).unwrap();
     };
     unreachable!()
 }
