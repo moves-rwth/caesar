@@ -278,6 +278,8 @@ We can call `proc`s from `proc`s and `coproc`s from `coproc`s.
 Mixing both is unsound and will result in an error.
 In the following, we will talk about procedures, but everything applies to coprocedures as well.
 
+When a call returns several outputs, each output must be assigned to a distinct variable.
+
 Procedure calls make use of the procedure's specification *only* and do not inspect the procedure body.
 Somewhat informally, we could say that *assuming* the callee procedure verifies, the procedure call can be replaced by the procedure's body and the program will still verify.
 This enables modular reasoning: one can verify a big program and we can re-use already-verified parts of it in other parts.

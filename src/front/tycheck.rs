@@ -4,6 +4,7 @@ use std::{cmp::Ordering, rc::Rc};
 
 use ariadne::ReportKind;
 use indexmap::IndexSet;
+use itertools::Itertools;
 use replace_with::replace_with_or_abort;
 
 use crate::{
@@ -79,6 +80,9 @@ impl<'tcx> Tycheck<'tcx> {
                 lhs: lhses.to_vec(),
                 rhs: rhs.clone(),
             });
+        }
+        if let Some(name) = lhses.iter().copied().duplicates().next() {
+            return Err(TycheckError::DuplicateTarget { span, name });
         }
         for (lhs, rhs_ty) in lhses.iter().zip(rhs_tys) {
             let lhs_decl_ref = self.get_var_decl(span, *lhs)?;
@@ -253,6 +257,10 @@ pub enum TycheckError {
         lhs: Vec<Ident>,
         rhs: Expr,
     },
+    DuplicateTarget {
+        span: Span,
+        name: Ident,
+    },
     CannotAssign {
         span: Span,
         lhs_decl: DeclRef<VarDecl>,
@@ -343,6 +351,9 @@ impl TycheckError {
                             .with_message(format!("type {}", rhs.ty.as_ref().unwrap())),
                     )
             }
+            TycheckError::DuplicateTarget { span, name } => Diagnostic::new(ReportKind::Error, *span)
+                .with_message(format!("Duplicate assignment target `{name}`"))
+                .with_label(Label::new(*span)),
             TycheckError::CannotAssign { span, lhs_decl } => {
                 let lhs_decl = lhs_decl.borrow();
                 let lhs = lhs_decl.name;
@@ -850,6 +861,16 @@ mod test {
                 target: _,
                 expr: _
             })
+        ));
+    }
+
+    #[test]
+    fn reject_duplicate_output_targets() {
+        let source = "proc pair() -> (a: UInt, b: Bool)
+                      proc caller() -> (x: Bool) { x, x = pair() }";
+        assert!(matches!(
+            parse_decls_and_tycheck(source),
+            Err(TycheckError::DuplicateTarget { .. })
         ));
     }
 
