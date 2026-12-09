@@ -212,12 +212,7 @@ fn const_binop(
             ConcreteEUReal::Infinity => unreachable!(),
         },
         TyKind::UInt => match res {
-            ConcreteEUReal::Real(ratio) => {
-                let u = ratio.to_integer().try_into().unwrap();
-                let mut e = builder.uint(u);
-                e.ty = Some(TyKind::UInt);
-                Some(e)
-            }
+            ConcreteEUReal::Real(ratio) => Some(builder.big_uint(ratio.to_integer().to_biguint()?)),
             ConcreteEUReal::Infinity => unreachable!(),
         },
         _ => None,
