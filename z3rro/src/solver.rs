@@ -117,6 +117,16 @@ impl<'ctx> SolverSession<'ctx> {
         self.last_check = None;
     }
 
+    /// Assert each formula in the current solver scope.
+    pub fn assert_all<'a>(&mut self, formulas: impl IntoIterator<Item = &'a Bool<'ctx>>)
+    where
+        'ctx: 'a,
+    {
+        for formula in formulas {
+            self.assert(formula);
+        }
+    }
+
     pub fn check(&mut self) -> SatResult {
         self.check_assuming(&[])
     }

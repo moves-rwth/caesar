@@ -10,31 +10,16 @@ use z3rro::{
 };
 
 use crate::{
-    ast::{Expr, ExprBuilder, FuncDecl, Ident, QuantVar, SpanVariant, TyKind},
+    ast::{Expr, ExprBuilder, FuncDecl, Ident, SpanVariant, TyKind},
     smt::{
-        SmtCtx, funcs::axiomatic::AxiomInstantiation, symbolic::Symbolic,
-        translate_exprs::TranslateExprs, ty_to_sort,
+        SmtCtx,
+        funcs::axiomatic::AxiomInstantiation,
+        symbolic::Symbolic,
+        translate_exprs::{TranslatedExpr, TranslationError, VariableBindings},
+        ty_to_sort,
     },
     tyctx::TyCtx,
 };
-
-/// An encoder that can return a scope containing the input variables of a function.
-pub trait InputsEncoder<'ctx> {
-    /// Create a scope containing the input variables of the function.
-    fn inputs_scope<'smt>(
-        &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        func: &FuncDecl,
-    ) -> SmtScope<'ctx> {
-        let quant_vars = func
-            .inputs
-            .node
-            .iter()
-            .map(|p| QuantVar::Shadow(p.name))
-            .collect_vec();
-        translate.mk_scope(quant_vars.as_slice())
-    }
-}
 
 /// Generate the pattern list for the axiom direction. If the direction is
 /// decreasing, it returns a single pattern with the head of the axiom
@@ -75,43 +60,74 @@ fn contains_ite(ast: &Dynamic<'_>) -> bool {
     }
 }
 
-/// Creates an axiom that universally quantifies over the function's inputs,
-/// equating the function application (`head`) with its body (`body`).
+/// Return the definitions needed by both terms and the equation `forall inputs. head = body`.
 pub fn translate_equational_axiom<'ctx>(
+    ctx: &SmtCtx<'ctx>,
     instantiation: AxiomInstantiation,
     scope: &SmtScope<'ctx>,
-    head: &Dynamic<'ctx>,
-    body: &Dynamic<'ctx>,
+    head: TranslatedExpr<'ctx, Symbolic<'ctx>>,
+    body: TranslatedExpr<'ctx, Symbolic<'ctx>>,
     name: &str,
     weight: Weight,
-) -> Bool<'ctx> {
+) -> Vec<Bool<'ctx>> {
+    let head_term = head.term.into_dynamic(ctx);
+    let body_term = body.term.into_dynamic(ctx);
+
     let mut meta = QuantifierMeta::new(name);
     meta.weight = weight;
-    meta.set_patterns(generate_patterns(name, instantiation, head));
-    scope.forall(&meta, &head.smt_eq(body))
+    meta.set_patterns(generate_patterns(name, instantiation, &head_term));
+    let equation = scope.forall(&meta, &head_term.smt_eq(&body_term));
+
+    // each definition already quantifies its own variables.
+    // the solver needs both sets of definitions alongside the quantified equation.
+    let mut axioms = head.definitions;
+    axioms.extend(body.definitions);
+    axioms.push(equation);
+    axioms
 }
 
-/// Builds an axiom for the return type invariant of a func based on the
-/// [`SmtInvariant`] implementation of the return type. Uses the func's
-/// application as the quantifier's pattern. Returns `None` if the return type
-/// has no invariant.
-pub fn translate_return_invariant<'ctx, 'smt>(
+/// Return the SMT value bound to each of `func`'s formal parameters, in the order they appear in its signature.
+/// For `f(x, y) = x` with bindings `x ↦ a` and `y ↦ b`, this returns `[a, b]` for the application `f(a, b)`.
+pub fn parameter_values<'ctx>(
+    ctx: &SmtCtx<'ctx>,
+    func: &FuncDecl,
+    parameters: &VariableBindings<'ctx>,
+) -> Result<Vec<Symbolic<'ctx>>, TranslationError> {
+    func.inputs
+        .node
+        .iter()
+        .map(|param| {
+            parameters
+                .lookup(ctx, param.name)
+                .cloned()
+                .ok_or(TranslationError::UnboundVariable(param.name))
+        })
+        .collect()
+}
+
+/// Quantify the result type's invariant over the parameters, using the function application as the pattern.
+/// Returns `Ok(None)` for a result type without an invariant and [`TranslationError::UnboundVariable`] for a missing parameter.
+pub fn translate_return_invariant<'ctx>(
     instantiation: AxiomInstantiation,
-    scope: &SmtScope<'ctx>,
-    translate: &mut TranslateExprs<'smt, 'ctx>,
+    parameters: &VariableBindings<'ctx>,
+    ctx: &SmtCtx<'ctx>,
     func: &FuncDecl,
     name: &str,
-) -> Option<Bool<'ctx>> {
-    let app = mk_call_expr(translate.ctx.tcx, func);
-    let app_translated = translate.t_symbolic(&app);
+) -> Result<Option<Bool<'ctx>>, TranslationError> {
+    let args = parameter_values(ctx, func, parameters)?;
+    let app = ctx.function_encoder().translate_call(ctx, func, args);
+    let Some(invariant) = app.smt_invariant() else {
+        return Ok(None);
+    };
 
-    app_translated.smt_invariant().map(|invariant| {
-        let mut meta = QuantifierMeta::new(name);
-        meta.weight = Weight::DEFAULT;
-        let app_z3 = app_translated.clone().into_dynamic(translate.ctx);
-        meta.set_patterns(generate_patterns(name, instantiation, &app_z3));
-        scope.forall(&meta, &invariant)
-    })
+    let mut meta = QuantifierMeta::new(name);
+    meta.weight = Weight::DEFAULT;
+    meta.set_patterns(generate_patterns(
+        name,
+        instantiation,
+        &app.into_dynamic(ctx),
+    ));
+    Ok(Some(parameters.smt_scope(ctx).forall(&meta, &invariant)))
 }
 
 /// Applying a function, converting from our types to Z3 types.

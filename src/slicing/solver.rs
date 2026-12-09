@@ -102,7 +102,8 @@ impl<'ctx> SmtSliceStmts<'ctx> {
         translate: &TranslateExprs<'smt, 'ctx>,
     ) -> Vec<Dynamic<'ctx>> {
         translate
-            .local_scope()
+            .free_variables()
+            .smt_scope(translate.ctx)
             .get_bounds()
             .filter(|bound| {
                 if let Some(bound) = bound.as_bool() {

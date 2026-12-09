@@ -120,14 +120,11 @@ pub fn pretty_globals<'smt, 'ctx>(
     files: &Files,
     res: &mut Vec<Doc>,
 ) {
-    // retrieve the global declarations in the smt translator, sorted by their
-    // position
-    //
-    // TODO: these local idents do not include identifiers for limits such as
-    // infima and suprema. consequently, those will not be printed in the model.
-    // we should include those in the future.
+    // display free HeyVL variables in source order.
+    // TODO: also display generated symbols, such as the witnesses for infima and suprema.
     let global_decls = translate
-        .local_idents()
+        .free_variables()
+        .idents()
         .sorted_by_key(|ident| ident.span.start())
         .map(|ident| translate.ctx.tcx.get(ident).unwrap())
         .filter(|decl| decl.kind_name() != DeclKindName::Var(VarKind::Slice));

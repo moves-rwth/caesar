@@ -8,12 +8,12 @@ use crate::{
         funcs::{
             FunctionEncoder, FunctionSignature,
             util::{
-                InputsEncoder, mk_call_expr, translate_equational_axiom, translate_func_domain,
+                mk_call_expr, translate_equational_axiom, translate_func_domain,
                 translate_plain_call, translate_return_invariant,
             },
         },
         symbolic::Symbolic,
-        translate_exprs::TranslateExprs,
+        translate_exprs::{TranslationError, VariableBindings, translate_in},
         ty_to_sort,
     },
 };
@@ -95,8 +95,6 @@ impl Default for AxiomaticFunctionEncoder {
     }
 }
 
-impl<'ctx> InputsEncoder<'ctx> for AxiomaticFunctionEncoder {}
-
 impl<'ctx> FunctionEncoder<'ctx> for AxiomaticFunctionEncoder {
     fn into_boxed(self) -> Box<dyn FunctionEncoder<'ctx>> {
         Box::new(self)
@@ -112,25 +110,25 @@ impl<'ctx> FunctionEncoder<'ctx> for AxiomaticFunctionEncoder {
         vec![(func.name, domain, range)]
     }
 
-    fn translate_axioms<'smt>(
+    fn translate_axioms(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) -> Vec<Bool<'ctx>> {
+        parameters: VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         let mut axioms = vec![];
         if let Some(body) = func.body.borrow().as_ref() {
-            axioms.push(self.definitional_axiom(translate, func, body));
+            axioms.extend(self.definitional_axiom(ctx, func, &parameters, body)?);
         }
 
-        let scope = self.inputs_scope(translate, func);
         axioms.extend(translate_return_invariant(
             self.axiom_instantiation,
-            &scope,
-            translate,
+            &parameters,
+            ctx,
             func,
             &format!("{}(return_invariant)", func.name),
-        ));
-        axioms
+        )?);
+        Ok(axioms)
     }
 
     fn translate_call(
@@ -148,28 +146,30 @@ impl<'ctx> FunctionEncoder<'ctx> for AxiomaticFunctionEncoder {
 }
 
 impl AxiomaticFunctionEncoder {
-    fn definitional_axiom<'smt, 'ctx>(
+    fn definitional_axiom<'ctx>(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
+        parameters: &VariableBindings<'ctx>,
         body: &Expr,
-    ) -> Bool<'ctx> {
-        let app = mk_call_expr(translate.ctx.tcx, func);
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
+        let app = mk_call_expr(ctx.tcx, func);
 
-        let app_translated = translate.t_symbolic(&app).into_dynamic(translate.ctx);
-        let body_translated = translate.t_symbolic(body).into_dynamic(translate.ctx);
+        let app_translated = translate_in(ctx, parameters, &app)?;
+        let body_translated = translate_in(ctx, parameters, body)?;
 
-        let mut scope = self.inputs_scope(translate, func);
+        let mut scope = parameters.smt_scope(ctx);
         if self.partial_encoding == PartialEncoding::StrengthenToTotal {
             scope.clear_constraints();
         }
-        translate_equational_axiom(
+        Ok(translate_equational_axiom(
+            ctx,
             self.axiom_instantiation,
             &scope,
-            &app_translated,
-            &body_translated,
+            app_translated,
+            body_translated,
             &format!("{}(definitional)", func.name),
             Weight::DEFAULT,
-        )
+        ))
     }
 }

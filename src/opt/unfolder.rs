@@ -29,8 +29,8 @@ use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
     ast::{
-        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, Span, SpanVariant, Spanned, TyKind,
-        UnOpKind,
+        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, QuantVar, Span, SpanVariant, Spanned,
+        TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_expr},
     },
@@ -156,7 +156,7 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
     fn translate_guard(&mut self, condition: &Expr) -> Bool<'ctx> {
         let term = self.translate.t_bool(condition);
         // TODO: avoid reasserting assumptions already in the solver.
-        self.translate.local_scope().assert_into(&mut self.solver);
+        self.solver.assert_all(self.translate.assumptions());
         term
     }
 
@@ -259,19 +259,12 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     quant_vars,
                     self.translate.ctx.tcx(),
                 );
-                let scope = self.translate.push();
-
+                // guards checked in this body can assert the binder's type constraints until this solver scope is popped.
                 self.solver.push();
-                // Add constraints inside the scope so they are removed when it is popped.
-                scope.assert_into(&mut self.solver);
-
-                for quant_var in quant_vars {
-                    self.translate.fresh(quant_var.name());
-                }
-
+                self.translate
+                    .enter_quantifier(quant_vars.iter().map(QuantVar::name));
                 let result = self.visit_expr(expr);
-
-                self.translate.pop();
+                self.translate.leave_quantifier();
                 self.solver.pop();
                 self.subst.pop();
                 result

@@ -1,11 +1,11 @@
 //! Encodings of declarations, definitions, and expressions into SMT.
 
 use self::{
-    translate_exprs::{TranslateExprs, translate_domain_axiom},
+    translate_exprs::{VariableBindings, translate_in},
     uninterpreted::Uninterpreteds,
 };
 use crate::depgraph::Dependencies;
-use crate::smt::funcs::FunctionEncoder;
+use crate::smt::funcs::{FunctionEncoder, parameter_bindings};
 use crate::{
     ast::{DomainSpec, Ident, TyKind},
     tyctx::TyCtx,
@@ -13,7 +13,7 @@ use crate::{
 use itertools::Itertools;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use z3::ast::{Ast, Dynamic};
-use z3::{Context, Sort, ast::Bool};
+use z3::{Context, Sort};
 use z3rro::prover::Prover;
 use z3rro::{
     EUReal, Factory, FuelFactory, ListFactory, LitDecl, LitFactory, eureal::EURealSuperFactory,
@@ -111,47 +111,45 @@ impl<'ctx> SmtCtx<'ctx> {
         }
 
         // Step 3. translate & add axioms and function definitions
-        let mut axioms: Vec<(Ident, Bool<'ctx>)> = Vec::new();
-        let mut translate = TranslateExprs::new(self);
         for decl_ref in &domains {
             let decl = decl_ref.borrow();
             for spec in &decl.body {
-                match &spec {
-                    DomainSpec::Function(func_ref) => {
-                        let func = func_ref.borrow();
-                        match dep_config {
-                            DepConfig::Set(deps) if !deps.contains(&func.name) => continue,
-                            DepConfig::SpecsOnly => continue,
-                            _ => {}
-                        }
-                        let name = func.name;
-                        axioms.extend(
-                            self.function_encoder
-                                .translate_axioms(&mut translate, &func)
-                                .into_iter()
-                                .map(move |axiom| (name, axiom)),
-                        );
+                let name = match spec {
+                    DomainSpec::Function(func) => func.borrow().name,
+                    DomainSpec::Axiom(axiom) => axiom.borrow().name,
+                };
+                match dep_config {
+                    DepConfig::Set(deps) if !deps.contains(&name) => continue,
+                    DepConfig::SpecsOnly => continue,
+                    _ => {}
+                }
+
+                let axioms = match spec {
+                    DomainSpec::Function(func) => {
+                        let func = func.borrow();
+                        let parameters = parameter_bindings(self, &func);
+                        self.function_encoder
+                            .translate_axioms(self, &func, parameters)
                     }
-                    DomainSpec::Axiom(axiom_ref) => {
-                        // TODO: translate axiom name as qid?
-                        let axiom = axiom_ref.borrow();
-                        match dep_config {
-                            DepConfig::Set(deps) if !deps.contains(&axiom.name) => continue,
-                            DepConfig::SpecsOnly => continue,
-                            _ => {}
-                        }
-                        axioms.extend(
-                            translate_domain_axiom(self, &axiom.axiom)
-                                .into_iter()
-                                .map(|formula| (axiom.name, formula)),
-                        );
+                    DomainSpec::Axiom(axiom) => {
+                        // TODO: use the HeyVL axiom name as the SMT quantifier identifier?
+                        // an axiom containing an infimum or supremum needs the definitions of its extremum witnesses as well as the translated formula.
+                        translate_in(self, &VariableBindings::default(), &axiom.borrow().axiom).map(
+                            |formula| {
+                                let mut axioms = formula.definitions;
+                                axioms.push(formula.term.into_bool().unwrap());
+                                axioms
+                            },
+                        )
                     }
                 }
+                .unwrap_or_else(|error| {
+                    panic!("{error} while encoding domain declaration `{name}`")
+                });
+                for axiom in axioms {
+                    self.uninterpreteds.add_axiom(name, axiom);
+                }
             }
-        }
-        drop(translate); // drops shared reference on self so we can modify
-        for (name, axiom) in axioms {
-            self.uninterpreteds.add_axiom(name, axiom);
         }
     }
 

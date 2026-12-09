@@ -68,16 +68,12 @@ impl<'ctx> SmtScope<'ctx> {
         // We only need to add the constraints to the prover, any unquantified
         // variables occuring in the bound list are automatically existentially
         // quantified by Z3.
-        for constraint in &self.constraints {
-            prover.add_assumption(constraint);
-        }
+        prover.add_assumptions(&self.constraints);
     }
 
     /// Assert this scope's constraints into a solver session.
     pub fn assert_into(&self, session: &mut SolverSession<'ctx>) {
-        for constraint in &self.constraints {
-            session.assert(constraint);
-        }
+        session.assert_all(&self.constraints);
     }
 
     /// Create a new existential quantifier around `body`, quantifying over all
@@ -163,6 +159,12 @@ impl<'ctx> SmtScope<'ctx> {
     /// Does this scope not contain any bounds or constraints?
     pub fn is_empty(&self) -> bool {
         self.bounds.is_empty() && self.constraints.is_empty()
+    }
+}
+
+impl<'ctx> Extend<Bool<'ctx>> for SmtScope<'ctx> {
+    fn extend<T: IntoIterator<Item = Bool<'ctx>>>(&mut self, constraints: T) {
+        self.constraints.extend(constraints);
     }
 }
 

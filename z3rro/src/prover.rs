@@ -54,6 +54,14 @@ impl<'ctx> Prover<'ctx> {
         self.session.assert(value);
     }
 
+    /// Add each formula as an assumption in the current proof scope.
+    pub fn add_assumptions<'a>(&mut self, assumptions: impl IntoIterator<Item = &'a Bool<'ctx>>)
+    where
+        'ctx: 'a,
+    {
+        self.session.assert_all(assumptions);
+    }
+
     /// Add the negation of a proof obligation to the counterexample query.
     pub fn add_provable(&mut self, value: &Bool<'ctx>) {
         self.session.assert(&value.not());

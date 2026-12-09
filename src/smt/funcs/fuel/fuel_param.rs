@@ -1,10 +1,7 @@
 use std::cell::RefCell;
 
 use z3::ast::Bool;
-use z3rro::{
-    Fuel,
-    scope::{SmtFresh, SmtScope},
-};
+use z3rro::{Fuel, scope::SmtFresh};
 
 use crate::{
     ast::{DeclRef, FuncDecl},
@@ -17,10 +14,10 @@ use crate::{
                 FuelEncoder, FuelEncodingOptions, FuelType, fuel_computation_axiom,
                 fuel_definitional_axiom, fuel_return_invariant, fuel_synonym_axiom,
             },
-            util::{InputsEncoder, translate_func_domain, translate_plain_call},
+            util::{translate_func_domain, translate_plain_call},
         },
         symbolic::Symbolic,
-        translate_exprs::TranslateExprs,
+        translate_exprs::{TranslationError, VariableBindings},
         ty_to_sort,
     },
 };
@@ -84,24 +81,6 @@ impl<'ctx> FuelParamFunctionEncoder<'ctx> {
     }
 }
 
-impl<'ctx> InputsEncoder<'ctx> for FuelParamFunctionEncoder<'ctx> {
-    fn inputs_scope<'smt>(
-        &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        func: &FuncDecl,
-    ) -> SmtScope<'ctx> {
-        let mut scope = self.default_encoding.inputs_scope(translate, func);
-
-        // if we have a non-literal fuel, extract the bound variable and add it
-        // to the scope.
-        if let Some(fuel) = self.get_fuel(translate.ctx).extract_var() {
-            scope.add_bound(&fuel.as_dynamic());
-        }
-
-        scope
-    }
-}
-
 impl<'ctx> FuelType for Fuel<'ctx> {
     fn succ(&self) -> Self {
         Fuel::succ(self.clone())
@@ -111,15 +90,10 @@ impl<'ctx> FuelType for Fuel<'ctx> {
 impl<'ctx> FuelEncoder<'ctx> for FuelParamFunctionEncoder<'ctx> {
     type Fuel = Fuel<'ctx>;
 
-    fn set_translate_fuel<'smt>(
-        &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        fuel: Self::Fuel,
-    ) -> Self::Fuel {
-        Self::assert_translate_this_encoder(self, translate);
-        translate.clear_cache();
+    fn set_fuel(&self, ctx: &SmtCtx<'ctx>, fuel: Self::Fuel) -> Self::Fuel {
+        Self::assert_current_encoder(self, ctx);
 
-        let old_fuel = self.get_fuel(translate.ctx);
+        let old_fuel = self.get_fuel(ctx);
         *self.current_fuel.borrow_mut() = Some(fuel);
         old_fuel
     }
@@ -144,33 +118,36 @@ impl<'ctx> FunctionEncoder<'ctx> for FuelParamFunctionEncoder<'ctx> {
         vec![(func.name, domain, range)]
     }
 
-    fn translate_axioms<'smt>(
+    fn translate_axioms(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) -> Vec<Bool<'ctx>> {
+        mut parameters: VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         if !self.options.fuel_functions.contains(&func.name) {
-            return self.default_encoding.translate_axioms(translate, func);
+            return self
+                .default_encoding
+                .translate_axioms(ctx, func, parameters);
         }
 
-        let mut scope = SmtScope::new();
-        let fuel = Fuel::fresh(translate.ctx.fuel_factory(), &mut scope, "$f");
-
-        let mut axioms = vec![fuel_definitional_axiom(
+        // extrema in recursive calls depend on the symbolic fuel as well as the HeyVL parameters.
+        let fuel = Fuel::fresh(ctx.fuel_factory(), &mut parameters.auxiliary_scope, "$f");
+        let mut axioms = fuel_definitional_axiom(
             self,
             self.options.partial_encoding,
             &fuel,
-            translate,
+            ctx,
             func,
-        )];
+            &parameters,
+        )?;
         if self.options.synonym_axiom {
-            axioms.push(fuel_synonym_axiom(self, &fuel, translate, func));
+            axioms.extend(fuel_synonym_axiom(self, &fuel, ctx, func, &parameters)?);
         }
-        axioms.extend(fuel_return_invariant(self, &fuel, translate, func));
+        axioms.extend(fuel_return_invariant(self, &fuel, ctx, func, &parameters)?);
         if self.options.computation {
-            axioms.push(fuel_computation_axiom(self, &fuel, translate, func));
+            axioms.extend(fuel_computation_axiom(self, &fuel, ctx, func, &parameters)?);
         }
-        axioms
+        Ok(axioms)
     }
 
     fn translate_call(

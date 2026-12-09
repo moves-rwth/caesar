@@ -450,9 +450,7 @@ fn mk_valid_query_prover<'smt, 'ctx>(
         .ctx
         .uninterpreteds()
         .add_axioms_to_prover(&mut prover);
-    smt_translate
-        .local_scope()
-        .add_assumptions_to_prover(&mut prover);
+    prover.add_assumptions(smt_translate.assumptions());
     // add the provable: is this Boolean true?
     prover.add_provable(valid_query);
     prover
@@ -626,7 +624,8 @@ impl<'ctx> SmtVcProveResult<'ctx> {
                 // access values before the rest of model printing so that
                 // unaccessed variables do not include the locals
                 let labels: Vec<Label> = translate
-                    .local_idents()
+                    .free_variables()
+                    .idents()
                     .sorted_by_key(|ident| ident.span.start())
                     .map(|ident| translate.ctx.tcx().get(ident).unwrap())
                     .filter(|decl| decl.kind_name() != DeclKindName::Var(VarKind::Slice))

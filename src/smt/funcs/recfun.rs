@@ -7,16 +7,16 @@ use z3::{
 };
 
 use crate::{
-    ast::{DeclRef, ExprBuilder, FuncDecl, Ident, SpanVariant},
+    ast::{DeclRef, FuncDecl, Ident},
     smt::{
         SmtCtx,
         funcs::{
             FunctionEncoder, FunctionSignature,
             axiomatic::{AxiomInstantiation, AxiomaticFunctionEncoder, PartialEncoding},
-            util::{InputsEncoder, translate_func_domain, translate_return_invariant},
+            util::{parameter_values, translate_func_domain, translate_return_invariant},
         },
         symbolic::Symbolic,
-        translate_exprs::TranslateExprs,
+        translate_exprs::{TranslationError, VariableBindings, translate_in},
         ty_to_sort,
     },
 };
@@ -39,55 +39,29 @@ impl<'ctx> RecFunFunctionEncoder<'ctx> {
         }
     }
 
-    /// Adds the function's definition to the [`RecFuncDecl`] (that must already
-    /// be created by [`translate_signature`]).
-    ///
-    /// Currently, this may panic if the function's input parameter types have
-    /// SMT invariants ([`SmtInvariant`]). Those are not supported.
-    fn add_func_def_to_decl<'smt>(
+    /// Attach the function body to the [`RecFuncDecl`] created by [`Self::translate_signature`] and return the definitions used by the body.
+    fn add_func_def_to_decl(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) {
+        parameters: &VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         let decls_ref = self.decls.borrow();
         let decl = decls_ref.get(&func.name).expect("function is not declared");
 
-        let span = func.span.variant(SpanVariant::Encoding);
-        let builder = ExprBuilder::new(span);
-
-        let args: Vec<_> = func
-            .inputs
-            .node
-            .iter()
-            .map(|param| builder.var(param.name, translate.ctx.tcx))
-            .map(|var| {
-                let symbolic = translate.t_symbolic(&var);
-                // note that we do not translate smt invariants here. this is
-                // impossible with Z3's [RecFunDecl] (if we don't go so far as
-                // to create new uninterpreted sorts for such types). still, I
-                // believe it is sound. in essence, the constrainted definition
-                // would be something like:
-                //
-                //  (forall ((x T)) (=> (smt_invariant x) (f x)))
-                //
-                // we translate that definition without the smt invariant here,
-                // but importantly every call to this function must be
-                // well-typed (and will therefore satisfy the constraints on the
-                // parameters).
-                symbolic.into_dynamic(translate.ctx)
-            })
-            .collect();
-        let args = args.iter().map(|d| d as &dyn Ast<'ctx>).collect_vec();
-        decl.add_def(
-            &args,
-            &translate
-                .t_symbolic(func.body.borrow().as_ref().unwrap())
-                .into_dynamic(translate.ctx) as &dyn Ast<'ctx>,
-        );
+        let args = parameter_values(ctx, func, parameters)?
+            .into_iter()
+            .map(|value| value.into_dynamic(ctx))
+            .collect_vec();
+        let args = args.iter().map(|arg| arg as &dyn Ast<'ctx>).collect_vec();
+        let body = translate_in(ctx, parameters, func.body.borrow().as_ref().unwrap())?;
+        // for a UInt parameter, the HeyVL definition requires `∀ x: Int. x ≥ 0 ⇒ f(x) = body(x)`.
+        // add_def takes no guard and defines f on all integers, including negative ones.
+        // well-typed HeyVL calls supply only nonnegative arguments.
+        decl.add_def(&args, &body.term.into_dynamic(ctx));
+        Ok(body.definitions)
     }
 }
-
-impl<'ctx> InputsEncoder<'ctx> for RecFunFunctionEncoder<'ctx> {}
 
 impl<'ctx> FunctionEncoder<'ctx> for RecFunFunctionEncoder<'ctx> {
     fn into_boxed(self) -> Box<dyn FunctionEncoder<'ctx>> {
@@ -116,29 +90,27 @@ impl<'ctx> FunctionEncoder<'ctx> for RecFunFunctionEncoder<'ctx> {
         vec![]
     }
 
-    fn translate_axioms<'smt>(
+    fn translate_axioms(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) -> Vec<Bool<'ctx>> {
+        parameters: VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         if func.body.borrow().is_none() {
-            return self.default_encoding.translate_axioms(translate, func);
+            return self
+                .default_encoding
+                .translate_axioms(ctx, func, parameters);
         }
 
-        // add the definition to the declaration
-        self.add_func_def_to_decl(translate, func);
-
-        // the only actual axiom is a possible return invariant
-        let scope = self.inputs_scope(translate, func);
-        translate_return_invariant(
+        let mut axioms = self.add_func_def_to_decl(ctx, func, &parameters)?;
+        axioms.extend(translate_return_invariant(
             AxiomInstantiation::Decreasing,
-            &scope,
-            translate,
+            &parameters,
+            ctx,
             func,
             &format!("{}(return_invariant)", func.name),
-        )
-        .into_iter()
-        .collect()
+        )?);
+        Ok(axioms)
     }
 
     fn translate_call(
