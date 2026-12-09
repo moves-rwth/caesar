@@ -739,20 +739,8 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.locals.get(&ident).unwrap()
     }
 
-    fn get_local_ty(&self, ident: Ident) -> TyKind {
-        let decl = self
-            .ctx
-            .tcx()
-            .get(ident)
-            .unwrap_or_else(|| panic!("{ident} is not declared"));
-        match decl.as_ref() {
-            DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-            _ => panic!("variable is not declared"),
-        }
-    }
-
     fn init_local(&mut self, ident: Ident) {
-        let local = match &self.get_local_ty(ident) {
+        let local = match &self.ctx.tcx().var_ty(ident) {
             TyKind::Bool => ScopeSymbolic::fresh_bool(self.ctx, ident),
             TyKind::Int => ScopeSymbolic::fresh_int(self.ctx, ident),
             TyKind::UInt => ScopeSymbolic::fresh_uint(self.ctx, ident),

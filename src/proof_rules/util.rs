@@ -186,10 +186,7 @@ pub fn hey_const(span: Span, expr: &Expr, direction: Direction, tcx: &TyCtx) -> 
 pub fn get_init_idents(tcx: &TyCtx, span: Span, idents: &[Ident]) -> Vec<Ident> {
     let mut new_idents = vec![];
     for ident in idents.iter() {
-        let ty = match tcx.get(*ident).unwrap().as_ref() {
-            DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-            _ => panic!(),
-        };
+        let ty = tcx.var_ty(*ident);
 
         let new_name = format!("init_{}", ident.name.to_owned());
         let new_ident = Ident {
@@ -202,7 +199,7 @@ pub fn get_init_idents(tcx: &TyCtx, span: Span, idents: &[Ident]) -> Vec<Ident> 
         if tcx.get(new_ident).is_none() {
             let var_decl = VarDecl {
                 name: new_ident,
-                ty: ty.clone(),
+                ty,
                 kind: VarKind::Input,
                 span,
                 created_from: Some(*ident),

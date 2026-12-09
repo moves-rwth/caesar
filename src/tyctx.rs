@@ -147,6 +147,18 @@ impl TyCtx {
         &self.spec_ty
     }
 
+    /// Return the type of a declared variable.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `ident` is undeclared or names a declaration other than a variable.
+    pub fn var_ty(&self, ident: Ident) -> TyKind {
+        match self.get(ident).as_deref() {
+            Some(DeclKind::VarDecl(var)) => var.borrow().ty.clone(),
+            _ => panic!("{ident} is not a declared variable"),
+        }
+    }
+
     pub fn lit_ty(&self, lit: &LitKind) -> TyKind {
         match lit {
             LitKind::Str(_) => TyKind::String,

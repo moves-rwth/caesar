@@ -449,12 +449,7 @@ impl ExprBuilder {
     }
 
     pub fn var(&self, ident: Ident, tcx: &TyCtx) -> Expr {
-        let decl = tcx.get(ident).unwrap();
-        let ty = match decl.as_ref() {
-            DeclKind::VarDecl(var_decl) => var_decl.borrow().ty.clone(),
-            _ => panic!("expected variable declaration"),
-        };
-        self.var_ty(ident, ty)
+        self.var_ty(ident, tcx.var_ty(ident))
     }
 
     pub fn var_ty(&self, ident: Ident, ty: TyKind) -> Expr {
