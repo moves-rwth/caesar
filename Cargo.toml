@@ -31,7 +31,7 @@ string-interner = "0.20"
 lalrpop-util = { version = "0.23", features = ["lexer"] }
 z3 = "^0.13.2"
 ref-cast = "1.0"
-rclite = "0.4.2"
+rclite = { git = "https://github.com/Philipp15b/rclite", branch = "refactor/simplify-rc-and-arc" }
 replace_with = "0.1"
 num = "0.4"
 tracing = "0.1"

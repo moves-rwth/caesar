@@ -41,15 +41,14 @@ impl<T> Deref for Shared<T> {
 
 impl<T: Clone> DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
-        let strong_count = Self::ref_count(self);
-        if strong_count > 1 {
-            if cfg!(debug_assertions) {
-                tracing::trace!(strong_count = strong_count, "cloning shared pointer");
+        #[cfg(debug_assertions)]
+        {
+            let strong_count = Self::ref_count(self);
+            if strong_count > 1 {
+                tracing::trace!(strong_count, "cloning shared pointer");
             }
-            // rclite 0.4.2's make_mut takes a reference to uninitialized storage while cloning.
-            self.0 = Rc::new((**self).clone());
         }
-        Rc::get_mut(&mut self.0).expect("the shared pointer is now unique")
+        Rc::make_mut(&mut self.0)
     }
 }
 
