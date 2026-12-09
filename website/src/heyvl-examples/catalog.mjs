@@ -167,9 +167,9 @@ export const examples = [
     summary:
       "Count events by incrementing a small counter with a probability that decreases as it grows. " +
       "Caesar verifies that the expected estimate $2^c - 1$ is at most the number of events.",
-    topics: ['expectation', 'axioms', 'functions'],
+    topics: ['expectation', 'functions'],
     detailSlug: 'morris-counting',
-    variants: [variant('main', 'Upper bound on the expected count estimate', 'tests/case-studies/morris-counting.heyvl', ['invariants'])],
+    variants: [variant('main', 'Upper bound on the expected count estimate', 'tests/case-studies/morris-counting.heyvl', ['invariants'], ['--max-fuel', '1', ...eMatching, '--werr'])],
   },
   {
     id: 'retry-moments',
