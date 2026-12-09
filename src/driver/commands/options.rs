@@ -187,6 +187,10 @@ pub struct OptimizationOptions {
     #[arg(long)]
     pub no_qelim: bool,
 
+    /// Run the selected Z3 quantifier elimination tactic before SMT solving.
+    #[arg(long, value_name = "TACTIC", value_parser = ["qe", "qe2", "qe-light", "qe_rec"])]
+    pub z3_qe: Option<String>,
+
     /// Don't do SMT-powered reachability checks during unfolding of
     /// verification conditions to eliminate unreachable branches. Instead,
     /// unfold all branches.
@@ -370,8 +374,8 @@ pub struct SliceOptions {
     #[arg(long)]
     pub slice_sampling: bool,
 
-    /// Slice if the program verifies to return a smaller, verifying program.
-    /// This is not enabled by default.
+    /// Find a smaller program that still verifies (disabled by default).
+    /// With --z3-qe, this requires --slice-verify-via exists-forall.
     #[arg(long)]
     pub slice_verify: bool,
 
@@ -382,9 +386,8 @@ pub struct SliceOptions {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
 pub enum SliceVerifyMethod {
-    /// Slice for correctness using unsat cores. This approach does not minimize
-    /// the result. However, it is applicable all the time and has a very small
-    /// overhead. All other methods are much slower or not always applicable.
+    /// Slice for correctness using unsat cores.
+    /// This approach has very little overhead but does not minimize the result.
     #[default]
     #[value(name = "core")]
     UnsatCore,

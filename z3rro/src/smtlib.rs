@@ -39,6 +39,11 @@ impl Smtlib {
         self.body.push_str("\n(check-sat)");
     }
 
+    /// Add a satisfiability check using the given Z3 tactic expression.
+    pub fn add_check_sat_using(&mut self, tactic: &str) {
+        self.body.push_str(&format!("\n(check-sat-using {tactic})"));
+    }
+
     /// Add a `(check-sat)` command at the end.
     pub fn add_details_query(&mut self, prove_result: &ProveResult) {
         match prove_result {
