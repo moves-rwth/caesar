@@ -24,7 +24,7 @@
 
 use std::{ops::DerefMut, time::Duration};
 
-use z3::SatResult;
+use z3::{SatResult, ast::Bool};
 use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
@@ -47,10 +47,6 @@ const REACHABILITY_TIMEOUT: Duration = Duration::from_millis(10);
 
 /// An assumed predicate on an expression's lattice value.
 enum Guard<'a> {
-    /// The expression equals top.
-    Top(&'a Expr),
-    /// The expression equals bottom.
-    Bot(&'a Expr),
     /// The expression differs from bottom.
     NonBot(&'a Expr),
     /// The expression differs from top.
@@ -126,18 +122,8 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
         expr: &mut Expr,
         guard: Guard<'_>,
     ) -> Result<UnfoldResult, LimitError> {
-        // Extract a cheap Boolean condition, or rule out a contradictory literal guard.
+        // extract a cheap Boolean condition, or rule out a contradictory literal guard.
         let condition = match guard {
-            Guard::Top(value) => match &value.ty {
-                // Boolean top is true, so the value itself is the condition.
-                Some(TyKind::Bool) => Some(value.clone()),
-                _ => None,
-            },
-            Guard::Bot(value) => match &value.ty {
-                // Boolean bottom is false, so negate the value.
-                Some(TyKind::Bool) => Some(negate_expr(value.clone())),
-                _ => None,
-            },
             Guard::NonBot(value) => {
                 if is_bot_lit(value) {
                     return Ok(UnfoldResult::Unreachable);
@@ -162,14 +148,25 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
             self.visit_expr(expr)?;
             return Ok(UnfoldResult::Done);
         };
-        let condition_z3 = self.translate.t_bool(&condition);
+        let guard = self.translate_guard(&condition);
+        self.unfold_under_smt(expr, &guard)
+    }
 
-        // Add translation assumptions before the temporary guard scope.
-        // TODO: the local scope is unnecessarily repeatedly added to the solver.
+    /// Translate a guard and assert the assumptions that give its SMT term meaning.
+    fn translate_guard(&mut self, condition: &Expr) -> Bool<'ctx> {
+        let term = self.translate.t_bool(condition);
+        // TODO: avoid reasserting assumptions already in the solver.
         self.translate.local_scope().assert_into(&mut self.solver);
+        term
+    }
 
+    fn unfold_under_smt(
+        &mut self,
+        expr: &mut Expr,
+        guard: &Bool<'ctx>,
+    ) -> Result<UnfoldResult, LimitError> {
         self.with_solver_scope(|this| {
-            this.solver.assert(&condition_z3);
+            this.solver.assert(guard);
             if this.check_sat()? == SatResult::Unsat {
                 Ok(UnfoldResult::Unreachable)
             } else {
@@ -208,11 +205,13 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
             }
             ExprKind::Ite(cond, lhs, rhs) => {
                 self.visit_expr(cond)?;
-                if self.unfold_under(lhs, Guard::Top(cond))?.is_unreachable() {
+                // both branches use the same guard and the same definitions for its fresh symbols
+                let guard = self.translate_guard(cond);
+                if self.unfold_under_smt(lhs, &guard)?.is_unreachable() {
                     *e = rhs.clone();
                     return self.visit_expr(e);
                 }
-                if self.unfold_under(rhs, Guard::Bot(cond))?.is_unreachable() {
+                if self.unfold_under_smt(rhs, &guard.not())?.is_unreachable() {
                     *e = lhs.clone();
                 }
                 Ok(())
