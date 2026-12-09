@@ -7,9 +7,8 @@ use crate::{
     ast::{
         util::VariableCollector,
         visit::{walk_stmt, VisitorMut},
-        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprData, ExprKind, Ident,
-        Label, Param, ProcSpec, Shared, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
-        VarDecl, VarKind,
+        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident, Label, Param,
+        ProcSpec, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, VarDecl, VarKind,
     },
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
@@ -157,10 +156,8 @@ impl<'tcx> SpecCall<'tcx> {
                     #[allow(clippy::single_match)]
                     match spec {
                         ProcSpec::Requires(expr) => {
-                            let assert_expr = subst(
-                                expr.clone(),
-                                proc.inputs.node.iter().zip(args.iter().cloned()),
-                            );
+                            let assert_expr =
+                                subst(expr, proc.inputs.node.iter().zip(args.iter().cloned()));
                             buf.push(wrap_with_error_message(
                                 Spanned::new(span, StmtKind::Assert(direction, assert_expr)),
                                 &format!("pre#{i} might not hold"),
@@ -212,7 +209,7 @@ impl<'tcx> SpecCall<'tcx> {
                         stable_inputs.into_iter().chain(output_subst).collect();
                     for (i, spec) in proc.spec.iter().enumerate() {
                         if let ProcSpec::Ensures(expr) = spec {
-                            let post = subst(expr.clone(), substs.iter().cloned());
+                            let post = subst(expr, substs.iter().cloned());
                             let stmt_kind = StmtKind::Assume(direction, post);
                             buf.push(wrap_with_success_message(
                                 Spanned::new(span, stmt_kind),
@@ -248,14 +245,12 @@ impl<'tcx> SpecCall<'tcx> {
     }
 }
 
-fn subst<'a>(expr: Expr, iter: impl IntoIterator<Item = (&'a Param, Expr)>) -> Expr {
-    iter.into_iter().fold(expr.clone(), |acc, (param, rhs)| {
-        Shared::new(ExprData {
-            kind: ExprKind::Subst([(param.name, rhs)].into(), acc),
-            ty: expr.ty.clone(),
-            span: expr.span.variant(SpanVariant::SpecCall),
-        })
-    })
+fn subst<'a>(expr: &Expr, substs: impl IntoIterator<Item = (&'a Param, Expr)>) -> Expr {
+    let builder = ExprBuilder::new(expr.span.variant(SpanVariant::SpecCall));
+    builder.subst(
+        expr.clone(),
+        substs.into_iter().map(|(param, arg)| (param.name, arg)),
+    )
 }
 
 #[cfg(test)]
@@ -279,6 +274,26 @@ mod test {
             proc client() -> () pre 1 post 1 { skip() }
         "#;
         assert!(verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn recursive_call_arguments() {
+        let source = r#"
+            coproc count(x: UInt, y: UInt) -> (r: UInt) pre x post r {
+                if y > 0 { r = count(y, 0) } else { r = x }
+            }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn recursive_call_swapped_outputs() {
+        let source = r#"
+            proc swap(t: Bool) -> (x: Bool, y: Bool) pre 1 post [x] {
+                if t { y, x = swap(false) } else { x = true y = false }
+            }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
     }
 
     /// Test the classic bug when encoding procedure calls. When a variable
