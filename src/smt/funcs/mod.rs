@@ -8,20 +8,45 @@ pub mod axiomatic;
 mod recfun;
 mod util;
 pub use recfun::RecFunFunctionEncoder;
-use z3rro::quantifiers::Weight;
+use z3rro::{SmtInvariant, quantifiers::Weight, scope::SmtScope};
 pub mod fuel;
 
 use crate::{
     ast::{DeclRef, FuncDecl, Ident},
-    smt::{SmtCtx, symbolic::Symbolic, translate_exprs::TranslateExprs},
+    smt::{
+        SmtCtx,
+        symbolic::{ScopeSymbolic, Symbolic},
+        translate_exprs::{TranslationError, VariableBindings},
+        ty_to_sort,
+    },
 };
-use z3::{Sort, ast::Bool};
+use z3::{
+    Sort,
+    ast::{Bool, Dynamic},
+};
 
 /// Higher weight that is used to deprioritize the computation axiom (c.f.
 /// [`Weight::DEFAULT`]).
 const WEIGHT_COMPUTATION: Weight = Weight(3);
 
 type FunctionSignature<'ctx> = (Ident, Vec<Sort<'ctx>>, Sort<'ctx>);
+
+/// Allocate one SMT constant of the declared argument sort for each function parameter.
+pub fn parameter_bindings<'ctx>(ctx: &SmtCtx<'ctx>, func: &FuncDecl) -> VariableBindings<'ctx> {
+    let mut parameters = VariableBindings::default();
+    for param in &func.inputs.node {
+        let sort = ty_to_sort(ctx, &param.ty);
+        let arg = Dynamic::fresh_const(ctx.ctx(), &param.name.name.to_owned(), &sort);
+        let symbolic = Symbolic::from_dynamic(ctx, &param.ty, &arg);
+        let mut scope = SmtScope::new();
+        scope.add_bound(&arg);
+        if let Some(invariant) = symbolic.smt_invariant() {
+            scope.add_constraint(&invariant);
+        }
+        parameters.bind(param.name, ScopeSymbolic { symbolic, scope });
+    }
+    parameters
+}
 
 /// A specific strategy for encoding custom interpreted functions
 pub trait FunctionEncoder<'ctx>: 'ctx {
@@ -38,12 +63,15 @@ pub trait FunctionEncoder<'ctx>: 'ctx {
         func: &FuncDecl,
     ) -> Vec<FunctionSignature<'ctx>>;
 
-    /// Translate all axioms related to the function.
-    fn translate_axioms<'smt>(
+    /// Encode the function and its return-type invariant using the supplied parameter bindings.
+    /// The returned axioms include the definitions of fresh symbols introduced by the body.
+    /// A free name without a parameter binding is reported as [`TranslationError::UnboundVariable`].
+    fn translate_axioms(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) -> Vec<Bool<'ctx>>;
+        parameters: VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError>;
 
     /// Call the function with the given arguments.
     fn translate_call(

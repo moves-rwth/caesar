@@ -13,10 +13,10 @@ use crate::{
                 FuelEncoder, FuelEncodingOptions, FuelType, fuel_computation_axiom,
                 fuel_definitional_axiom, fuel_return_invariant, fuel_synonym_axiom,
             },
-            util::{InputsEncoder, translate_func_domain, translate_plain_call},
+            util::{translate_func_domain, translate_plain_call},
         },
         symbolic::Symbolic,
-        translate_exprs::TranslateExprs,
+        translate_exprs::{TranslationError, VariableBindings},
         ty_to_sort,
     },
 };
@@ -75,8 +75,6 @@ impl FuelMonoFunctionEncoder {
     }
 }
 
-impl<'ctx> InputsEncoder<'ctx> for FuelMonoFunctionEncoder {}
-
 impl FuelType for usize {
     fn succ(&self) -> Self {
         self + 1
@@ -86,13 +84,8 @@ impl FuelType for usize {
 impl<'ctx> FuelEncoder<'ctx> for FuelMonoFunctionEncoder {
     type Fuel = usize;
 
-    fn set_translate_fuel<'smt>(
-        &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        fuel: Self::Fuel,
-    ) -> Self::Fuel {
-        Self::assert_translate_this_encoder(self, translate);
-        translate.clear_cache();
+    fn set_fuel(&self, ctx: &SmtCtx<'ctx>, fuel: Self::Fuel) -> Self::Fuel {
+        Self::assert_current_encoder(self, ctx);
         assert!(fuel <= self.options.max_fuel);
         self.current_fuel.replace(fuel)
     }
@@ -125,46 +118,51 @@ impl<'ctx> FunctionEncoder<'ctx> for FuelMonoFunctionEncoder {
             .collect()
     }
 
-    fn translate_axioms<'smt>(
+    fn translate_axioms(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
+        ctx: &SmtCtx<'ctx>,
         func: &FuncDecl,
-    ) -> Vec<Bool<'ctx>> {
+        parameters: VariableBindings<'ctx>,
+    ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         if !self.options.fuel_functions.contains(&func.name) {
-            return self.default_encoding.translate_axioms(translate, func);
+            return self
+                .default_encoding
+                .translate_axioms(ctx, func, parameters);
         }
 
         let mut axioms = vec![];
 
-        // definitional axioms (these are all generated defining for `succ(fuel)`)
-        axioms.extend((0..self.options.max_fuel).map(|fuel| {
-            fuel_definitional_axiom(self, self.options.partial_encoding, &fuel, translate, func)
-        }));
+        // the definitional axiom for fuel n defines level n + 1 in terms of level n (e.g. f$2 calls f$1).
+        for fuel in 0..self.options.max_fuel {
+            axioms.extend(fuel_definitional_axiom(
+                self,
+                self.options.partial_encoding,
+                &fuel,
+                ctx,
+                func,
+                &parameters,
+            )?);
+        }
 
-        // return invariants (generated for `fuel`)
-        axioms.extend(
-            (0..=self.options.max_fuel)
-                .filter_map(|fuel| fuel_return_invariant(self, &fuel, translate, func)),
-        );
+        // the return invariant applies at every declared fuel level, including zero.
+        for fuel in 0..=self.options.max_fuel {
+            axioms.extend(fuel_return_invariant(self, &fuel, ctx, func, &parameters)?);
+        }
 
-        // synonym axioms, equating values of `succ(fuel)` and `fuel`. generated
-        // up to max_fuel - 1, so that the last synonym axiom is for `fuel = max_fuel`
+        // synonym axioms equate adjacent levels, so the last pair is max_fuel - 1 and max_fuel.
         if self.options.synonym_axiom {
-            axioms.extend(
-                (0..self.options.max_fuel)
-                    .map(|fuel| fuel_synonym_axiom(self, &fuel, translate, func)),
-            );
+            for fuel in 0..self.options.max_fuel {
+                axioms.extend(fuel_synonym_axiom(self, &fuel, ctx, func, &parameters)?);
+            }
         }
 
-        // computation axioms, allowing unbounded computation for `fuel`.
+        // computation axioms allow unbounded unfolding on literal arguments at the same positive fuel level.
         if self.options.computation {
-            axioms.extend(
-                (1..=self.options.max_fuel)
-                    .map(|fuel| fuel_computation_axiom(self, &fuel, translate, func)),
-            )
+            for fuel in 1..=self.options.max_fuel {
+                axioms.extend(fuel_computation_axiom(self, &fuel, ctx, func, &parameters)?);
+            }
         }
-
-        axioms
+        Ok(axioms)
     }
 
     fn translate_call(

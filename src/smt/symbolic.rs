@@ -14,7 +14,7 @@ use z3rro::{
 
 use crate::ast::{Ident, TyKind};
 
-use super::SmtCtx;
+use super::{SmtCtx, ty_to_sort};
 
 /// A symbolic expression.
 ///
@@ -255,12 +255,29 @@ impl<'ctx> SymbolicPair<'ctx> {
 /// A [`Symbolic`] value along with its corresponding [`SmtScope`].
 ///
 /// This is used to track SMT representations of HeyVL variables.
+#[derive(Clone)]
 pub struct ScopeSymbolic<'ctx> {
     pub symbolic: Symbolic<'ctx>,
     pub scope: SmtScope<'ctx>,
 }
 
 impl<'ctx> ScopeSymbolic<'ctx> {
+    /// Allocate the SMT representation and type constraints for a HeyVL variable.
+    pub fn fresh_variable(ctx: &SmtCtx<'ctx>, name: Ident) -> Self {
+        match ctx.tcx().var_ty(name) {
+            TyKind::Bool => Self::fresh_bool(ctx, name),
+            TyKind::Int => Self::fresh_int(ctx, name),
+            TyKind::UInt => Self::fresh_uint(ctx, name),
+            TyKind::Real => Self::fresh_real(ctx, name),
+            TyKind::UReal => Self::fresh_ureal(ctx, name),
+            TyKind::EUReal => Self::fresh_eureal(ctx, name),
+            TyKind::List(element) => Self::fresh_list(ctx, name, &element),
+            ty @ TyKind::Domain(_) => Self::fresh_uninterpreted(ctx, name, &ty_to_sort(ctx, &ty)),
+            TyKind::Tuple(_) => todo!(),
+            ty => unreachable!("invalid variable type {ty:?}"),
+        }
+    }
+
     /// Construct a new TranslateLocal and check that the SmtScope is not empty.
     /// If the SmtScope is empty, we've got a bug.
     fn new(var: Symbolic<'ctx>, scope: SmtScope<'ctx>) -> Self {

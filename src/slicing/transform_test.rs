@@ -134,13 +134,11 @@ fn prove_equiv(
     let mut translate = TranslateExprs::new(&smt_ctx);
     let eq_expr_z3 = translate.t_bool(&eq_expr);
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
-    translate
-        .local_scope()
-        .add_assumptions_to_prover(&mut prover);
     for assumption in assumptions {
         let assumption_z3 = translate.t_bool(assumption);
         prover.add_assumption(&assumption_z3);
     }
+    prover.add_assumptions(translate.assumptions());
     prover.add_provable(&eq_expr_z3);
     let x = match prover.check_proof() {
         ProveResult::Proof => Ok(()),

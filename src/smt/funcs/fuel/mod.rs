@@ -14,15 +14,16 @@ use z3rro::quantifiers::Weight;
 use crate::{
     ast::{FuncDecl, Ident},
     smt::{
+        SmtCtx,
         funcs::{
             WEIGHT_COMPUTATION,
             axiomatic::{AxiomInstantiation, PartialEncoding},
             fuel::literals::LiteralExprCollector,
-            util::{
-                InputsEncoder, mk_call_expr, translate_equational_axiom, translate_return_invariant,
-            },
+            util::{mk_call_expr, translate_equational_axiom, translate_return_invariant},
         },
-        translate_exprs::TranslateExprs,
+        translate_exprs::{
+            TranslationError, VariableBindings, translate_in, translate_in_with_literals,
+        },
     },
 };
 
@@ -48,32 +49,21 @@ trait FuelType: Clone + Sized {
 }
 
 /// Defines a trait for encoders that handle fuel in function applications.
-trait FuelEncoder<'ctx>: InputsEncoder<'ctx> + Sized {
+trait FuelEncoder<'ctx>: Sized {
     type Fuel: FuelType;
 
-    /// Set the fuel value for the translation, based on the assumption that
-    /// `self` is the current function encoder of `translate`. Returns the
-    /// previous fuel value.
-    ///
-    /// Must also clear the cache of `translate` to ensure that the new fuel
-    /// value is used in the translation.
-    ///
-    /// Panics if `translate.ctx.function_encoder()` is not `self`
-    /// (via [`Self::assert_translate_this_encoder`]).
-    fn set_translate_fuel<'smt>(
-        &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        fuel: Self::Fuel,
-    ) -> Self::Fuel;
+    /// Set the fuel for function calls in the next expression and return its previous value.
+    /// Each call to [`translate_in`] starts a fresh cache, so translating the same expression at a different fuel selects the corresponding function application.
+    fn set_fuel(&self, ctx: &SmtCtx<'ctx>, fuel: Self::Fuel) -> Self::Fuel;
 
-    /// Asserts that `encoder` is the current function encoder of `translate`.
+    /// Check that function applications use the encoder whose fuel we are changing.
     /// Panics if this is not the case.
-    fn assert_translate_this_encoder(encoder: &Self, translate: &TranslateExprs<'_, 'ctx>) {
-        assert!(std::ptr::addr_eq(translate.ctx.function_encoder(), encoder));
+    fn assert_current_encoder(encoder: &Self, ctx: &SmtCtx<'ctx>) {
+        assert!(std::ptr::addr_eq(ctx.function_encoder(), encoder));
     }
 }
 
-/// Build the definitional axiom for a function for `succ(fuel)`.
+/// Return the defining equation at `succ(fuel)` and the axioms defining any extrema in its body.
 ///
 /// Intuitively, the generated axiom looks like this:
 /// ```text
@@ -81,48 +71,46 @@ trait FuelEncoder<'ctx>: InputsEncoder<'ctx> + Sized {
 /// ```
 /// where `<body>` is the body of the function with `fuel` as the fuel value.
 ///
-/// The implementation uses the [`FuelEncoder`] and [`ApplicativeEncoder`]
-/// traits to generate calls to the function, either encoding the fuel via a
-/// variable [`fuel_mono`] or a parameter [`fuel_param`].
-fn fuel_definitional_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
+/// The [`FuelEncoder`] selects either a monomorphic function variant or an explicit fuel argument for each call.
+fn fuel_definitional_axiom<'ctx, E: FuelEncoder<'ctx>>(
     encoder: &E,
     partial_encoding: PartialEncoding,
     fuel: &E::Fuel,
-    translate: &mut TranslateExprs<'smt, 'ctx>,
+    ctx: &SmtCtx<'ctx>,
     func: &FuncDecl,
-) -> Bool<'ctx> {
-    assert!(std::ptr::addr_eq(translate.ctx.function_encoder(), encoder));
+    parameters: &VariableBindings<'ctx>,
+) -> Result<Vec<Bool<'ctx>>, TranslationError> {
+    assert!(std::ptr::addr_eq(ctx.function_encoder(), encoder));
 
-    // The encoded application with the incremented fuel
-    let app = mk_call_expr(translate.ctx.tcx, func);
-    let original_fuel = encoder.set_translate_fuel(translate, fuel.succ());
-    let symbolic_app = translate.t_symbolic(&app).into_dynamic(translate.ctx);
+    // the encoded application with the incremented fuel
+    let app = mk_call_expr(ctx.tcx, func);
+    let original_fuel = encoder.set_fuel(ctx, fuel.succ());
+    let symbolic_app = translate_in(ctx, parameters, &app);
 
-    // The translated body with fuel
-    encoder.set_translate_fuel(translate, fuel.clone());
+    // the translated body with fuel
+    encoder.set_fuel(ctx, fuel.clone());
     let body_ref = func.body.borrow();
     let body = body_ref.as_ref().unwrap();
-    let symbolic_body = translate.t_symbolic(body).into_dynamic(translate.ctx);
+    let symbolic_body = translate_in(ctx, parameters, body);
 
-    let mut scope = encoder.inputs_scope(translate, func);
+    let mut scope = parameters.smt_scope(ctx);
     if partial_encoding == PartialEncoding::StrengthenToTotal {
         scope.clear_constraints();
     }
-    let axiom = translate_equational_axiom(
+    encoder.set_fuel(ctx, original_fuel);
+    Ok(translate_equational_axiom(
+        ctx,
         AxiomInstantiation::Decreasing,
         &scope,
-        &symbolic_app,
-        &symbolic_body,
+        symbolic_app?,
+        symbolic_body?,
         &format!("{}(definitional)", func.name),
         Weight::DEFAULT,
-    );
-
-    encoder.set_translate_fuel(translate, original_fuel);
-
-    axiom
+    ))
 }
 
-/// Build the return invariant axiom for a function with `fuel`.
+/// Build the return invariant at this fuel value if the result type has one.
+/// A missing function parameter is a translation error.
 ///
 /// Intuitively, the generated axiom looks like this:
 /// ```text
@@ -130,24 +118,24 @@ fn fuel_definitional_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
 /// ```
 /// where `smt_invariant` is based on the [`SmtInvariant`] trait of the return
 /// value's type of the function.
-fn fuel_return_invariant<'ctx, 'smt, E: FuelEncoder<'ctx>>(
+fn fuel_return_invariant<'ctx, E: FuelEncoder<'ctx>>(
     encoder: &E,
     fuel: &E::Fuel,
-    translate: &mut TranslateExprs<'smt, 'ctx>,
+    ctx: &SmtCtx<'ctx>,
     func: &FuncDecl,
-) -> Option<Bool<'ctx>> {
-    assert!(std::ptr::addr_eq(translate.ctx.function_encoder(), encoder));
+    parameters: &VariableBindings<'ctx>,
+) -> Result<Option<Bool<'ctx>>, TranslationError> {
+    assert!(std::ptr::addr_eq(ctx.function_encoder(), encoder));
 
-    let original_fuel = encoder.set_translate_fuel(translate, fuel.clone());
-    let scope = encoder.inputs_scope(translate, func);
+    let original_fuel = encoder.set_fuel(ctx, fuel.clone());
     let axiom = translate_return_invariant(
         AxiomInstantiation::Decreasing,
-        &scope,
-        translate,
+        parameters,
+        ctx,
         func,
         &format!("{}(return_invariant)", func.name),
     );
-    encoder.set_translate_fuel(translate, original_fuel);
+    encoder.set_fuel(ctx, original_fuel);
 
     axiom
 }
@@ -157,36 +145,35 @@ fn fuel_return_invariant<'ctx, 'smt, E: FuelEncoder<'ctx>>(
 /// ```text
 /// f(succ(fuel), args...) = f(fuel, args...)
 /// ```
-fn fuel_synonym_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
+fn fuel_synonym_axiom<'ctx, E: FuelEncoder<'ctx>>(
     encoder: &E,
     fuel: &E::Fuel,
-    translate: &mut TranslateExprs<'smt, 'ctx>,
+    ctx: &SmtCtx<'ctx>,
     func: &FuncDecl,
-) -> Bool<'ctx> {
-    assert!(std::ptr::addr_eq(translate.ctx.function_encoder(), encoder));
+    parameters: &VariableBindings<'ctx>,
+) -> Result<Vec<Bool<'ctx>>, TranslationError> {
+    assert!(std::ptr::addr_eq(ctx.function_encoder(), encoder));
 
-    let app = mk_call_expr(translate.ctx.tcx, func);
+    let app = mk_call_expr(ctx.tcx, func);
 
-    // The encoded application in head context
-    let original_fuel = encoder.set_translate_fuel(translate, fuel.succ());
-    let symbolic_app = translate.t_symbolic(&app).into_dynamic(translate.ctx);
+    // the encoded application in head context
+    let original_fuel = encoder.set_fuel(ctx, fuel.succ());
+    let symbolic_app = translate_in(ctx, parameters, &app);
 
-    // The encoded application in body context
-    encoder.set_translate_fuel(translate, fuel.clone());
-    let symbolic_body = translate.t_symbolic(&app).into_dynamic(translate.ctx);
+    // the encoded application in body context
+    encoder.set_fuel(ctx, fuel.clone());
+    let symbolic_body = translate_in(ctx, parameters, &app);
 
-    let scope = encoder.inputs_scope(translate, func);
-    let axiom = translate_equational_axiom(
+    encoder.set_fuel(ctx, original_fuel);
+    Ok(translate_equational_axiom(
+        ctx,
         AxiomInstantiation::Decreasing,
-        &scope,
-        &symbolic_app,
-        &symbolic_body,
+        &parameters.smt_scope(ctx),
+        symbolic_app?,
+        symbolic_body?,
         &format!("{}(fuel_synonym)", func.name),
         Weight::DEFAULT,
-    );
-    encoder.set_translate_fuel(translate, original_fuel);
-
-    axiom
+    ))
 }
 
 /// Build the computation axiom for a function with `fuel`, allowing unbounded
@@ -199,17 +186,18 @@ fn fuel_synonym_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
 /// forall fuel, <args...> @trigger(func_name(fuel, Lit(<args...>))) . func_name(fuel, Lit(<args...>)) = <body>
 /// ```
 /// where `<body>` is the body of the function with `fuel` as the fuel value.
-fn fuel_computation_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
+fn fuel_computation_axiom<'ctx, E: FuelEncoder<'ctx>>(
     encoder: &E,
     fuel: &E::Fuel,
-    translate: &mut TranslateExprs<'smt, 'ctx>,
+    ctx: &SmtCtx<'ctx>,
     func: &FuncDecl,
-) -> Bool<'ctx> {
-    assert!(std::ptr::addr_eq(translate.ctx.function_encoder(), encoder));
+    parameters: &VariableBindings<'ctx>,
+) -> Result<Vec<Bool<'ctx>>, TranslationError> {
+    assert!(std::ptr::addr_eq(ctx.function_encoder(), encoder));
 
-    let app = mk_call_expr(translate.ctx.tcx, func);
+    let app = mk_call_expr(ctx.tcx, func);
 
-    let original_fuel = encoder.set_translate_fuel(translate, fuel.clone());
+    let original_fuel = encoder.set_fuel(ctx, fuel.clone());
 
     let param_vars = func
         .inputs
@@ -218,39 +206,34 @@ fn fuel_computation_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
         .map(|param| param.name)
         .collect_vec();
 
-    let mut literal_exprs = LiteralExprCollector::new(translate.ctx)
+    let mut literal_exprs = LiteralExprCollector::new(ctx)
         .add_literal_vars(param_vars)
         .collect_literals(func.body.borrow_mut().as_mut().unwrap());
 
-    // The result of the computation axiom should itself never be considered literal in practice.
-    // Otherwise, some computation examples hang.
-    // The paper uses if-then-else is used as a stopper for propagating literal information.
-    // This has essentially the same effect in practice, but never making the result literal
+    // the result of the computation axiom should itself never be considered literal in practice.
+    // otherwise, some computation examples hang.
+    // the paper uses if-then-else to stop propagation of literal information.
+    // this has essentially the same effect in practice, but never making the result literal
     // is the more distilled version.
     literal_exprs.remove(func.body.borrow_mut().as_mut().unwrap());
 
-    // Add arguments to ensure that they are lit-wrapped in the trigger
+    // add arguments to ensure that they are lit-wrapped in the trigger
     literal_exprs.extend(app.children().into_iter().cloned());
-    translate.set_literal_exprs(literal_exprs);
 
     let body_ref = func.body.borrow();
     let body = body_ref.as_ref().unwrap();
 
-    let app_z3 = translate.t_symbolic(&app).into_dynamic(translate.ctx);
-    let body_z3 = translate.t_symbolic(body).into_dynamic(translate.ctx);
+    let app_z3 = translate_in_with_literals(ctx, parameters, &app, &literal_exprs);
+    let body_z3 = translate_in_with_literals(ctx, parameters, body, &literal_exprs);
 
-    let scope = encoder.inputs_scope(translate, func);
-    let axiom = translate_equational_axiom(
+    encoder.set_fuel(ctx, original_fuel);
+    Ok(translate_equational_axiom(
+        ctx,
         AxiomInstantiation::Decreasing,
-        &scope,
-        &app_z3,
-        &body_z3,
+        &parameters.smt_scope(ctx),
+        app_z3?,
+        body_z3?,
         &format!("{}(computation)", func.name),
         WEIGHT_COMPUTATION,
-    );
-
-    translate.set_literal_exprs(Default::default());
-    encoder.set_translate_fuel(translate, original_fuel);
-
-    axiom
+    ))
 }

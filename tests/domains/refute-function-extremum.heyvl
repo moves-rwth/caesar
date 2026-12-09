@@ -1,0 +1,10 @@
+// RUN: bash -c '"@caesar" verify "@file" --no-qelim --timeout 5 2>&1 | grep -q "Counter-example to property found"'
+
+domain Extrema {
+    func f(x: Bool): EUReal = inf y: Bool. ite(y, [x], 2)
+}
+
+proc false_constancy() -> ()
+    pre 1
+    post [f(false) == f(true)]
+{}

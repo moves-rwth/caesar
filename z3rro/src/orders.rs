@@ -195,12 +195,12 @@ pub trait SmtGodel<'ctx>: SmtLattice<'ctx> + SmtBranch<'ctx> {
 
 /// The variables relevant while encoding one extremum.
 ///
-/// `quantified` are the variables introduced by the extremum itself.
-/// `skolem_args` are the already-bound outer variables that the extremum
-/// witness may depend on.
+/// For `inf q. E(x, q)` inside `forall x`, the extremum binds `q` and its witness is `extremum(x)`.
 #[derive(Clone)]
 pub struct SmtExtremumVars<'ctx> {
+    /// The variables introduced by the extremum itself.
     pub quantified: SmtScope<'ctx>,
+    /// The already-bound outer variables that the extremum witness may depend on.
     pub skolem_args: SmtScope<'ctx>,
 }
 
@@ -210,14 +210,18 @@ pub struct SmtExtremumVars<'ctx> {
 /// invariant that all subsets of this type have an infimum and supremum. If
 /// that's not the case, any generated implementation will be unsound.
 pub trait SmtCompleteLattice<'ctx>: SmtSkolem<'ctx> + SmtLattice<'ctx> {
-    /// Encode `inf q. self(args, q)` using:
+    /// Return `extremum(args)` for `inf q. self(args, q)` and append its defining axioms to `axioms`.
+    ///
     /// - `forall args, q. extremum(args) <= self(args, q)`
     /// - `forall args, candidate. (forall q. candidate <= self(args, q)) -> candidate <= extremum(args)`
+    ///
+    /// Each quantifier ranges over values satisfying the type constraints of its variables.
+    /// If the result type has an invariant, the axioms also include `forall args. inv(extremum(args))`.
     fn infimum(
         &self,
         vars: SmtExtremumVars<'ctx>,
         meta: QuantifierMeta<'ctx>,
-        constraints: &mut SmtScope<'ctx>,
+        axioms: &mut impl Extend<Bool<'ctx>>,
     ) -> Self {
         let factory = self.factory();
         let SmtExtremumVars {
@@ -230,30 +234,25 @@ pub trait SmtCompleteLattice<'ctx>: SmtSkolem<'ctx> + SmtLattice<'ctx> {
         let extremum = Self::fresh_skolem(&factory, &args_scope, "extremum");
         if let Some(invariant) = extremum.smt_invariant() {
             // `forall args. inv(extremum(args))`
-            constraints.add_constraint(&extremum_invariant_axiom(&args_scope, &meta, &invariant));
+            axioms.extend([extremum_invariant_axiom(&args_scope, &meta, &invariant)]);
         }
 
         // `forall args, q. extremum(args) <= self(args, q)`
-        constraints.add_constraint(&extremum_lower_bound_axiom(
-            &args_scope,
-            &q_scope,
-            &meta,
-            &extremum,
-            self,
-        ));
+        let lower_bound = extremum_lower_bound_axiom(&args_scope, &q_scope, &meta, &extremum, self);
 
-        // Pointwise lower-bound candidate.
+        // pointwise lower-bound candidate.
         let pointwise_candidate = Self::fresh(&factory, &mut pointwise_glb_scope, "bound");
         // `forall args, candidate. (forall q. candidate <= self(args, q)) -> candidate <= extremum(args)`
-        constraints.add_constraint(&extremum_glb_axiom(
+        let greatest_lower_bound = extremum_glb_axiom(
             &pointwise_glb_scope,
             &q_scope,
             &meta,
             &pointwise_candidate,
             self,
             &extremum,
-        ));
+        );
 
+        axioms.extend([lower_bound, greatest_lower_bound]);
         extremum
     }
 
@@ -266,9 +265,9 @@ pub trait SmtCompleteLattice<'ctx>: SmtSkolem<'ctx> + SmtLattice<'ctx> {
         &self,
         vars: SmtExtremumVars<'ctx>,
         meta: QuantifierMeta<'ctx>,
-        constraints: &mut SmtScope<'ctx>,
+        axioms: &mut impl Extend<Bool<'ctx>>,
     ) -> Self {
-        Opp::with_opp(self, |a| a.infimum(vars, meta, constraints))
+        Opp::with_opp(self, |a| a.infimum(vars, meta, axioms))
     }
 }
 
