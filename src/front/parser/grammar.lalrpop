@@ -47,7 +47,7 @@ Ident: Ident = {
 // Types
 
 Ty: TyKind = {
-    <ident: Ident> => TyKind::Unresolved(ident),
+    <ident: Ident> => TyKind::Unresolved(Box::new(ident)),
     "[]" <ty: Ty> => TyKind::List(Box::new(ty)),
 }
 

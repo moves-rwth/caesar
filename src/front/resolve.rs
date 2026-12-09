@@ -239,12 +239,12 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
     fn visit_ty(&mut self, ty: &mut TyKind) -> Result<(), Self::Err> {
         match ty {
             TyKind::Unresolved(ident) => {
-                if let Some(res) = resolve_builtin_ty(*ident) {
+                if let Some(res) = resolve_builtin_ty(**ident) {
                     *ty = res;
                     return Ok(());
                 }
                 self.visit_ident(ident)?;
-                let ident = *ident; // release the borrow on `ty`
+                let ident = **ident; // release the borrow on `ty`
                 match self.tcx.get(ident).as_deref() {
                     Some(DeclKind::DomainDecl(domain_ref)) => {
                         *ty = TyKind::Domain(domain_ref.clone())

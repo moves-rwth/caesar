@@ -30,7 +30,7 @@ pub enum TyKind {
     /// This is the current TyCtx's spec_ty
     SpecTy,
     /// A type defined somewhere which is not resolved yet.
-    Unresolved(Ident),
+    Unresolved(Box<Ident>),
     /// A placeholder or an error.
     None,
 }
