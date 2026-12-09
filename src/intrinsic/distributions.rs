@@ -143,8 +143,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
             Dist::ber(pa, pb, builder)
         }),
     );
-    tcx.add_global(ber.name());
-    tcx.declare(DeclKind::ProcIntrin(Rc::new(ber)));
+    tcx.declare_global(DeclKind::ProcIntrin(Rc::new(ber)));
 
     let flip = DistributionProc::new_symbolic(
         files,
@@ -155,8 +154,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
             Dist::flip(p.clone(), builder)
         }),
     );
-    tcx.add_global(flip.name());
-    tcx.declare(DeclKind::ProcIntrin(Rc::new(flip)));
+    tcx.declare_global(DeclKind::ProcIntrin(Rc::new(flip)));
 
     let unif = DistributionProc::new_literal_only(
         files,
@@ -167,8 +165,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
             Dist::unif(a, b, builder)
         }),
     );
-    tcx.add_global(unif.name());
-    tcx.declare(DeclKind::ProcIntrin(Rc::new(unif)));
+    tcx.declare_global(DeclKind::ProcIntrin(Rc::new(unif)));
 
     let binom = DistributionProc::new_literal_only(
         files,
@@ -179,8 +176,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
             Dist::binom(n, pa, pb, builder)
         }),
     );
-    tcx.add_global(binom.name());
-    tcx.declare(DeclKind::ProcIntrin(Rc::new(binom)));
+    tcx.declare_global(DeclKind::ProcIntrin(Rc::new(binom)));
 
     let hyper = DistributionProc::new_literal_only(
         files,
@@ -191,8 +187,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
             Dist::hyper(population, successes, draws, builder)
         }),
     );
-    tcx.add_global(hyper.name());
-    tcx.declare(DeclKind::ProcIntrin(Rc::new(hyper)));
+    tcx.declare_global(DeclKind::ProcIntrin(Rc::new(hyper)));
 }
 
 fn lit_uint(expr: &Expr) -> &BigUint {

@@ -12,18 +12,12 @@ use crate::{
 use super::FuncIntrin;
 
 pub fn init_lists(_files: &mut Files, tcx: &mut TyCtx) {
-    let select_name = Ident::with_dummy_span(Symbol::intern("select"));
-    let select = SelectIntrin(select_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(select)));
-    tcx.add_global(select_name);
-    let store_name = Ident::with_dummy_span(Symbol::intern("store"));
-    let store = StoreIntrin(store_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(store)));
-    tcx.add_global(store_name);
-    let len_name = Ident::with_dummy_span(Symbol::intern("len"));
-    let len = LenIntrin(len_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(len)));
-    tcx.add_global(len_name);
+    let select = SelectIntrin(Ident::with_dummy_span(Symbol::intern("select")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(select)));
+    let store = StoreIntrin(Ident::with_dummy_span(Symbol::intern("store")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(store)));
+    let len = LenIntrin(Ident::with_dummy_span(Symbol::intern("len")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(len)));
 }
 
 /// The function that retrieves an element from the list at some index.

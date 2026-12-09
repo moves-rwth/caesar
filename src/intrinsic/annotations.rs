@@ -292,27 +292,23 @@ pub fn init_calculi(files: &mut Files, tcx: &mut TyCtx) {
         name: Ident::with_dummy_file_span(Symbol::intern("wp"), file),
         calculus_type: CalculusType::Wp,
     });
-    tcx.add_global(wp.name());
-    tcx.declare(DeclKind::AnnotationDecl(wp));
+    tcx.declare_global(DeclKind::AnnotationDecl(wp));
 
     let wlp = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("wlp"), file),
         calculus_type: CalculusType::Wlp,
     });
-    tcx.add_global(wlp.name());
-    tcx.declare(DeclKind::AnnotationDecl(wlp));
+    tcx.declare_global(DeclKind::AnnotationDecl(wlp));
 
     let uwlp = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("uwlp"), file),
         calculus_type: CalculusType::Uwlp,
     });
-    tcx.add_global(uwlp.name());
-    tcx.declare(DeclKind::AnnotationDecl(uwlp));
+    tcx.declare_global(DeclKind::AnnotationDecl(uwlp));
 
     let ert = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("ert"), file),
         calculus_type: CalculusType::Ert,
     });
-    tcx.add_global(ert.name());
-    tcx.declare(DeclKind::AnnotationDecl(ert));
+    tcx.declare_global(DeclKind::AnnotationDecl(ert));
 }

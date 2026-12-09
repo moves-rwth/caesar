@@ -28,8 +28,7 @@ pub fn init_slicing(tcx: &mut TyCtx) {
     ] {
         let name = kind.name();
         let annotation = AnnotationKind::Slicing(Rc::new(SliceAnnotation { ident: name, kind }));
-        tcx.add_global(annotation.name());
-        tcx.declare(DeclKind::AnnotationDecl(annotation));
+        tcx.declare_global(DeclKind::AnnotationDecl(annotation));
     }
 }
 

@@ -56,17 +56,24 @@ impl TyCtx {
         assert!(prev.is_none(), "{ident} already has a previous declaration");
     }
 
+    /// Declare a name and make it visible to every new resolver.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the identifier already has a declaration.
+    pub fn declare_global(&mut self, decl: DeclKind) {
+        let ident = decl.name();
+        self.declare(decl);
+        tracing::trace!(ident=?ident, "add global");
+        self.globals.insert(ident);
+    }
+
     /// Removes an existing declaration.
     ///
     /// Panics if there was no existing declaration.
     pub fn undeclare(&mut self, ident: Ident) -> Rc<DeclKind> {
         self.globals.remove(&ident);
         self.declarations.get_mut().shift_remove(&ident).unwrap()
-    }
-
-    pub fn add_global(&mut self, ident: Ident) {
-        tracing::trace!(ident=?ident, "add global");
-        self.globals.insert(ident);
     }
 
     /// Generate a fresh [`Ident`] based on the given [`Ident`].

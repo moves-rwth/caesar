@@ -50,11 +50,10 @@ impl<'tcx> Resolve<'tcx> {
                 tracing::error!(ident=?ident, prev_ident=?prev_ident, "declaration failed because there was an existing declaration.");
                 return Err(ResolveError::AlreadyDefined(ident.span, prev_ident));
             }
+        } else if self.scope_map.depth() == 2 {
+            // depth 2 is for globals in this scope, depth 1 is for imports
+            self.tcx.declare_global(decl);
         } else {
-            if self.scope_map.depth() == 2 {
-                // depth 2 is for globals in this scope, depth 1 is for imports
-                self.tcx.add_global(ident);
-            }
             self.tcx.declare(decl);
         }
         Ok(())

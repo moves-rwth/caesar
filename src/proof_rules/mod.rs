@@ -146,32 +146,25 @@ pub trait Encoding: fmt::Debug {
 /// Initialize all intrinsic annotations by declaring them
 pub fn init_encodings(files: &mut Files, tcx: &mut TyCtx) {
     let invariant = AnnotationKind::Encoding(Rc::new(InvariantAnnotation::new(tcx, files)));
-    tcx.add_global(invariant.name());
-    tcx.declare(DeclKind::AnnotationDecl(invariant));
+    tcx.declare_global(DeclKind::AnnotationDecl(invariant));
 
     let k_ind = AnnotationKind::Encoding(Rc::new(KIndAnnotation::new(tcx, files)));
-    tcx.add_global(k_ind.name());
-    tcx.declare(DeclKind::AnnotationDecl(k_ind));
+    tcx.declare_global(DeclKind::AnnotationDecl(k_ind));
 
     let bmc = AnnotationKind::Encoding(Rc::new(UnrollAnnotation::new(tcx, files)));
-    tcx.add_global(bmc.name());
-    tcx.declare(DeclKind::AnnotationDecl(bmc));
+    tcx.declare_global(DeclKind::AnnotationDecl(bmc));
 
     let omega_inv = AnnotationKind::Encoding(Rc::new(OmegaInvAnnotation::new(tcx, files)));
-    tcx.add_global(omega_inv.name());
-    tcx.declare(DeclKind::AnnotationDecl(omega_inv));
+    tcx.declare_global(DeclKind::AnnotationDecl(omega_inv));
 
     let ost = AnnotationKind::Encoding(Rc::new(OSTAnnotation::new(tcx, files)));
-    tcx.add_global(ost.name());
-    tcx.declare(DeclKind::AnnotationDecl(ost));
+    tcx.declare_global(DeclKind::AnnotationDecl(ost));
 
     let past = AnnotationKind::Encoding(Rc::new(PASTAnnotation::new(tcx, files)));
-    tcx.add_global(past.name());
-    tcx.declare(DeclKind::AnnotationDecl(past));
+    tcx.declare_global(DeclKind::AnnotationDecl(past));
 
     let ast = AnnotationKind::Encoding(Rc::new(ASTAnnotation::new(tcx, files)));
-    tcx.add_global(ast.name());
-    tcx.declare(DeclKind::AnnotationDecl(ast));
+    tcx.declare_global(DeclKind::AnnotationDecl(ast));
 }
 
 /// A struct to keep track of current procedure context when visiting the body of a procedure with a ['VisitorMut'].
