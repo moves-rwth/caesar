@@ -2,7 +2,10 @@
 
 use std::{any::Any, fmt, rc::Rc};
 
-use num::{integer::binomial, rational::Ratio};
+use num::{
+    integer::binomial, iter::range_inclusive, rational::Ratio, traits::Pow, BigInt, BigUint,
+    CheckedSub, One, Zero,
+};
 use tracing::instrument;
 
 use crate::{
@@ -92,6 +95,24 @@ impl ProcIntrin for DistributionProc {
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError> {
         let ty = tycheck.check_proc_call(call_span, &self.decl, args)?;
+        if self.name().name.eq("binom") {
+            let [_, pa, pb] = uint_args(args);
+            if pa.is_zero() && pb.is_zero() {
+                return Err(TycheckError::InvalidArgument {
+                    span: call_span,
+                    message: "binom requires pa + pb > 0",
+                });
+            }
+        }
+        if self.name().name.eq("hyper") {
+            let [population, successes, draws] = uint_args(args);
+            if successes.max(draws) > population {
+                return Err(TycheckError::InvalidArgument {
+                    span: call_span,
+                    message: "hyper requires k <= pN and pn <= pN",
+                });
+            }
+        }
         Ok(ty)
     }
 
@@ -118,8 +139,8 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
         tcx,
         "proc ber(pa: UInt, pb: UInt) -> (r: Bool)",
         Box::new(|args, builder| {
-            let [pa, pb] = two_args(args);
-            Dist::ber(lit_u128(pa), lit_u128(pb), builder)
+            let [pa, pb] = uint_args(args);
+            Dist::ber(pa, pb, builder)
         }),
     );
     tcx.add_global(ber.name());
@@ -130,7 +151,7 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
         tcx,
         "proc flip(p: UReal) -> (r: Bool)",
         Box::new(|args, builder| {
-            let [p] = one_arg(args);
+            let [p] = args else { unreachable!() };
             Dist::flip(p.clone(), builder)
         }),
     );
@@ -142,8 +163,8 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
         tcx,
         "proc unif(a: UInt, b: UInt) -> (r: UInt)",
         Box::new(|args, builder| {
-            let [a, b] = two_args(args);
-            Dist::unif(lit_u128(a), lit_u128(b), builder)
+            let [a, b] = uint_args(args);
+            Dist::unif(a, b, builder)
         }),
     );
     tcx.add_global(unif.name());
@@ -154,8 +175,8 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
         tcx,
         "proc binom(n: UInt, pa: UInt, pb: UInt) -> (r: UInt)",
         Box::new(|args, builder| {
-            let [a, b, c] = three_args(args);
-            Dist::binom(lit_u128(a), lit_u128(b), lit_u128(c), builder)
+            let [n, pa, pb] = uint_args(args);
+            Dist::binom(n, pa, pb, builder)
         }),
     );
     tcx.add_global(binom.name());
@@ -166,45 +187,30 @@ pub fn init_distributions(files: &mut Files, tcx: &mut TyCtx) {
         tcx,
         "proc hyper(pN: UInt, k: UInt, pn: UInt) -> (r: UInt)",
         Box::new(|args, builder| {
-            let [a, b, c] = three_args(args);
-            Dist::hyper(lit_u128(a), lit_u128(b), lit_u128(c), builder)
+            let [population, successes, draws] = uint_args(args);
+            Dist::hyper(population, successes, draws, builder)
         }),
     );
     tcx.add_global(hyper.name());
     tcx.declare(DeclKind::ProcIntrin(Rc::new(hyper)));
 }
 
-fn lit_u128(expr: &Expr) -> u128 {
+fn lit_uint(expr: &Expr) -> &BigUint {
     if let ExprKind::Lit(lit) = &expr.kind {
         if let LitKind::UInt(value) = &lit.node {
-            return value.try_into().unwrap();
+            return value;
         }
     };
     unreachable!()
 }
 
-fn one_arg(args: &[Expr]) -> [&Expr; 1] {
-    if let [a] = args {
-        [a]
-    } else {
-        unreachable!()
-    }
+fn uint_args<const N: usize>(args: &[Expr]) -> [&BigUint; N] {
+    let args: &[Expr; N] = args.try_into().unwrap();
+    args.each_ref().map(lit_uint)
 }
 
-fn two_args(args: &[Expr]) -> [&Expr; 2] {
-    if let [a, b] = args {
-        [a, b]
-    } else {
-        unreachable!()
-    }
-}
-
-fn three_args(args: &[Expr]) -> [&Expr; 3] {
-    if let [a, b, c] = args {
-        [a, b, c]
-    } else {
-        unreachable!()
-    }
+fn choose(n: &BigUint, k: &BigUint) -> BigUint {
+    binomial(n.clone(), k.clone())
 }
 
 /// We represent a distribution as a list of (prob, value) entries.
@@ -212,21 +218,35 @@ fn three_args(args: &[Expr]) -> [&Expr; 3] {
 pub struct Dist(pub Vec<(Expr, Expr)>);
 
 impl Dist {
-    fn from_odds(iter: impl IntoIterator<Item = (u128, Expr)>, builder: ExprBuilder) -> Self {
+    fn from_odds(iter: impl IntoIterator<Item = (BigUint, Expr)>, builder: ExprBuilder) -> Self {
         let pairs: Vec<_> = iter.into_iter().collect();
-        let total: u128 = pairs.iter().map(|pair| pair.0).sum();
+        let total = BigInt::from(pairs.iter().map(|(odds, _)| odds).sum::<BigUint>());
         let dist = pairs
             .into_iter()
-            .map(|(odds, val)| (builder.frac_lit(Ratio::new(odds.into(), total.into())), val))
+            .map(|(odds, value)| {
+                let probability = Ratio::new(odds.into(), total.clone());
+                (builder.frac_lit(probability), value)
+            })
             .collect();
         Dist(dist)
     }
 
+    fn from_uint_range(
+        first: BigUint,
+        last: &BigUint,
+        builder: ExprBuilder,
+        weight: impl Fn(&BigUint) -> BigUint,
+    ) -> Self {
+        let outcomes = range_inclusive(first, last.clone())
+            .map(|value| (weight(&value), builder.big_uint(value)));
+        Self::from_odds(outcomes, builder)
+    }
+
     /// Create a new bernoulli distribution given a pair of odds.
-    fn ber(pa: u128, pb: u128, builder: ExprBuilder) -> Dist {
+    fn ber(pa: &BigUint, pb: &BigUint, builder: ExprBuilder) -> Dist {
         let one = builder.bool_lit(true);
         let zero = builder.bool_lit(false);
-        Dist::from_odds(vec![(pa, one), (pb, zero)], builder)
+        Dist::from_odds([(pa.clone(), one), (pb.clone(), zero)], builder)
     }
 
     /// Create a new bernoulli distribution given a probability for choice `true`.
@@ -245,32 +265,30 @@ impl Dist {
     }
 
     /// Create a new uniform distribution with the given bounds.
-    fn unif(a: u128, b: u128, builder: ExprBuilder) -> Dist {
-        let dist = (a..=b).map(|val| (1, builder.uint(val)));
-        Dist::from_odds(dist, builder)
+    fn unif(a: &BigUint, b: &BigUint, builder: ExprBuilder) -> Dist {
+        Self::from_uint_range(a.clone(), b, builder, |_| BigUint::one())
     }
 
     /// Create a new binomial distribution with the given parameters.
-    fn binom(n: u128, pa: u128, pb: u128, builder: ExprBuilder) -> Dist {
-        let dist = (0..=n).map(|k| {
-            (
-                binomial(n, k) * pa.pow(k as u32) * pb.pow((n - k) as u32),
-                builder.uint(k),
-            )
-        });
-        Dist::from_odds(dist, builder)
+    fn binom(n: &BigUint, pa: &BigUint, pb: &BigUint, builder: ExprBuilder) -> Dist {
+        Self::from_uint_range(BigUint::zero(), n, builder, |k| {
+            choose(n, k) * Pow::pow(pa, k) * Pow::pow(pb, n - k)
+        })
     }
 
     /// Create a new hypergeometric distribution with the given parameters.
-    fn hyper(population: u128, successes: u128, draws: u128, builder: ExprBuilder) -> Dist {
-        let k = (draws + successes).saturating_sub(population)..=draws.min(successes);
-        let dist = k.map(|k| {
-            (
-                binomial(successes, k) * binomial(population - successes, draws - k),
-                builder.uint(k),
-            )
-        });
-        Dist::from_odds(dist, builder)
+    fn hyper(
+        population: &BigUint,
+        successes: &BigUint,
+        draws: &BigUint,
+        builder: ExprBuilder,
+    ) -> Dist {
+        let failures = population - successes;
+        let first = draws.checked_sub(&failures).unwrap_or_default();
+        let last = draws.min(successes);
+        Self::from_uint_range(first, last, builder, |k| {
+            choose(successes, k) * choose(&failures, &(draws - k))
+        })
     }
 
     /// Compute the expected value of the given expression `expr` by

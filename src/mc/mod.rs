@@ -473,8 +473,12 @@ impl<'a> ExprTranslator<'a> {
                 LitKind::Bool(val) => Ok(Expression::from(*val)),
                 LitKind::Frac(frac) => Ok(Expression::from(BinaryExpression {
                     op: BinaryOp::Divide,
-                    left: TryInto::<u64>::try_into(frac.numer()).unwrap().into(),
-                    right: TryInto::<u64>::try_into(frac.denom()).unwrap().into(),
+                    left: TryInto::<u64>::try_into(frac.numer())
+                        .map_err(|_| unsupported_expr_err())?
+                        .into(),
+                    right: TryInto::<u64>::try_into(frac.denom())
+                        .map_err(|_| unsupported_expr_err())?
+                        .into(),
                 })),
                 LitKind::Str(_) | LitKind::Infinity => Err(unsupported_expr_err()),
             },

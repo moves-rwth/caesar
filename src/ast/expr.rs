@@ -583,9 +583,12 @@ impl ExprBuilder {
     }
 
     pub fn uint(&self, value: u128) -> Expr {
-        let lit = LitKind::UInt(value.into());
+        self.big_uint(value.into())
+    }
+
+    pub fn big_uint(&self, value: BigUint) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, lit)),
+            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::UInt(value))),
             ty: Some(TyKind::UInt),
             span: self.span,
         })

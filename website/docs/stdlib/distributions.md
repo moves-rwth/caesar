@@ -55,6 +55,7 @@ proc binom(n: UInt, pa: UInt, pb: UInt) -> (r: UInt)
 ```
 
 Returns values `r` according to the [binomial distribution](https://en.wikipedia.org/wiki/Binomial_distribution) where `n` is the number of trials, `pa` are the odds of success and `pb` are the odds of failure.
+At least one of the two odds must be positive.
 
 ## Hypergeometric
 
@@ -64,3 +65,4 @@ proc hyper(pN: UInt, k: UInt, pn: UInt) -> (r: UInt)
 
 Return values according to the [hypergeometric distribution](https://en.wikipedia.org/wiki/Hypergeometric_distribution) where `pN` is the population size, `k` is the number of success states in the population and `pn` is the number of draws.
 The result `r` is the number of observed successes, weighted by its probability.
+Both `k` and `pn` must be at most `pN`.

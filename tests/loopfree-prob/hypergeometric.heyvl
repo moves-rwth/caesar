@@ -1,0 +1,8 @@
+// RUN: @caesar @file
+
+coproc sample() -> (x: UInt)
+    pre 0.14
+    post [x == 35]
+{
+    x = hyper(140, 70, 70)
+}

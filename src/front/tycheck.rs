@@ -241,6 +241,10 @@ pub enum TycheckError {
         callee: usize,
         caller: usize,
     },
+    InvalidArgument {
+        span: Span,
+        message: &'static str,
+    },
     ArgumentCountRangeMismatch {
         span: Span,
         min: usize,
@@ -336,6 +340,9 @@ impl TycheckError {
             } => Diagnostic::new(ReportKind::Error, *span)
                 .with_message(format!("Expected {min} to {max} arguments, got {caller}"))
                 .with_label(Label::new(*span).with_message("here")),
+            TycheckError::InvalidArgument { span, message } => Diagnostic::new(ReportKind::Error, *span)
+                .with_message(*message)
+                .with_label(Label::new(*span)),
             TycheckError::WrongOperandType {
                 span,
                 operand_span,
