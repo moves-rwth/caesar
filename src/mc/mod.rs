@@ -23,13 +23,14 @@ use lsp_types::NumberOrString;
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprData, ExprKind, Ident,
-        Label, LitKind, ProcDecl, Shared, Span, Stmt, StmtKind, TyKind, UnOpKind,
+        Label, LitKind, ProcDecl, Span, Stmt, StmtKind, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_stmt},
     },
     driver::commands::options::ModelCheckingOptions,
     procs::proc_verify::encode_proc_verify,
     tyctx::TyCtx,
+    util::Shared,
     version::caesar_detailed_version,
 };
 

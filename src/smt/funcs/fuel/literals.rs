@@ -9,10 +9,11 @@ use tracing::info_span;
 
 use crate::{
     ast::{
-        Expr, ExprData, ExprKind, Ident, RefEqShared,
+        Expr, ExprData, ExprKind, Ident,
         visit::{VisitorMut, walk_expr},
     },
     smt::SmtCtx,
+    util::RefEqShared,
 };
 
 type RefEqExpr = RefEqShared<ExprData>;

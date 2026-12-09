@@ -1,5 +1,6 @@
 use crate::ast::*;
 use crate::front::parser::parser_util::*;
+use crate::util::Shared;
 use std::str::FromStr;
 use std::cell::RefCell;
 use num::bigint::BigUint;

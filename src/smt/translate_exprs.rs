@@ -10,18 +10,17 @@ use z3::{
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, Expr, ExprKind, Ident, LitKind, QuantOpKind, QuantVar, Shared,
+        BinOpKind, DeclKind, Expr, ExprData, ExprKind, Ident, LitKind, QuantOpKind, QuantVar,
         Trigger, TyKind, UnOpKind, util::VariableCollector,
     },
-    scope_map::ScopeMap,
     smt::funcs::fuel::literals::LiteralExprSet,
+    util::{RefEqShared, ScopeMap, Shared},
 };
 
 use super::{
     SmtCtx,
     symbolic::{ScopeSymbolic, Symbolic, SymbolicPair},
 };
-use crate::ast::{ExprData, RefEqShared};
 use z3rro::{
     List, LitWrap, SmtBranch, SmtEq, UInt, UReal,
     eureal::EUReal,

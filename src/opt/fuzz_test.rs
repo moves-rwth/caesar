@@ -9,8 +9,8 @@ use z3rro::{
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind,
-        Shared, Span, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
+        BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind, Span,
+        Symbol, TyKind, UnOpKind, VarDecl, VarKind,
     },
     smt::{
         DepConfig, SmtCtx,
@@ -18,6 +18,7 @@ use crate::{
         translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
+    util::Shared,
 };
 
 /// Expression generator for Boolean and EUReal expressions.

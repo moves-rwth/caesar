@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
 use crate::{
-    ast::{DeclKind, ExprData, ExprKind, LitKind, Shared, Spanned, Stmt, StmtKind, Symbol, TyKind},
+    ast::{DeclKind, ExprData, ExprKind, LitKind, Spanned, Stmt, StmtKind, Symbol, TyKind},
     intrinsic::annotations::AnnotationKind,
     tyctx::TyCtx,
+    util::Shared,
 };
 
 use self::selection::{SliceAnnotation, SliceAnnotationKind};

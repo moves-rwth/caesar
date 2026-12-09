@@ -18,12 +18,12 @@ mod pretty;
 mod procs;
 mod proof_rules;
 mod resource_limits;
-mod scope_map;
 mod servers;
 mod slicing;
 mod smt;
 mod timing;
 mod tyctx;
+mod util;
 mod vc;
 mod version;
 

@@ -11,8 +11,8 @@ use crate::{
         Label, ProcDecl, Span, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
         visit::{VisitorMut, walk_domain, walk_expr, walk_proc_spec, walk_stmt},
     },
-    scope_map::{ScopeEntry, ScopeMap},
     tyctx::TyCtx,
+    util::{ScopeEntry, ScopeMap},
 };
 
 pub struct Resolve<'tcx> {

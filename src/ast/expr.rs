@@ -10,9 +10,10 @@ use z3rro::eureal::ConcreteEUReal;
 use crate::{
     pretty::{Doc, SimplePretty, parens_group, pretty_list},
     tyctx::TyCtx,
+    util::Shared,
 };
 
-use super::{DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl, shared::Shared};
+use super::{DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl};
 
 /// A [`Shared`] reference to [`ExprData`]. Automatically clones when a mutable
 /// reference is taken.

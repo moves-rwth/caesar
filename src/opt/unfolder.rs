@@ -29,13 +29,14 @@ use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
     ast::{
-        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, Shared, Span, SpanVariant, Spanned,
-        TyKind, UnOpKind,
+        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, Span, SpanVariant, Spanned, TyKind,
+        UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_expr},
     },
     resource_limits::{LimitError, LimitsRef},
     smt::SmtCtx,
+    util::Shared,
     vc::subst::Subst,
 };
 
