@@ -1,0 +1,11 @@
+// RUN: bash -c '"@caesar" verify "@file" --quantifier-instantiation none --no-slice-error --timeout 5 | grep -F "SMT solver returned (incomplete quantifiers)"'
+
+domain D {
+    func f(x: UInt): Bool
+}
+
+// MBQI can refute this bound by making f false everywhere.
+proc some_x() -> ()
+    pre 1
+    post sup x: UInt. [f(x)]
+{}
