@@ -1,16 +1,15 @@
+use rclite::Rc;
 use ref_cast::RefCast;
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 use std::{
     fmt,
     ops::{Deref, DerefMut},
-    rc::Rc,
 };
 
-/// Like [`Rc`], but automatically clones the underlying data when a mutable
-/// reference is requested.
+/// A single-threaded, strong reference that clones shared data on mutable access.
 #[repr(transparent)]
-pub struct Shared<T: ?Sized>(Rc<T>);
+pub struct Shared<T>(Rc<T>);
 
 impl<T> Shared<T> {
     pub fn new(data: T) -> Self {
@@ -26,19 +25,13 @@ impl<T> Shared<T> {
     }
 }
 
-impl<T: ?Sized> Shared<T> {
-    pub fn into_rc(self) -> Rc<T> {
-        self.0
-    }
-}
-
-impl<T: ?Sized> Clone for Shared<T> {
+impl<T> Clone for Shared<T> {
     fn clone(&self) -> Self {
         Shared(self.0.clone())
     }
 }
 
-impl<T: ?Sized> Deref for Shared<T> {
+impl<T> Deref for Shared<T> {
     type Target = T;
 
     fn deref(&self) -> &T {
@@ -48,29 +41,25 @@ impl<T: ?Sized> Deref for Shared<T> {
 
 impl<T: Clone> DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
-        if cfg!(debug_assertions) {
-            let strong_count = Rc::strong_count(&self.0);
-            if strong_count > 1 {
+        let strong_count = Self::ref_count(self);
+        if strong_count > 1 {
+            if cfg!(debug_assertions) {
                 tracing::trace!(strong_count = strong_count, "cloning shared pointer");
             }
+            // rclite 0.4.2's make_mut takes a reference to uninitialized storage while cloning.
+            self.0 = Rc::new((**self).clone());
         }
-        Rc::make_mut(&mut self.0)
+        Rc::get_mut(&mut self.0).expect("the shared pointer is now unique")
     }
 }
 
-impl<T: ?Sized> From<Rc<T>> for Shared<T> {
-    fn from(v: Rc<T>) -> Shared<T> {
-        Shared(v)
-    }
-}
-
-impl<T: ?Sized + fmt::Display> fmt::Display for Shared<T> {
+impl<T: fmt::Display> fmt::Display for Shared<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&**self, f)
     }
 }
 
-impl<T: ?Sized + fmt::Debug> fmt::Debug for Shared<T> {
+impl<T: fmt::Debug> fmt::Debug for Shared<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&**self, f)
     }

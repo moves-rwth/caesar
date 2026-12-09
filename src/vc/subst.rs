@@ -132,7 +132,7 @@ impl<'a> VisitorMut for Subst<'a> {
                 self.push_subst(substs);
                 self.visit_expr(expr)?;
                 self.pop();
-                *e = expr.clone(); // TODO: this is an unnecessary clone
+                *e = expr.clone();
                 Ok(())
             }
             _ => walk_expr(self, e),

@@ -161,7 +161,7 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                 self.subst.push_subst(substs);
                 self.visit_expr(expr)?;
                 self.subst.pop();
-                *e = expr.clone(); // TODO: this is an unnecessary clone
+                *e = expr.clone();
                 Ok(())
             }
             ExprKind::Ite(cond, lhs, rhs) => {
