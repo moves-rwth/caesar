@@ -3,7 +3,6 @@ from fractions import Fraction
 from textwrap import indent
 from typing import Any, Dict, List, Set, Tuple, Union
 
-# trunk-ignore(flake8/F401)
 from pgcl2heyvl.heyvl import (
     Encoding,
     Calculus,
