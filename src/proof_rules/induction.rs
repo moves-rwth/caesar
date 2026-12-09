@@ -26,10 +26,7 @@ use crate::{
 
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding,
-    util::{
-        encode_extend, encode_iter, encode_loop_spec, hey_const, intrinsic_param, lit_u128,
-        one_arg, two_args,
-    },
+    util::{encode_extend, encode_iter, encode_loop_spec, hey_const, intrinsic_param, lit_u128},
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
@@ -114,7 +111,7 @@ impl Encoding for InvariantAnnotation {
         inner_stmt: &Stmt,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [invariant] = one_arg(args);
+        let [invariant] = args else { unreachable!() };
         let k = 1;
         transform_k_induction(tcx, inner_stmt, enc_env, k, invariant)
     }
@@ -210,7 +207,7 @@ impl Encoding for KIndAnnotation {
         inner_stmt: &Stmt,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [k, invariant] = two_args(args);
+        let [k, invariant] = args else { unreachable!() };
         let k_val: u128 = lit_u128(k);
 
         if k_val == 0 {

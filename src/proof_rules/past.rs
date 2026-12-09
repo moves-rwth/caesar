@@ -145,7 +145,7 @@ impl Encoding for PASTAnnotation {
             });
         }
 
-        let [inv, eps, k] = three_args(args);
+        let [inv, eps, k] = args else { unreachable!() };
         let builder = ExprBuilder::new(annotation_span);
 
         let eps_val = lit_rational(eps);

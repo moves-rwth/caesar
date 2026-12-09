@@ -84,7 +84,9 @@ impl Encoding for OSTAnnotation {
         _call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), ResolveError> {
-        let [inv, past_inv, c, post] = mut_four_args(args);
+        let [inv, past_inv, c, post] = args else {
+            unreachable!()
+        };
         resolve.visit_expr(inv)?;
         resolve.visit_expr(past_inv)?;
         resolve.visit_expr(c)?;
@@ -127,7 +129,9 @@ impl Encoding for OSTAnnotation {
             });
         }
 
-        let [invariant, iteration_bound, difference_bound, post] = four_args(args);
+        let [invariant, iteration_bound, difference_bound, post] = args else {
+            unreachable!()
+        };
         let encoding = OstEncoding::new(tcx, &enc_env, inner_stmt, args);
         let invariant_variables: Vec<Ident> = VariableCollector::from_expr(invariant)
             .used_variables

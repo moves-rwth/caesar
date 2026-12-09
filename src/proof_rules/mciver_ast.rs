@@ -89,7 +89,9 @@ impl Encoding for ASTAnnotation {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), ResolveError> {
-        let [invariant, variant, free_var, prob, decrease] = mut_five_args(args);
+        let [invariant, variant, free_var, prob, decrease] = args else {
+            unreachable!()
+        };
         resolve.visit_expr(invariant)?;
         resolve.visit_expr(variant)?;
 
@@ -137,7 +139,9 @@ impl Encoding for ASTAnnotation {
         };
         if matches!(inner_stmt.node, StmtKind::While(_, _)) {
             validator.visit_stmt(&mut inner_stmt.clone())?;
-            let [_, _, free_var, prob, decrease] = five_args(args);
+            let [_, _, free_var, prob, decrease] = args else {
+                unreachable!()
+            };
             let ExprKind::Var(free_var) = &free_var.kind else {
                 unreachable!("free variable has been resolved");
             };
@@ -190,7 +194,9 @@ impl Encoding for ASTAnnotation {
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
 
-        let [invariant, variant, free_var, prob, decrease] = five_args(args);
+        let [invariant, variant, free_var, prob, decrease] = args else {
+            unreachable!()
+        };
         let builder = ExprBuilder::new(annotation_span);
 
         // Unpack the loop guard and body from the [`Stmt`]

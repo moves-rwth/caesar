@@ -293,58 +293,6 @@ pub fn generate_proc(
     decl
 }
 
-pub fn one_arg(args: &[Expr]) -> [&Expr; 1] {
-    if let [a] = args { [a] } else { unreachable!() }
-}
-
-pub fn two_args(args: &[Expr]) -> [&Expr; 2] {
-    if let [a, b] = args {
-        [a, b]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn three_args(args: &[Expr]) -> [&Expr; 3] {
-    if let [a, b, c] = args {
-        [a, b, c]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn four_args(args: &[Expr]) -> [&Expr; 4] {
-    if let [a, b, c, d] = args {
-        [a, b, c, d]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn mut_four_args(args: &mut [Expr]) -> [&mut Expr; 4] {
-    if let [a, b, c, d] = args {
-        [a, b, c, d]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn five_args(args: &[Expr]) -> [&Expr; 5] {
-    if let [a, b, c, d, e] = args {
-        [a, b, c, d, e]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn mut_five_args(args: &mut [Expr]) -> [&mut Expr; 5] {
-    if let [a, b, c, d, e] = args {
-        [a, b, c, d, e]
-    } else {
-        unreachable!()
-    }
-}
-
 pub fn lit_rational(expr: &Expr) -> BigRational {
     match &expr.kind {
         ExprKind::Lit(lit) => match lit {
