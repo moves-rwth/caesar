@@ -23,7 +23,7 @@ use lsp_types::NumberOrString;
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprData, ExprKind, Ident,
-        Label, LitKind, ProcDecl, Shared, Span, Spanned, Stmt, StmtKind, TyKind, UnOpKind,
+        Label, LitKind, ProcDecl, Shared, Span, Stmt, StmtKind, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_stmt},
     },
@@ -466,7 +466,7 @@ impl<'a> ExprTranslator<'a> {
             ExprKind::Cast(operand) => self.translate(operand),
             ExprKind::Quant(_, _, _, _) => Err(unsupported_expr_err()),
             ExprKind::Subst(..) => todo!(),
-            ExprKind::Lit(lit) => match &lit.node {
+            ExprKind::Lit(lit) => match lit {
                 LitKind::UInt(val) => Ok(Expression::from(
                     TryInto::<u64>::try_into(val).map_err(|_| unsupported_expr_err())?,
                 )),
@@ -574,14 +574,14 @@ fn extract_embed(expr: &Expr) -> Option<Expr> {
     }
     if is_bot_lit(expr) {
         return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(expr.span, LitKind::Bool(false))),
+            kind: ExprKind::Lit(LitKind::Bool(false)),
             ty: Some(TyKind::Bool),
             span: expr.span,
         }));
     }
     if is_top_lit(expr) {
         return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(expr.span, LitKind::Bool(true))),
+            kind: ExprKind::Lit(LitKind::Bool(true)),
             ty: Some(TyKind::Bool),
             span: expr.span,
         }));

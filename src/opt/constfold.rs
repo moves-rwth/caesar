@@ -2,7 +2,7 @@
 //! solver backend, but useful to be used the verification condition explanation
 //! UI for the user.
 
-use num::{BigInt, BigRational, One, Zero, bigint::Sign};
+use num::{One, Zero};
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::ast::{
@@ -127,7 +127,7 @@ impl VisitorMut for ConstFold {
             ExprKind::Ite(_cond, lhs, rhs) => {
                 if let (ExprKind::Lit(lhs_lit), ExprKind::Lit(rhs_lit)) =
                     (&deref_cast(lhs).kind, &deref_cast(rhs).kind)
-                    && lhs_lit.node == rhs_lit.node
+                    && lhs_lit == rhs_lit
                 {
                     *e = lhs.clone();
                 }
@@ -148,36 +148,23 @@ fn deref_cast(e: &Expr) -> &Expr {
 
 fn is_zero_lit(e: &Expr) -> bool {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => v.is_zero(),
-            LitKind::Frac(ratio) => Zero::is_zero(ratio),
-            _ => false,
-        },
+        ExprKind::Lit(LitKind::UInt(v)) => v.is_zero(),
+        ExprKind::Lit(LitKind::Frac(ratio)) => ratio.is_zero(),
         _ => false,
     }
 }
 
 pub fn is_one_lit(e: &Expr) -> bool {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => v.is_one(),
-            LitKind::Frac(ratio) => One::is_one(ratio),
-            _ => false,
-        },
+        ExprKind::Lit(LitKind::UInt(v)) => v.is_one(),
+        ExprKind::Lit(LitKind::Frac(ratio)) => ratio.is_one(),
         _ => false,
     }
 }
 
 fn extract_const_number(e: &Expr) -> Option<ConcreteEUReal> {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => Some(ConcreteEUReal::Real(BigRational::from_integer(
-                BigInt::from_biguint(Sign::Plus, v.clone()),
-            ))),
-            LitKind::Frac(ratio) => Some(ConcreteEUReal::Real(ratio.clone())),
-            LitKind::Infinity => Some(ConcreteEUReal::Infinity),
-            _ => None,
-        },
+        ExprKind::Lit(lit) => lit.as_eureal(),
         _ => None,
     }
 }

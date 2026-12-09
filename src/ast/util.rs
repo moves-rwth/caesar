@@ -168,7 +168,7 @@ pub fn is_dir_top_lit(direction: Direction, expr: &Expr) -> bool {
 /// Whether this is a [`ExprKind::Lit`] that is a top element.
 pub fn is_top_lit(expr: &Expr) -> bool {
     match &expr.kind {
-        ExprKind::Lit(lit) => lit.node.is_top(),
+        ExprKind::Lit(lit) => lit.is_top(),
         _ => false,
     }
 }
@@ -177,9 +177,9 @@ pub fn is_top_lit(expr: &Expr) -> bool {
 /// Walks through one [`ExprKind::Cast`] expression, as generated for 0 for EUReal.
 pub fn is_bot_lit(expr: &Expr) -> bool {
     match &expr.kind {
-        ExprKind::Lit(lit) => lit.node.is_bot(),
+        ExprKind::Lit(lit) => lit.is_bot(),
         ExprKind::Cast(inner) => match &inner.kind {
-            ExprKind::Lit(lit) => lit.node.is_bot(),
+            ExprKind::Lit(lit) => lit.is_bot(),
             _ => false,
         },
         _ => false,

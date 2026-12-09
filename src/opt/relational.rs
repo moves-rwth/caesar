@@ -87,7 +87,7 @@ fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
             _ => {}
         },
         ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Not => match &lower.kind {
-            ExprKind::Lit(lit) if lit.node.is_top() => {
+            ExprKind::Lit(lit) if lit.is_top() => {
                 let zero = builder.frac_lit(Zero::zero());
                 return relational_leq(upper.span, operand, &zero);
             }
@@ -107,7 +107,7 @@ fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
 
     // If we didn't get any matches for `upper`, try to match on `lower`.
     match &lower.kind {
-        // ExprKind::Lit(lit) if lit.node.is_top() => {
+        // ExprKind::Lit(lit) if lit.is_top() => {
         //     let infty = builder.infinity_lit();
         //     return builder.binary(BinOpKind::Eq, bool_ty, upper.clone(), infty);
         // },

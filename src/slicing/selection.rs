@@ -347,10 +347,7 @@ impl SelectionBuilder {
 /// string literal expression.
 fn lit_expr_to_symbol(expr: &Expr) -> Symbol {
     match &expr.kind {
-        ExprKind::Lit(lit) => match lit.node {
-            LitKind::Str(symbol) => symbol,
-            _ => unreachable!(),
-        },
+        ExprKind::Lit(LitKind::Str(symbol)) => *symbol,
         _ => unreachable!(),
     }
 }

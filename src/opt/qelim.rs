@@ -161,7 +161,7 @@ fn is_finite(expr: &Expr) -> bool {
             _ => false,
         },
         ExprKind::Cast(inner) => is_finite(inner),
-        ExprKind::Lit(lit) => matches!(&lit.node, LitKind::UInt(_) | LitKind::Frac(_)),
+        ExprKind::Lit(LitKind::UInt(_) | LitKind::Frac(_)) => true,
         _ => false,
     }
 }

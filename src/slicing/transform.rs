@@ -301,7 +301,7 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 // discordant effects, but our current modeling doesn't allow
                 // this.
                 let effect = match &expr.kind {
-                    ExprKind::Lit(lit) => match lit.node.as_eureal() {
+                    ExprKind::Lit(lit) => match lit.as_eureal() {
                         Some(eureal) if eureal >= One::one() => self.extensive_effect(),
                         Some(eureal) if eureal <= One::one() => self.reductive_effect(),
                         _ => SliceEffect::Ambiguous,

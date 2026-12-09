@@ -481,7 +481,7 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
             out.push(')');
         }
         ExprKind::Lit(lit) => {
-            let _ = write!(out, "lit({:?})", lit.node);
+            let _ = write!(out, "lit({lit:?})");
         }
     }
 }

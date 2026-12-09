@@ -42,10 +42,7 @@ pub fn wrap_with_success_message(stmt: Stmt, message: &str) -> Stmt {
 
 fn wrap_with_annotation(annotation: SliceAnnotationKind, stmt: Stmt, message: &str) -> Stmt {
     let string_lit = Shared::new(ExprData {
-        kind: ExprKind::Lit(Spanned::new(
-            stmt.span,
-            LitKind::Str(Symbol::intern(message)),
-        )),
+        kind: ExprKind::Lit(LitKind::Str(Symbol::intern(message))),
         ty: Some(TyKind::String),
         span: stmt.span,
     });

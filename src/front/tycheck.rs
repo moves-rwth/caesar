@@ -800,7 +800,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                 operand_ty
             }
             ExprKind::Subst(_, operand) => operand.ty.clone().unwrap(),
-            ExprKind::Lit(lit) => self.tcx.lit_ty(&lit.node),
+            ExprKind::Lit(lit) => self.tcx.lit_ty(lit),
         };
 
         if let Some(expr_ty) = &expr.ty {

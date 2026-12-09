@@ -27,7 +27,7 @@ impl Expr {
     pub fn replace_with(&mut self, f: impl FnOnce(Expr) -> Expr) {
         let default = || {
             Shared::new(ExprData {
-                kind: ExprKind::Lit(Spanned::with_dummy_span(LitKind::Bool(false))),
+                kind: ExprKind::Lit(LitKind::Bool(false)),
                 ty: Some(TyKind::Bool),
                 span: Span::dummy_span(),
             })
@@ -69,7 +69,7 @@ pub enum ExprKind {
     /// Each right-hand side is evaluated in the enclosing scope.
     Subst(SmallVec<[(Ident, Expr); 1]>, Expr),
     /// A value literal.
-    Lit(Lit),
+    Lit(LitKind),
 }
 
 impl Expr {
@@ -148,7 +148,7 @@ impl SimplePretty for Expr {
                     .append(substs.nest(4))
                     .append("]")
             }
-            ExprKind::Lit(lit) => lit.node.pretty(),
+            ExprKind::Lit(lit) => lit.pretty(),
         };
         Doc::group(res)
     }
@@ -378,8 +378,6 @@ impl SimplePretty for Trigger {
     }
 }
 
-pub type Lit = Spanned<LitKind>;
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum LitKind {
     /// A string literal (`"something"`).
@@ -568,7 +566,7 @@ impl ExprBuilder {
     pub fn literal(&self, lit: LitKind, tcx: &TyCtx) -> Expr {
         let ty = Some(tcx.lit_ty(&lit));
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, lit)),
+            kind: ExprKind::Lit(lit),
             ty,
             span: self.span,
         })
@@ -576,7 +574,7 @@ impl ExprBuilder {
 
     pub fn bool_lit(&self, value: bool) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Bool(value))),
+            kind: ExprKind::Lit(LitKind::Bool(value)),
             ty: Some(TyKind::Bool),
             span: self.span,
         })
@@ -588,7 +586,7 @@ impl ExprBuilder {
 
     pub fn big_uint(&self, value: BigUint) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::UInt(value))),
+            kind: ExprKind::Lit(LitKind::UInt(value)),
             ty: Some(TyKind::UInt),
             span: self.span,
         })
@@ -643,7 +641,7 @@ impl ExprBuilder {
             TyKind::Real => self.cast(
                 TyKind::Real,
                 Shared::new(ExprData {
-                    kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Frac(BigRational::one()))),
+                    kind: ExprKind::Lit(LitKind::Frac(BigRational::one())),
                     ty: Some(TyKind::Real),
                     span: self.span,
                 }),
@@ -654,7 +652,7 @@ impl ExprBuilder {
 
     pub fn infinity_lit(&self) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Infinity)),
+            kind: ExprKind::Lit(LitKind::Infinity),
             ty: Some(TyKind::EUReal),
             span: self.span,
         })
@@ -662,7 +660,7 @@ impl ExprBuilder {
 
     pub fn frac_lit(&self, value: BigRational) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Frac(value))),
+            kind: ExprKind::Lit(LitKind::Frac(value)),
             ty: Some(TyKind::EUReal),
             span: self.span,
         })

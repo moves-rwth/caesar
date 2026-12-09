@@ -350,7 +350,7 @@ pub fn mut_five_args(args: &mut [Expr]) -> [&mut Expr; 5] {
 
 pub fn lit_rational(expr: &Expr) -> BigRational {
     match &expr.kind {
-        ExprKind::Lit(lit) => match &lit.node {
+        ExprKind::Lit(lit) => match lit {
             LitKind::Frac(value) => {
                 return value.clone();
             }
@@ -366,9 +366,7 @@ pub fn lit_rational(expr: &Expr) -> BigRational {
 }
 
 pub fn lit_u128(expr: &Expr) -> u128 {
-    if let ExprKind::Lit(lit) = &expr.kind
-        && let LitKind::UInt(value) = &lit.node
-    {
+    if let ExprKind::Lit(LitKind::UInt(value)) = &expr.kind {
         return TryInto::<u128>::try_into(value).unwrap();
     };
     unreachable!()

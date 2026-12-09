@@ -10,7 +10,7 @@ use z3rro::{
 use crate::{
     ast::{
         BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind,
-        Shared, Span, Spanned, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
+        Shared, Span, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
     },
     smt::{
         DepConfig, SmtCtx,
@@ -149,7 +149,7 @@ impl ExprGen {
 fn lit_strategy(lit: impl Strategy<Value = LitKind>, ty: TyKind) -> impl Strategy<Value = Expr> {
     lit.prop_map(move |lit| {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(Span::dummy_span(), lit)),
+            kind: ExprKind::Lit(lit),
             ty: Some(ty.clone()),
             span: Span::dummy_span(),
         })

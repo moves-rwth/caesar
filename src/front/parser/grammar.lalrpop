@@ -90,7 +90,7 @@ ExprKindAtomic: ExprKind = {
     <ident: Ident> "(" <args: Comma<Expr>> ")" => ExprKind::Call(ident, args),
     <l: @L> "[" <expr: Expr> "]" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Iverson), expr),
     <l: @L> "(" <expr: Expr> ")" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Parens), expr),
-    <l: @L> <lit: LitKind> <r: @R> => ExprKind::Lit(spanned(file, l, r, lit)),
+    <lit: LitKind> => ExprKind::Lit(lit),
     <ident: Ident> => ExprKind::Var(ident),
 }
 
