@@ -4,7 +4,7 @@ use std::{num::NonZeroUsize, ops::Not};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{exprs::Expression, properties::Property, types::Type, Identifier};
+use crate::{Identifier, exprs::Expression, properties::Property, types::Type};
 
 /// An element of a [`Composition`].
 #[derive(Serialize, Deserialize, Debug, Clone)]

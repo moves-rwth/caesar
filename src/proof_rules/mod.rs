@@ -25,9 +25,9 @@ use std::{any::Any, fmt, rc::Rc};
 
 use crate::{
     ast::{
-        visit::{walk_stmt, VisitorMut},
         Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, Files, Ident, Param, ProcDecl,
         ProcSpec, Span, Stmt, StmtKind,
+        visit::{VisitorMut, walk_stmt},
     },
     driver::{front::SourceUnit, item::Item},
     front::{

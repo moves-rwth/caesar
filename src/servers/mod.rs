@@ -25,8 +25,8 @@ mod test;
 use ariadne::ReportKind;
 pub use cli::CliServer;
 use indexmap::IndexMap;
-pub use lsp::run_lsp_server;
 pub use lsp::LspServer;
+pub use lsp::run_lsp_server;
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 pub use test::TestServer;
@@ -127,7 +127,9 @@ impl VerifyStatusList {
     pub fn update_status(&mut self, name: &SourceUnitName, result: VerifyStatus) {
         let prev = self.results.insert(name.clone(), result);
         if prev.is_none() && result != VerifyStatus::Todo {
-            panic!("Must first register the source unit with Todo result before adding any other result");
+            panic!(
+                "Must first register the source unit with Todo result before adding any other result"
+            );
         }
     }
 

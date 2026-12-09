@@ -1,8 +1,8 @@
 use std::{borrow::Cow, fmt::Write, rc::Rc};
 
 use z3::{
-    ast::{quantifier_const, Ast, Bool, Dynamic},
     Pattern,
+    ast::{Ast, Bool, Dynamic, quantifier_const},
 };
 
 /// Weights for quantifiers.

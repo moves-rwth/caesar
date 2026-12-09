@@ -2,7 +2,7 @@
 //! our SMT framework. The tests usually create proofs of various properties for
 //! Z3 to check.
 
-use z3::{ast::Bool, Config, Context, SatResult};
+use z3::{Config, Context, SatResult, ast::Bool};
 
 use crate::{
     prover::{ProveResult, Prover},
@@ -48,7 +48,7 @@ macro_rules! generate_smt_branch_tests {
         fn test_branch() {
             use z3::ast::Bool;
             use $crate::test::test_prove;
-            use $crate::{scope::SmtFresh, SmtBranch, SmtEq};
+            use $crate::{SmtBranch, SmtEq, scope::SmtFresh};
             test_prove(|ctx, scope| {
                 let factory = $mk_factory(ctx);
                 let x = <$ty>::fresh(&factory, scope, "x");
@@ -80,7 +80,7 @@ macro_rules! generate_smt_partial_ord_tests {
         #[test]
         fn test_antisymmetry() {
             use $crate::test::test_prove;
-            use $crate::{orders::SmtPartialOrd, scope::SmtFresh, SmtEq};
+            use $crate::{SmtEq, orders::SmtPartialOrd, scope::SmtFresh};
             test_prove(|ctx, scope| {
                 let factory = $mk_factory(ctx);
                 let x = <$ty>::fresh(&factory, scope, "x");
@@ -106,9 +106,9 @@ macro_rules! generate_smt_partial_ord_tests {
         fn test_smt_cmp() {
             use $crate::test::test_prove;
             use $crate::{
+                SmtEq,
                 orders::{SmtOrdering, SmtPartialOrd},
                 scope::SmtFresh,
-                SmtEq,
             };
             test_prove(|ctx, scope| {
                 let factory = $mk_factory(ctx);

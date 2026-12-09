@@ -8,15 +8,15 @@ use std::{
 };
 
 use z3::{
-    ast::{Ast, Bool, Datatype, Dynamic, Int, Real},
     Context, FuncDecl, Sort, Symbol,
+    ast::{Ast, Bool, Datatype, Dynamic, Int, Real},
 };
 
 use crate::{
-    prover::Prover,
-    quantifiers::{mk_quantifier, QuantifierMeta, QuantifierType},
-    solver::SolverSession,
     Factory, SmtFactory, SmtInvariant,
+    prover::Prover,
+    quantifiers::{QuantifierMeta, QuantifierType, mk_quantifier},
+    solver::SolverSession,
 };
 
 /// An SmtScope can be used to construct a quantifier like `forall` or `exists`.

@@ -12,8 +12,8 @@
 //! algebra operators used in comparisons to simpler Boolean expressions.
 
 use crate::ast::{
-    visit::{walk_expr, VisitorMut},
     Expr, ExprKind, UnOpKind,
+    visit::{VisitorMut, walk_expr},
 };
 
 pub mod boolify;

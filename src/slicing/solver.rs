@@ -4,8 +4,8 @@ use indexmap::IndexSet;
 use itertools::Itertools;
 use tracing::{debug, info, info_span, instrument, warn};
 use z3::{
-    ast::{forall_const, Ast, Bool, Dynamic},
     SatResult, Statistics,
+    ast::{Ast, Bool, Dynamic, forall_const},
 };
 use z3rro::{
     model::{InstrumentedModel, ModelConsistency},

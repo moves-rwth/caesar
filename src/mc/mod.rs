@@ -10,22 +10,22 @@ use std::{cell::RefCell, collections::HashSet, convert::TryInto, mem};
 
 use ariadne::ReportKind;
 use jani::{
+    Identifier,
     exprs::{BinaryExpression, BinaryOp, CallExpression, Expression, IteExpression},
     models::{
         Composition, CompositionElement, ConstantDeclaration, FunctionDefinition, Metadata, Model,
         ModelFeature, ParameterDefinition, VariableDeclaration,
     },
     types::{BasicType, BoundedType, BoundedTypeBase, Type},
-    Identifier,
 };
 use lsp_types::NumberOrString;
 
 use crate::{
     ast::{
-        util::{is_bot_lit, is_top_lit},
-        visit::{walk_stmt, VisitorMut},
         BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprData, ExprKind, Ident,
         Label, LitKind, ProcDecl, Shared, Span, Spanned, Stmt, StmtKind, TyKind, UnOpKind,
+        util::{is_bot_lit, is_top_lit},
+        visit::{VisitorMut, walk_stmt},
     },
     driver::commands::options::ModelCheckingOptions,
     procs::proc_verify::encode_proc_verify,
@@ -34,8 +34,8 @@ use crate::{
 };
 
 use self::{
-    opsem::{translate_block, OpAutomaton},
-    specs::{extract_properties, SpecAutomaton},
+    opsem::{OpAutomaton, translate_block},
+    specs::{SpecAutomaton, extract_properties},
 };
 
 #[derive(Debug)]

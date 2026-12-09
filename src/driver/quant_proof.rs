@@ -6,16 +6,16 @@ use z3::{Config, Context};
 
 use crate::{
     ast::{
-        stats::StatsVisitor, visit::VisitorMut, BinOpKind, Direction, Expr, ExprBuilder, Span,
-        TyKind, UnOpKind,
+        BinOpKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind, stats::StatsVisitor,
+        visit::VisitorMut,
     },
     depgraph::Dependencies,
     driver::{commands::verify::VerifyCommand, error::CaesarError, item::SourceUnitName},
     opt::{
-        boolify::Boolify, qelim::Qelim, relational::Relational, unfolder::Unfolder, RemoveParens,
+        RemoveParens, boolify::Boolify, qelim::Qelim, relational::Relational, unfolder::Unfolder,
     },
     resource_limits::{LimitError, LimitsRef},
-    smt::{funcs::axiomatic::AxiomaticFunctionEncoder, DepConfig, SmtCtx},
+    smt::{DepConfig, SmtCtx, funcs::axiomatic::AxiomaticFunctionEncoder},
     tyctx::TyCtx,
     vc::subst::apply_subst,
 };
@@ -124,7 +124,8 @@ impl QuantVcProveTask {
         );
         if stats.num_quants > 0 {
             tracing::warn!(
-                num_quants=stats.num_quants, "Quantifiers are present in the generated verification conditions. It is possible that quantifier elimination failed. If Z3 can't decide the problem, this may be the reason."
+                num_quants = stats.num_quants,
+                "Quantifiers are present in the generated verification conditions. It is possible that quantifier elimination failed. If Z3 can't decide the problem, this may be the reason."
             );
         }
     }

@@ -5,8 +5,8 @@ use std::{
 
 use num::BigInt;
 use z3::{
-    ast::{Array, Ast, Dynamic},
     DeclKind,
+    ast::{Array, Ast, Dynamic},
 };
 
 use crate::{
@@ -85,8 +85,8 @@ fn dynamic_to_string(value: &Dynamic<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use z3::{
-        ast::{Array, Int},
         Config, Context, SatResult, Solver, Sort,
+        ast::{Array, Int},
     };
 
     use crate::model::{InstrumentedModel, ModelConsistency, SmtEval};

@@ -179,8 +179,8 @@ mod tests {
 
     use super::FuelFactory;
     use crate::{
-        model::{InstrumentedModel, ModelConsistency, SmtEval},
         Fuel,
+        model::{InstrumentedModel, ModelConsistency, SmtEval},
     };
 
     #[test]

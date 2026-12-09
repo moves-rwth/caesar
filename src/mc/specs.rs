@@ -1,6 +1,7 @@
 //! Extraction of quantitative specifications and conversion to JANI equivalents.
 
 use jani::{
+    Identifier,
     exprs::Expression,
     models::{Edge, Location, TransientValue, VariableDeclaration},
     properties::{
@@ -9,15 +10,14 @@ use jani::{
         UnaryPathExpression, UnaryPathExpressionKind,
     },
     types::{BasicType, Type},
-    Identifier,
 };
 
 use crate::ast::{
-    util::{is_dir_top_lit, is_top_lit},
     BinOpKind, Direction, ExprBuilder, Span, Stmt, StmtKind, TyKind,
+    util::{is_dir_top_lit, is_top_lit},
 };
 
-use super::{extract_embed, ExprTranslator, JaniConversionError};
+use super::{ExprTranslator, JaniConversionError, extract_embed};
 
 /// The part of the automaton that's just for encoding the specification, such
 /// as end, error, or miracle states.

@@ -6,8 +6,8 @@
 //! `datatype-eureal` feature.
 
 use z3::{
-    ast::{Ast, Bool, Dynamic, Real},
     Context,
+    ast::{Ast, Bool, Dynamic, Real},
 };
 
 use crate::{Factory, SmtBranch};
@@ -173,11 +173,11 @@ mod test {
     use super::datatype_to_pair;
     use super::pair;
     use super::pair_to_datatype;
+    use crate::SmtEq;
     use crate::orders::SmtLattice;
     use crate::orders::SmtPartialOrd;
     use crate::scope::SmtFresh;
     use crate::test::test_prove;
-    use crate::SmtEq;
 
     #[test]
     fn test_impls_iso() {

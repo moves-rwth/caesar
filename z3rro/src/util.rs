@@ -9,8 +9,8 @@ use std::{
 use num::{BigInt, BigRational, Integer, Signed, Zero};
 
 use z3::{
-    ast::{Ast, Int},
     Params, Solver,
+    ast::{Ast, Int},
 };
 
 /// Build a conjunction of Boolean expressions.

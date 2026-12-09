@@ -15,12 +15,12 @@ use lsp_types::{
     TextDocumentSyncKind, VersionedTextDocumentIdentifier,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{
     ast::{DeclKind, Diagnostic, FileId, Files, SourceFilePath, StoredFile},
     driver::{
-        commands::verify::{verify_files_with_limits, VerifyCommand},
+        commands::verify::{VerifyCommand, verify_files_with_limits},
         error::CaesarError,
         front::SourceUnit,
         item::{Item, SourceUnitName},
@@ -34,7 +34,7 @@ use crate::{
     version::caesar_semver_version,
 };
 
-use super::{unless_fatal_error, Server, ServerError, SharedServer, VerifyStatus};
+use super::{Server, ServerError, SharedServer, VerifyStatus, unless_fatal_error};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct VerifyRequest {

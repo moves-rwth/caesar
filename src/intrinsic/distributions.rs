@@ -3,15 +3,15 @@
 use std::{any::Any, fmt, rc::Rc};
 
 use num::{
-    integer::binomial, iter::range_inclusive, rational::Ratio, traits::Pow, BigInt, BigUint,
-    CheckedSub, One, Zero,
+    BigInt, BigUint, CheckedSub, One, Zero, integer::binomial, iter::range_inclusive,
+    rational::Ratio, traits::Pow,
 };
 use tracing::instrument;
 
 use crate::{
     ast::{
-        visit::VisitorMut, BinOpKind, DeclKind, Expr, ExprBuilder, ExprKind, Files, Ident, LitKind,
-        ProcDecl, SourceFilePath, Span, TyKind,
+        BinOpKind, DeclKind, Expr, ExprBuilder, ExprKind, Files, Ident, LitKind, ProcDecl,
+        SourceFilePath, Span, TyKind, visit::VisitorMut,
     },
     front::parser,
     front::resolve::Resolve,

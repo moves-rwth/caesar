@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::{
-    intrinsic::{annotations::AnnotationKind, FuncIntrin, ProcIntrin},
-    pretty::{parens_group, pretty_block, Doc, SimplePretty},
+    intrinsic::{FuncIntrin, ProcIntrin, annotations::AnnotationKind},
+    pretty::{Doc, SimplePretty, parens_group, pretty_block},
 };
 
 use super::{Block, Direction, Expr, Ident, Span, Spanned, TyKind};

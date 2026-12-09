@@ -4,7 +4,7 @@
 
 use std::ops::{Add, Mul, Sub};
 
-use z3::{ast::Bool, Context};
+use z3::{Context, ast::Bool};
 
 use crate::model::{InstrumentedModel, SmtEval, SmtEvalError};
 use crate::{Factory, SmtEq, SmtFactory, SmtInvariant, UReal};
@@ -12,12 +12,12 @@ use crate::{Factory, SmtEq, SmtFactory, SmtInvariant, UReal};
 use super::ConcreteEUReal;
 use crate::lit::{LitFactory, LitWrap};
 use crate::{
+    SmtBranch,
     orders::{
-        smt_max, smt_min, SmtCompleteLattice, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd,
+        SmtCompleteLattice, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd, smt_max, smt_min,
     },
     scope::{SmtFresh, SmtScope, SmtSkolem},
     uint::UInt,
-    SmtBranch,
 };
 
 #[derive(Debug, Clone)]

@@ -1,6 +1,6 @@
 use crate::{
     ast::FileId,
-    front::parser::{parse_expr, ParseError},
+    front::parser::{ParseError, parse_expr},
     pretty::pretty_string,
 };
 

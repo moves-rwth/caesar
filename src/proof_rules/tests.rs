@@ -738,9 +738,11 @@ fn test_ost_weak_invariant_does_not_refute_the_property() {
     let source = "@wp proc main() -> () pre 1 post 1 { @ost(0, 0, 0, 1) while false {} }";
     let (result, server) = verify_test(source);
     assert!(!result.unwrap());
-    assert!(server.diagnostics.iter().any(|diagnostic| diagnostic
-        .to_string()
-        .contains("Counter-example to verification found")));
+    assert!(server.diagnostics.iter().any(|diagnostic| {
+        diagnostic
+            .to_string()
+            .contains("Counter-example to verification found")
+    }));
 }
 
 #[test]
@@ -860,9 +862,11 @@ fn test_past_rejects_infinite_loop() {
 fn test_past_requires_coproc() {
     let source = "@ert proc main() -> () { @past(1, 0.5, 1) while false {} }";
     let error = verify_test(source).0.unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("`@past` requires an enclosing `coproc`"));
+    assert!(
+        error
+            .to_string()
+            .contains("`@past` requires an enclosing `coproc`")
+    );
 }
 
 #[test]

@@ -3,15 +3,14 @@
 use std::convert::TryFrom;
 use std::{borrow::Cow, fmt::Display};
 use z3::{
-    ast::{Bool, Dynamic, Int, Real},
     Sort,
+    ast::{Bool, Dynamic, Int, Real},
 };
 use z3rro::{
-    eureal,
+    EUReal, Fuel, List, SmtInvariant, UInt, UReal, eureal,
     model::{InstrumentedModel, SmtEval, SmtEvalError},
     scope::{SmtFresh, SmtScope},
     util::PrettyRational,
-    EUReal, Fuel, List, SmtInvariant, UInt, UReal,
 };
 
 use crate::ast::{Ident, TyKind};

@@ -2,8 +2,8 @@ use std::{collections::HashMap, ops::DerefMut};
 
 use crate::{
     ast::{
-        visit::VisitorMut, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprKind, Ident,
-        ProcDecl,
+        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprKind, Ident, ProcDecl,
+        visit::VisitorMut,
     },
     intrinsic::annotations::{
         AnnotationError, AnnotationKind, AnnotationUnsoundnessError, Calculus,

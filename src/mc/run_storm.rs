@@ -269,7 +269,7 @@ fn find_property_result(
 
 #[cfg(test)]
 mod test {
-    use super::{find_property_result, ModelCheckingOptions, StormValue};
+    use super::{ModelCheckingOptions, StormValue, find_property_result};
 
     #[test]
     fn property_result_formats() {

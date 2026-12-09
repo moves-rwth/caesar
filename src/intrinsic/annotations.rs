@@ -13,8 +13,8 @@ use crate::{
         tycheck::{Tycheck, TycheckError},
     },
     proof_rules::{
-        calculus::{CalculusType, RecursiveProcBlame},
         Encoding,
+        calculus::{CalculusType, RecursiveProcBlame},
     },
     slicing::selection::SliceAnnotation,
     tyctx::TyCtx,

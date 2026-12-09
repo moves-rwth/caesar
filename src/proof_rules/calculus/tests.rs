@@ -211,9 +211,10 @@ fn test_wrong_annotation_usage() {
     let res = verify_test(source).0; // should fail
     assert!(res.is_err());
     let err = res.unwrap_err();
-    assert!(err
-        .to_string()
-        .contains("The proof rule `invariant` must be used on a while loop."));
+    assert!(
+        err.to_string()
+            .contains("The proof rule `invariant` must be used on a while loop.")
+    );
 }
 
 #[test]
@@ -231,9 +232,10 @@ fn test_calculus_mismatch() {
     let res = verify_test(source).0;
     assert!(res.is_err());
     let err = res.unwrap_err();
-    assert!(err
-        .to_string()
-        .contains("Cannot call `wp` proc from `wlp` proc."));
+    assert!(
+        err.to_string()
+            .contains("Cannot call `wp` proc from `wlp` proc.")
+    );
 }
 
 #[test]
@@ -278,9 +280,11 @@ fn test_recursion_with_wp_proc() {
     let res = verify_test(source).0;
     assert!(res.is_err());
     let err = res.unwrap_err();
-    assert!(err
-        .to_string()
-        .contains("Potentially recursive calls are not allowed in a proc with the `wp` calculus."));
+    assert!(
+        err.to_string().contains(
+            "Potentially recursive calls are not allowed in a proc with the `wp` calculus."
+        )
+    );
 }
 
 #[test]

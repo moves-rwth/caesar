@@ -21,7 +21,7 @@ use crate::{
     vc::explain::VcExplanation,
 };
 
-use super::{unless_fatal_error, Server, ServerError};
+use super::{Server, ServerError, unless_fatal_error};
 
 pub struct CliServer {
     werr: bool,

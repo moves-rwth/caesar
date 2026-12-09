@@ -29,10 +29,10 @@ use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
     ast::{
-        util::{is_bot_lit, is_top_lit},
-        visit::{walk_expr, VisitorMut},
         BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, Shared, Span, SpanVariant, Spanned,
         TyKind, UnOpKind,
+        util::{is_bot_lit, is_top_lit},
+        visit::{VisitorMut, walk_expr},
     },
     resource_limits::{LimitError, LimitsRef},
     smt::SmtCtx,
@@ -275,8 +275,8 @@ mod test {
         opt::fuzz_test,
         resource_limits::LimitsRef,
         smt::{
-            funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
             DepConfig, SmtCtx,
+            funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
         },
     };
 

@@ -11,9 +11,9 @@ use tracing::instrument;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, VisitorMut},
         Expr, ExprBuilder, ExprKind, Ident, QuantVar, Span, SpanVariant, VarKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr},
     },
     resource_limits::{LimitError, LimitsRef},
     tyctx::TyCtx,

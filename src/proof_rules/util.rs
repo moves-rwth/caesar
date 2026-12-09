@@ -7,16 +7,16 @@ use num::{BigInt, BigRational, Zero};
 
 use crate::{
     ast::{
-        util::{is_bot_lit, is_top_lit, remove_casts},
         DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, FileId, Ident,
         Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
         TyKind, VarDecl, VarKind,
+        util::{is_bot_lit, is_top_lit, remove_casts},
     },
     opt::constfold::is_one_lit,
     tyctx::TyCtx,
 };
 
-use super::{calculus::FixpointKind, EncodingEnvironment, ProcInfo};
+use super::{EncodingEnvironment, ProcInfo, calculus::FixpointKind};
 
 /// Infer fixed-point semantics from an explicit terminator, falling back to the procedure direction.
 pub fn default_fixpoint_kind_from_terminator(
@@ -297,11 +297,7 @@ pub fn generate_proc(
 }
 
 pub fn one_arg(args: &[Expr]) -> [&Expr; 1] {
-    if let [a] = args {
-        [a]
-    } else {
-        unreachable!()
-    }
+    if let [a] = args { [a] } else { unreachable!() }
 }
 
 pub fn two_args(args: &[Expr]) -> [&Expr; 2] {

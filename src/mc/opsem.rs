@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use jani::{
+    Identifier,
     exprs::Expression,
     models::{Assignment, Automaton, Destination, Edge, Location, ModelType, VariableDeclaration},
-    Identifier,
 };
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     mc::extract_embed,
 };
 
-use super::{specs::SpecAutomaton, translate_ident, ExprTranslator, JaniConversionError};
+use super::{ExprTranslator, JaniConversionError, specs::SpecAutomaton, translate_ident};
 
 /// Intermediate structure to build the JANI automaton for pGCL semantics with
 /// expected rewards.

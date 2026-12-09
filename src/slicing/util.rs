@@ -6,7 +6,7 @@ use std::{
 use indexmap::IndexSet;
 use itertools::Itertools;
 use tracing::{instrument, trace};
-use z3::{ast::Bool, Context, SatResult, Solver};
+use z3::{Context, SatResult, Solver, ast::Bool};
 
 /// A result of a test during the partial minimization. Either we accept all
 /// values from this value upwards, we reject all values from this value

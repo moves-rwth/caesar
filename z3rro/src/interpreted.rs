@@ -2,8 +2,8 @@
 
 use once_cell::unsync::OnceCell;
 use z3::{
-    ast::{Ast, Dynamic},
     RecFuncDecl, Symbol,
+    ast::{Ast, Dynamic},
 };
 
 /// An interpreted function. It's basically a [`z3::FuncDecl`] with an explicit definition.

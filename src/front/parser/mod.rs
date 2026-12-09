@@ -99,19 +99,20 @@ impl ParseError {
             ParseError::ExtraToken { span } => Diagnostic::new(ReportKind::Error, *span)
                 .with_message("Extra token")
                 .with_label(Label::new(*span).with_message("here")),
-            ParseError::ChangedPrecedence(data) => {
-                Diagnostic::new(ReportKind::Error, data.subexpr.span)
-                    .with_message("Expression is ambiguous after Caesar 4.0 parser changes")
-                    .with_label(
-                        Label::new(data.subexpr.span)
-                            .with_message("add explicit parentheses to disambiguate"),
-                    )
-                    .with_note(format!(
+            ParseError::ChangedPrecedence(data) => Diagnostic::new(
+                ReportKind::Error,
+                data.subexpr.span,
+            )
+            .with_message("Expression is ambiguous after Caesar 4.0 parser changes")
+            .with_label(
+                Label::new(data.subexpr.span)
+                    .with_message("add explicit parentheses to disambiguate"),
+            )
+            .with_note(format!(
                 "Old parser: {}\nNew parser: {}\nAdd parentheses to keep the intended meaning.",
                 strip_outer_parens_once(&data.subexpr.old_expr),
                 strip_outer_parens_once(&data.subexpr.new_expr)
-            ))
-            }
+            )),
         }
     }
 }
@@ -342,7 +343,7 @@ mod test {
         pretty::pretty_string,
     };
 
-    use super::{parse_expr_with_mode, parse_raw, remove_comments, ParserMode};
+    use super::{ParserMode, parse_expr_with_mode, parse_raw, remove_comments};
 
     #[test]
     fn test_remove_comments() {

@@ -16,7 +16,7 @@ use std::ops::{BitOr, BitOrAssign};
 use crate::{
     ast::{Expr, ExprKind, Ident, LitKind, Param, Span, Spanned, Symbol, TyKind},
     front::tycheck::{Tycheck, TycheckError},
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl},
+    intrinsic::annotations::{AnnotationDecl, tycheck_annotation_call},
 };
 
 /// The effect of slicing a certain program statement in its context. Depending

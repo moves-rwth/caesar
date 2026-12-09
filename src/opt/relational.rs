@@ -6,9 +6,9 @@ use std::mem;
 use num::Zero;
 
 use crate::ast::{
-    util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, Span, TyKind, UnOpKind,
+    util::{is_bot_lit, is_top_lit},
+    visit::{VisitorMut, walk_expr},
 };
 
 pub struct Relational;

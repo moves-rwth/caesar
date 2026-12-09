@@ -7,8 +7,8 @@ use z3rro::model::{InstrumentedModel, ModelConsistency, SmtEval, SmtEvalError};
 
 use crate::{
     ast::{
-        decl::{DeclKind, DeclKindName},
         ExprBuilder, Files, Ident, Span, VarKind,
+        decl::{DeclKind, DeclKindName},
     },
     driver::quant_proof::QuantVcProveTask,
     pretty::Doc,

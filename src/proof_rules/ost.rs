@@ -12,15 +12,15 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        util::VariableCollector, visit::VisitorMut, BinOpKind, Block, DeclKind, Direction, Expr,
-        ExprBuilder, Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
-        TyKind, UnOpKind,
+        BinOpKind, Block, DeclKind, Direction, Expr, ExprBuilder, Files, Ident, ProcSpec,
+        SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
     proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
     tyctx::TyCtx,
 };

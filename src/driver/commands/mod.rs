@@ -14,16 +14,16 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use clap::{crate_description, Args, CommandFactory, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand, crate_description};
 
 use crate::{
     ast::FileId,
     driver::commands::{
-        model_check::{run_model_checking_command, ModelCheckCommand},
+        model_check::{ModelCheckCommand, run_model_checking_command},
         options::{DebugOptions, InputOptions},
         refinement::run_verify_entailment_command,
         run_lsp::run_lsp_command,
-        verify::{run_verify_command, VerifyCommand},
+        verify::{VerifyCommand, run_verify_command},
     },
     servers::{CliServer, SharedServer},
     timing::{self, DispatchBuilder, TimingLayer},

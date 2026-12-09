@@ -50,8 +50,8 @@ pub use lit::{LitDecl, LitFactory, LitWrap};
 mod test;
 
 use z3::{
-    ast::{Array, Ast, Bool, Datatype, Dynamic, Float, Int, Real, Set, BV},
     Context, Sort,
+    ast::{Array, Ast, BV, Bool, Datatype, Dynamic, Float, Int, Real, Set},
 };
 
 /// SMT values who have an associated factory to create new values of its type.

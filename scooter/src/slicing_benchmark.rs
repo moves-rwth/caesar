@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    runner::{run_benchmark, BenchmarkResult, BenchmarkTask},
+    runner::{BenchmarkResult, BenchmarkTask, run_benchmark},
     traces::TracingEventFields,
 };
 
@@ -268,9 +268,11 @@ pub fn write_csv_results<W: Write>(
                 "optimal_cex_slice_size",
                 "optimal_cex_slice_time",
             ])?;
-            assert!(results
-                .iter()
-                .all(|res| matches!(res.kind, SliceFileResultsKind::Error(_))));
+            assert!(
+                results
+                    .iter()
+                    .all(|res| matches!(res.kind, SliceFileResultsKind::Error(_)))
+            );
         }
         SliceFileResultsKind::Verifying(_) => {
             writer.write_record(vec![
@@ -286,9 +288,11 @@ pub fn write_csv_results<W: Write>(
                 "exists_forall_slice_size",
                 "exists_forall_slice_time",
             ])?;
-            assert!(results
-                .iter()
-                .all(|res| matches!(res.kind, SliceFileResultsKind::Verifying(_))));
+            assert!(
+                results
+                    .iter()
+                    .all(|res| matches!(res.kind, SliceFileResultsKind::Verifying(_)))
+            );
         }
     }
     for result in results {

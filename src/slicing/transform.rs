@@ -16,14 +16,14 @@ use std::rc::Rc;
 use ariadne::ReportKind;
 use num::One;
 use replace_with::replace_with_or_abort;
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 
 use crate::{
     ast::{
-        visit::{walk_proc, walk_stmt, VisitorMut},
         BinOpKind, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident,
         Label, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl,
         VarKind,
+        visit::{VisitorMut, walk_proc, walk_stmt},
     },
     intrinsic::annotations::AnnotationKind,
     proof_rules::negations::{DirectionError, DirectionTracker},

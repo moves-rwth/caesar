@@ -17,11 +17,11 @@ use crate::{
     },
     driver::{
         commands::{mk_cli_server, print_timings, verify::VerifyCommand},
-        core_verify::{lower_core_verify_task, CoreVerifyTask},
-        error::{finalize_caesar_result, CaesarError},
-        front::{parse_and_tycheck, SourceUnit},
+        core_verify::{CoreVerifyTask, lower_core_verify_task},
+        error::{CaesarError, finalize_caesar_result},
+        front::{SourceUnit, parse_and_tycheck},
         item::Item,
-        quant_proof::{lower_quant_prove_task, QuantVcProveTask},
+        quant_proof::{QuantVcProveTask, lower_quant_prove_task},
         smt_proof::run_smt_prove_task,
     },
     proof_rules::calculus::ProcSoundness,
@@ -170,7 +170,7 @@ async fn verify_entailment(
         // Handle reasons to stop the verifier.
         match result {
             ProveResult::Unknown(ReasonUnknown::Interrupted) => {
-                return Err(limits_ref.interrupted_error().into())
+                return Err(limits_ref.interrupted_error().into());
             }
             ProveResult::Unknown(ReasonUnknown::Timeout) => return Err(LimitError::Timeout.into()),
             _ => {}

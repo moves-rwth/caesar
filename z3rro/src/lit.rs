@@ -1,5 +1,5 @@
-use crate::quantifiers::{mk_quantifier, QuantifierMeta, QuantifierType};
 use crate::SmtEq;
+use crate::quantifiers::{QuantifierMeta, QuantifierType, mk_quantifier};
 use std::fmt::Debug;
 use z3::ast::{Ast, Bool, Dynamic};
 use z3::{Context, FuncDecl, Pattern, Sort};

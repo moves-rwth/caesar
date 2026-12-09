@@ -8,11 +8,11 @@ use smallvec::SmallVec;
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::{
-    pretty::{parens_group, pretty_list, Doc, SimplePretty},
+    pretty::{Doc, SimplePretty, parens_group, pretty_list},
     tyctx::TyCtx,
 };
 
-use super::{shared::Shared, DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl};
+use super::{DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl, shared::Shared};
 
 /// A [`Shared`] reference to [`ExprData`]. Automatically clones when a mutable
 /// reference is taken.

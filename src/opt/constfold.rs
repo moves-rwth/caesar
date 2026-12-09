@@ -2,13 +2,13 @@
 //! solver backend, but useful to be used the verification condition explanation
 //! UI for the user.
 
-use num::{bigint::Sign, BigInt, BigRational, One, Zero};
+use num::{BigInt, BigRational, One, Zero, bigint::Sign};
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::ast::{
-    util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, LitKind, TyKind, UnOpKind,
+    util::{is_bot_lit, is_top_lit},
+    visit::{VisitorMut, walk_expr},
 };
 
 /// Currently very naive constant folding implementation that does bottom-up

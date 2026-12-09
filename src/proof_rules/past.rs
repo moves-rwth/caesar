@@ -14,17 +14,17 @@ use num::Zero;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, walk_stmt, VisitorMut},
         BinOpKind, DeclKind, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
         ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr, walk_stmt},
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        tycheck_annotation_call, AnnotationDecl, AnnotationError, AnnotationKind, Calculus,
+        AnnotationDecl, AnnotationError, AnnotationKind, Calculus, tycheck_annotation_call,
     },
     proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
     tyctx::TyCtx,

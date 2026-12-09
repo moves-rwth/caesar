@@ -11,8 +11,8 @@
 use ariadne::ReportKind;
 
 use crate::ast::{
-    visit::{walk_stmt, VisitorMut},
     DeclRef, Diagnostic, Direction, Label, ProcDecl, Span, Stmt, StmtKind,
+    visit::{VisitorMut, walk_stmt},
 };
 
 pub struct MonotonicityVisitor {

@@ -11,18 +11,18 @@ use std::{
 use num::{BigInt, ToPrimitive};
 use once_cell::sync::Lazy;
 use z3::{
-    ast::{Array, Ast, Bool, Datatype, Dynamic},
     Context, DatatypeAccessor, DatatypeBuilder, FuncDecl, Sort,
+    ast::{Array, Ast, Bool, Datatype, Dynamic},
 };
 
 use crate::{
+    Factory, SmtBranch, SmtEq, SmtFactory, SmtInvariant, UInt,
     array::ConcreteArrayValue,
     model::{InstrumentedModel, SmtEval, SmtEvalError},
     orders::{SmtOrdering, SmtPartialOrd},
     quantifiers::QuantifierMeta,
     scope::{SmtFresh, SmtScope},
     util::parse_big_int,
-    Factory, SmtBranch, SmtEq, SmtFactory, SmtInvariant, UInt,
 };
 
 const LIST_PREVIEW_LIMIT: usize = 16;
@@ -333,8 +333,8 @@ fn list_sort_key(ctx: &Context, sort: &Sort<'_>) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use z3::{
-        ast::{Array, Int},
         Config, Context, Sort,
+        ast::{Array, Int},
     };
 
     use super::{ConcreteList, List, ListFactory};

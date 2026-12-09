@@ -9,11 +9,11 @@ use replace_with::replace_with_or_abort;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, walk_func, walk_quant_ann, walk_stmt, VisitorMut},
         AxiomDecl, BinOpKind, DeclKind, DeclRef, Diagnostic, Expr, ExprData, ExprKind, FuncDecl,
         Ident, Label, Param, ProcDecl, ProcSpec, QuantOpKind, QuantVar, Shared, Span, SpanVariant,
         Stmt, StmtKind, TyKind, UnOpKind, VarDecl, VarKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr, walk_func, walk_quant_ann, walk_stmt},
     },
     pretty::join_commas,
     tyctx::TyCtx,
@@ -672,7 +672,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                                 span: expr_span,
                             }),
                             kind: ExpectedKind::Callable,
-                        })
+                        });
                     }
                 }
             }
@@ -700,7 +700,9 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                     );
                     let res = self.try_unify(expr_span, a, b)?;
                     if matches!(res, TyKind::EUReal) {
-                        tracing::warn!("Subtraction over the `EUReal` type detected. The semantics is really wonky, be careful!");
+                        tracing::warn!(
+                            "Subtraction over the `EUReal` type detected. The semantics is really wonky, be careful!"
+                        );
                     }
                     res
                 }
@@ -812,7 +814,7 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
 #[cfg(test)]
 mod test {
     use crate::{
-        ast::{visit::VisitorMut, Block, DeclKind, FileId, StmtKind, TyKind},
+        ast::{Block, DeclKind, FileId, StmtKind, TyKind, visit::VisitorMut},
         front::{parser, resolve::Resolve},
         tyctx::TyCtx,
     };

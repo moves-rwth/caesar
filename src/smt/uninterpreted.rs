@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use z3::{
-    ast::{Ast, Bool, Dynamic},
     Context, FuncDecl, Sort,
+    ast::{Ast, Bool, Dynamic},
 };
 use z3rro::prover::Prover;
 

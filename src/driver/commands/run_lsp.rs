@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     driver::{commands::verify::VerifyCommand, error::CaesarError},
-    servers::{run_lsp_server, LspServer, Server},
+    servers::{LspServer, Server, run_lsp_server},
 };
 
 /// Run the language server.

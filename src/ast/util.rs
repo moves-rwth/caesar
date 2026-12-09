@@ -1,8 +1,8 @@
 use indexmap::IndexSet;
 
 use super::{
-    visit::{walk_expr, VisitorMut},
     Direction, Expr, ExprKind, Ident, Stmt, StmtKind,
+    visit::{VisitorMut, walk_expr},
 };
 
 /// Collect variables used, modified, or declared in expressions and statements.

@@ -1,14 +1,14 @@
 //! SMT-based proofs of formulas.
 
-use std::fs::{create_dir_all, File};
+use std::fs::{File, create_dir_all};
 use std::io::Write;
 
 use ariadne::ReportKind;
 use itertools::Itertools;
 use tracing::info_span;
 use z3::{
-    ast::{Ast, Bool},
     Context, Goal,
+    ast::{Ast, Bool},
 };
 use z3rro::params::SmtParams;
 use z3rro::quantifiers::QuantifierMeta;
@@ -397,7 +397,9 @@ impl<'ctx> SmtVcProveTask<'ctx> {
                         slice_model = slice_solver
                             .slice_verifying_exists_forall(&slice_options, limits_ref)?;
                     } else {
-                        tracing::warn!("There are uninterpreted sorts, functions, or axioms present. Slicing for correctness is disabled because it does not support them.");
+                        tracing::warn!(
+                            "There are uninterpreted sorts, functions, or axioms present. Slicing for correctness is disabled because it does not support them."
+                        );
                     }
                 }
             }

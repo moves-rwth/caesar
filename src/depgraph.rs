@@ -4,9 +4,9 @@ use ariadne::ReportKind;
 
 use crate::{
     ast::{
-        visit::{walk_expr, walk_func, walk_proc, walk_ty, VisitorMut},
         AxiomDecl, DeclRef, Diagnostic, DomainDecl, DomainSpec, Expr, ExprKind, FuncDecl, Ident,
         Label, ProcDecl, Span, TyKind,
+        visit::{VisitorMut, walk_expr, walk_func, walk_proc, walk_ty},
     },
     smt::funcs::axiomatic::AxiomInstantiation,
 };

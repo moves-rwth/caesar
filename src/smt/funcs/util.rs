@@ -1,19 +1,19 @@
 use itertools::Itertools;
 use z3::{
-    ast::{Ast, Bool, Dynamic},
     DeclKind, Pattern, Sort,
+    ast::{Ast, Bool, Dynamic},
 };
 use z3rro::{
+    SmtEq, SmtInvariant,
     quantifiers::{QuantifierMeta, Weight},
     scope::SmtScope,
-    SmtEq, SmtInvariant,
 };
 
 use crate::{
     ast::{Expr, ExprBuilder, FuncDecl, Ident, QuantVar, SpanVariant, TyKind},
     smt::{
-        funcs::axiomatic::AxiomInstantiation, symbolic::Symbolic, translate_exprs::TranslateExprs,
-        ty_to_sort, SmtCtx,
+        SmtCtx, funcs::axiomatic::AxiomInstantiation, symbolic::Symbolic,
+        translate_exprs::TranslateExprs, ty_to_sort,
     },
     tyctx::TyCtx,
 };

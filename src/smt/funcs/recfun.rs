@@ -2,21 +2,22 @@ use std::{cell::RefCell, collections::HashMap};
 
 use itertools::Itertools;
 use z3::{
-    ast::{Ast, Bool},
     RecFuncDecl,
+    ast::{Ast, Bool},
 };
 
 use crate::{
     ast::{DeclRef, ExprBuilder, FuncDecl, Ident, SpanVariant},
     smt::{
+        SmtCtx,
         funcs::{
-            axiomatic::{AxiomInstantiation, AxiomaticFunctionEncoder, PartialEncoding},
-            util::{translate_func_domain, translate_return_invariant, InputsEncoder},
             FunctionEncoder, FunctionSignature,
+            axiomatic::{AxiomInstantiation, AxiomaticFunctionEncoder, PartialEncoding},
+            util::{InputsEncoder, translate_func_domain, translate_return_invariant},
         },
         symbolic::Symbolic,
         translate_exprs::TranslateExprs,
-        ty_to_sort, SmtCtx,
+        ty_to_sort,
     },
 };
 

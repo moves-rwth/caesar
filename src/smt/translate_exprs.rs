@@ -4,33 +4,33 @@ use itertools::Itertools;
 use ref_cast::RefCast;
 use std::{collections::HashMap, vec};
 use z3::{
-    ast::{Ast, Bool, Dynamic, Int, Real},
     Pattern,
+    ast::{Ast, Bool, Dynamic, Int, Real},
 };
 
 use crate::{
     ast::{
-        util::VariableCollector, BinOpKind, DeclKind, Expr, ExprKind, Ident, LitKind, QuantOpKind,
-        QuantVar, Shared, Trigger, TyKind, UnOpKind,
+        BinOpKind, DeclKind, Expr, ExprKind, Ident, LitKind, QuantOpKind, QuantVar, Shared,
+        Trigger, TyKind, UnOpKind, util::VariableCollector,
     },
     scope_map::ScopeMap,
     smt::funcs::fuel::literals::LiteralExprSet,
 };
 
 use super::{
-    symbolic::{ScopeSymbolic, Symbolic, SymbolicPair},
     SmtCtx,
+    symbolic::{ScopeSymbolic, Symbolic, SymbolicPair},
 };
 use crate::ast::{ExprData, RefEqShared};
 use z3rro::{
+    List, LitWrap, SmtBranch, SmtEq, UInt, UReal,
     eureal::EUReal,
     orders::{
-        smt_bool_embed, smt_max, smt_min, SmtCompleteLattice, SmtExtremumVars, SmtGodel,
-        SmtLattice, SmtOrdering, SmtPartialOrd,
+        SmtCompleteLattice, SmtExtremumVars, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd,
+        smt_bool_embed, smt_max, smt_min,
     },
     quantifiers::QuantifierMeta,
     scope::SmtScope,
-    List, LitWrap, SmtBranch, SmtEq, UInt, UReal,
 };
 
 /// Translates Caesar expressions to Z3 formulas.

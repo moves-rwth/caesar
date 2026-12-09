@@ -5,18 +5,19 @@ use z3::ast::Bool;
 use crate::{
     ast::{DeclRef, FuncDecl, Ident, SpanVariant, Symbol},
     smt::{
+        SmtCtx,
         funcs::{
+            FunctionEncoder, FunctionSignature,
             axiomatic::{AxiomInstantiation, AxiomaticFunctionEncoder},
             fuel::{
-                fuel_computation_axiom, fuel_definitional_axiom, fuel_return_invariant,
-                fuel_synonym_axiom, FuelEncoder, FuelEncodingOptions, FuelType,
+                FuelEncoder, FuelEncodingOptions, FuelType, fuel_computation_axiom,
+                fuel_definitional_axiom, fuel_return_invariant, fuel_synonym_axiom,
             },
-            util::{translate_func_domain, translate_plain_call, InputsEncoder},
-            FunctionEncoder, FunctionSignature,
+            util::{InputsEncoder, translate_func_domain, translate_plain_call},
         },
         symbolic::Symbolic,
         translate_exprs::TranslateExprs,
-        ty_to_sort, SmtCtx,
+        ty_to_sort,
     },
 };
 

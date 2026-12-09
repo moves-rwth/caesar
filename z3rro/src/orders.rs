@@ -14,10 +14,10 @@ use ref_cast::RefCast;
 use z3::ast::{Ast, Bool, Int, Real};
 
 use super::{
-    scope::{SmtFresh, SmtScope, SmtSkolem},
     SmtBranch,
+    scope::{SmtFresh, SmtScope, SmtSkolem},
 };
-use crate::{quantifiers::QuantifierMeta, Factory, SmtFactory, SmtInvariant};
+use crate::{Factory, SmtFactory, SmtInvariant, quantifiers::QuantifierMeta};
 
 /// The different ordering relations. It's like [`std::cmp::Ordering`], but with
 /// more options to allow for more specialization.

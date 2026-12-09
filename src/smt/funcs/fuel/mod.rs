@@ -15,12 +15,12 @@ use crate::{
     ast::{FuncDecl, Ident},
     smt::{
         funcs::{
+            WEIGHT_COMPUTATION,
             axiomatic::{AxiomInstantiation, PartialEncoding},
             fuel::literals::LiteralExprCollector,
             util::{
-                mk_call_expr, translate_equational_axiom, translate_return_invariant, InputsEncoder,
+                InputsEncoder, mk_call_expr, translate_equational_axiom, translate_return_invariant,
             },
-            WEIGHT_COMPUTATION,
         },
         translate_exprs::TranslateExprs,
     },

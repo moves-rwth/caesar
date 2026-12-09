@@ -8,9 +8,9 @@
 //! both modules in the future.
 
 use crate::ast::{
-    util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, Span, SpanVariant, TyKind, UnOpKind,
+    util::{is_bot_lit, is_top_lit},
+    visit::{VisitorMut, walk_expr},
 };
 
 pub struct Boolify;

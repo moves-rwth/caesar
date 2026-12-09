@@ -4,16 +4,17 @@ use z3rro::quantifiers::Weight;
 use crate::{
     ast::{DeclRef, Expr, FuncDecl},
     smt::{
+        SmtCtx,
         funcs::{
-            util::{
-                mk_call_expr, translate_equational_axiom, translate_func_domain,
-                translate_plain_call, translate_return_invariant, InputsEncoder,
-            },
             FunctionEncoder, FunctionSignature,
+            util::{
+                InputsEncoder, mk_call_expr, translate_equational_axiom, translate_func_domain,
+                translate_plain_call, translate_return_invariant,
+            },
         },
         symbolic::Symbolic,
         translate_exprs::TranslateExprs,
-        ty_to_sort, SmtCtx,
+        ty_to_sort,
     },
 };
 

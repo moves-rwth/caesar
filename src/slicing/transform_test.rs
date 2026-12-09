@@ -13,14 +13,14 @@ use super::{
 };
 use crate::{
     ast::{
-        visit::VisitorMut, BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder,
-        Ident, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
+        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Ident, Span, Spanned,
+        Stmt, StmtKind, Symbol, TyKind, UnOpKind, VarDecl, VarKind, visit::VisitorMut,
     },
     resource_limits::LimitsRef,
     smt::{
-        funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
-        translate_exprs::TranslateExprs,
         DepConfig, SmtCtx,
+        funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
+        translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
     vc::vcgen::Vcgen,
@@ -148,8 +148,13 @@ fn prove_equiv(
             let model = prover.get_model().unwrap();
             Err(format!(
                 "we want to rewrite {:?} ...into... {:?} under assumptions {:?}, but those are not equivalent:\n{}\n original evaluates to {}\n rewritten evaluates to {}",
-            stmt1, stmt2, assumptions, &model, translate.t_eureal(&stmt1_vc).eval(&model).unwrap(), translate.t_eureal(&stmt2_vc).eval(&model).unwrap()
-        ))
+                stmt1,
+                stmt2,
+                assumptions,
+                &model,
+                translate.t_eureal(&stmt1_vc).eval(&model).unwrap(),
+                translate.t_eureal(&stmt2_vc).eval(&model).unwrap()
+            ))
         }
         ProveResult::Unknown(reason) => Err(format!("unknown result ({reason})")),
     };

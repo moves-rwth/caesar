@@ -9,8 +9,8 @@ use tracing::info_span;
 
 use crate::{
     ast::{
-        visit::{walk_expr, VisitorMut},
         Expr, ExprData, ExprKind, Ident, RefEqShared,
+        visit::{VisitorMut, walk_expr},
     },
     smt::SmtCtx,
 };

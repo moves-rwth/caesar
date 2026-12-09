@@ -2,19 +2,19 @@ use std::ops::{Add, Mul, Sub};
 
 use num::{BigInt, BigUint};
 use z3::{
-    ast::{Ast, Bool, Int},
     Context,
+    ast::{Ast, Bool, Int},
 };
 
 use crate::{
-    model::{InstrumentedModel, SmtEval, SmtEvalError},
     Factory, LitFactory, LitWrap, SmtFactory, SmtInvariant,
+    model::{InstrumentedModel, SmtEval, SmtEvalError},
 };
 
 use super::{
+    SmtBranch, SmtEq,
     orders::{SmtOrdering, SmtPartialOrd},
     scope::{SmtFresh, SmtScope},
-    SmtBranch, SmtEq,
 };
 
 /// Z3's [`Int`] type, but restricted to non-negative numbers.
@@ -139,11 +139,10 @@ mod test {
     use super::UInt;
 
     use crate::{
-        generate_smt_branch_tests, generate_smt_partial_ord_tests,
+        SmtEq, generate_smt_branch_tests, generate_smt_partial_ord_tests,
         quantifiers::QuantifierMeta,
         scope::{SmtFresh, SmtScope},
         test::test_prove,
-        SmtEq,
     };
 
     generate_smt_branch_tests!(|ctx| ctx, UInt);

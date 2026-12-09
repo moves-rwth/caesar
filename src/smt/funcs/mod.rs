@@ -13,9 +13,9 @@ pub mod fuel;
 
 use crate::{
     ast::{DeclRef, FuncDecl, Ident},
-    smt::{symbolic::Symbolic, translate_exprs::TranslateExprs, SmtCtx},
+    smt::{SmtCtx, symbolic::Symbolic, translate_exprs::TranslateExprs},
 };
-use z3::{ast::Bool, Sort};
+use z3::{Sort, ast::Bool};
 
 /// Higher weight that is used to deprioritize the computation axiom (c.f.
 /// [`Weight::DEFAULT`]).

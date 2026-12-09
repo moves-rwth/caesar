@@ -9,15 +9,15 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        visit::VisitorMut, Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span,
-        Spanned, Stmt, Symbol, TyKind,
+        Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol,
+        TyKind, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        tycheck_annotation_call_with_optional_args, AnnotationDecl, AnnotationError, Calculus,
+        AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call_with_optional_args,
     },
     proof_rules::calculus::{ApproximationKind, FixpointKind},
     slicing::wrap_with_error_message,
@@ -25,12 +25,11 @@ use crate::{
 };
 
 use super::{
-    infer_fixpoint_kind,
+    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
         default_fixpoint_kind_from_terminator, encode_unroll, hey_const, intrinsic_param, lit_u128,
         select_terminator, terminator_mismatch_diagnostic,
     },
-    Encoding, EncodingEnvironment, GeneratedEncoding,
 };
 
 pub struct UnrollAnnotation(AnnotationDecl);

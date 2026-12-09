@@ -6,7 +6,7 @@ use std::fmt;
 
 use crate::{
     ast::{
-        visit::VisitorMut, Block, DeclKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind,
+        Block, DeclKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind, visit::VisitorMut,
     },
     depgraph::{DepGraph, Dependencies},
     driver::{
@@ -21,8 +21,8 @@ use crate::{
     },
     pretty::{Doc, SimplePretty},
     procs::{
-        proc_verify::{encode_proc_verify, to_direction_lower_bounds},
         SpecCall,
+        proc_verify::{encode_proc_verify, to_direction_lower_bounds},
     },
     proof_rules::calculus::ProcSoundness,
     resource_limits::LimitsRef,

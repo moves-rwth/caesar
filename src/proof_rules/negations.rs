@@ -42,7 +42,7 @@ impl DirectionTracker {
                         current: CurrentDirection::Before(self.0),
                         negation_dir: *dir,
                         negation_span: stmt.span,
-                    })
+                    });
                 }
             }
         }
@@ -65,7 +65,7 @@ impl DirectionTracker {
                         current: CurrentDirection::After(self.0),
                         negation_dir: *dir,
                         negation_span: stmt.span,
-                    })
+                    });
                 }
             }
         }

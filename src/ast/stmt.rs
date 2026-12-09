@@ -1,6 +1,6 @@
 use std::fmt::{self, Display};
 
-use crate::pretty::{pretty_block, Doc, SimplePretty};
+use crate::pretty::{Doc, SimplePretty, pretty_block};
 
 use super::{DeclRef, Expr, Ident, Span, Spanned, VarDecl};
 

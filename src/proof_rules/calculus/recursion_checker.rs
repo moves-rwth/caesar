@@ -3,7 +3,7 @@ use std::{collections::HashMap, ops::DerefMut};
 use petgraph::{graph::NodeIndex, visit::EdgeRef};
 
 use crate::{
-    ast::{visit::VisitorMut, DeclKind, DeclRef, Expr, ExprKind, Ident, ProcDecl, Span},
+    ast::{DeclKind, DeclRef, Expr, ExprKind, Ident, ProcDecl, Span, visit::VisitorMut},
     driver::front::{Module, SourceUnit},
     tyctx::TyCtx,
 };

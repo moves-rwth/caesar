@@ -1,6 +1,6 @@
 //! Assignment of Caesar idents to Z3 symbols.
 
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::{HashMap, hash_map::Entry};
 
 use crate::ast::{Ident, Symbol};
 

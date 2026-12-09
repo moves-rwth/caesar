@@ -15,15 +15,15 @@ use crate::{
             },
             print_timings,
         },
-        core_verify::{lower_core_verify_task, CoreVerifyTask},
-        error::{finalize_caesar_result, CaesarError},
+        core_verify::{CoreVerifyTask, lower_core_verify_task},
+        error::{CaesarError, finalize_caesar_result},
         front::parse_and_tycheck,
         item::Item,
         quant_proof::lower_quant_prove_task,
         smt_proof::{run_smt_prove_task, set_global_z3_params},
     },
     proof_rules::calculus::get_soundness_map,
-    resource_limits::{await_with_resource_limits, LimitError, LimitsRef},
+    resource_limits::{LimitError, LimitsRef, await_with_resource_limits},
     servers::{Server, SharedServer},
 };
 
@@ -246,7 +246,9 @@ fn verify_files_main(
         .collect();
 
     if options.debug_options.z3_trace && verify_units.len() > 1 {
-        tracing::warn!("Z3 tracing is enabled with multiple verification units. Intermediate tracing results will be overwritten.");
+        tracing::warn!(
+            "Z3 tracing is enabled with multiple verification units. Intermediate tracing results will be overwritten."
+        );
     }
 
     // set requested global z3 options
@@ -298,7 +300,7 @@ fn verify_files_main(
         // Handle reasons to stop the verifier.
         match result {
             ProveResult::Unknown(ReasonUnknown::Interrupted) => {
-                return Err(limits_ref.interrupted_error().into())
+                return Err(limits_ref.interrupted_error().into());
             }
             ProveResult::Unknown(ReasonUnknown::Timeout) => return Err(LimitError::Timeout.into()),
             _ => {}

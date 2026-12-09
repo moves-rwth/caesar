@@ -2,7 +2,7 @@
 
 use std::{fmt::Display, time::Duration};
 
-use z3::{ast::Bool, Context, SatResult};
+use z3::{Context, SatResult, ast::Bool};
 
 use crate::{
     model::InstrumentedModel,
@@ -115,7 +115,7 @@ impl<'ctx> Prover<'ctx> {
 
 #[cfg(test)]
 mod test {
-    use z3::{ast::Bool, Config, Context, SatResult};
+    use z3::{Config, Context, SatResult, ast::Bool};
 
     use super::{ProveResult, Prover};
     use crate::solver::IncrementalMode;

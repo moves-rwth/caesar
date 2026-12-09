@@ -1,6 +1,6 @@
 use std::{convert::TryFrom, str::FromStr};
 
-use num::{rational::Ratio, BigInt, BigRational};
+use num::{BigInt, BigRational, rational::Ratio};
 
 use crate::ast::{FileId, Span, SpanVariant, Spanned};
 

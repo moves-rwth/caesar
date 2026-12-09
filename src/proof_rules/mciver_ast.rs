@@ -14,17 +14,17 @@ use ariadne::ReportKind;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, walk_stmt, VisitorMut},
         BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
         Files, Ident, Label, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
         TyKind, UnOpKind, VarDecl, VarKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr, walk_stmt},
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
     proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
     tyctx::TyCtx,
 };

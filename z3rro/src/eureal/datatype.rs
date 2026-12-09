@@ -8,21 +8,21 @@ use std::{
 
 use once_cell::unsync;
 use z3::{
-    ast::{Ast, Bool, Datatype, Dynamic},
     Context, DatatypeAccessor, DatatypeBuilder, FuncDecl, Sort,
+    ast::{Ast, Bool, Datatype, Dynamic},
 };
 
 use crate::{
+    Factory, LitFactory, LitWrap, SmtBranch, SmtEq, SmtFactory, SmtInvariant, UReal,
     eureal::ConcreteEUReal,
     forward_binary_op,
     interpreted::FuncDef,
     model::{InstrumentedModel, SmtEval, SmtEvalError},
     orders::{
-        smt_max, smt_min, SmtCompleteLattice, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd,
+        SmtCompleteLattice, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd, smt_max, smt_min,
     },
     scope::{SmtFresh, SmtScope, SmtSkolem},
     uint::UInt,
-    Factory, LitFactory, LitWrap, SmtBranch, SmtEq, SmtFactory, SmtInvariant, UReal,
 };
 
 /// This structure saves the necessary Z3 objects to construct and work with

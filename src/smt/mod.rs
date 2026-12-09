@@ -10,10 +10,10 @@ use crate::{
 use itertools::Itertools;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use z3::ast::{Ast, Dynamic};
-use z3::{ast::Bool, Context, Sort};
+use z3::{Context, Sort, ast::Bool};
 use z3rro::prover::Prover;
 use z3rro::{
-    eureal::EURealSuperFactory, EUReal, Factory, FuelFactory, ListFactory, LitDecl, LitFactory,
+    EUReal, Factory, FuelFactory, ListFactory, LitDecl, LitFactory, eureal::EURealSuperFactory,
 };
 
 pub mod funcs;

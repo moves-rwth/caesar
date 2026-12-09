@@ -5,10 +5,10 @@ use replace_with::replace_with_or_abort;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_stmt, VisitorMut},
         DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident, Label, Param,
         ProcSpec, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, VarDecl, VarKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_stmt},
     },
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,

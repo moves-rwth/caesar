@@ -16,7 +16,7 @@ use crate::{
     tyctx::TyCtx,
 };
 
-use super::explain::{explain_annotated_while, explain_proc_call, explain_subst, VcExplanation};
+use super::explain::{VcExplanation, explain_annotated_while, explain_proc_call, explain_subst};
 
 pub struct Vcgen<'tcx> {
     pub(super) tcx: &'tcx TyCtx,

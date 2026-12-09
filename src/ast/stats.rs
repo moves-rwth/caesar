@@ -5,8 +5,8 @@ use std::fmt;
 use hdrhistogram::Histogram;
 
 use crate::ast::{
-    visit::{walk_expr, walk_stmt, VisitorMut},
     Expr, ExprKind, Stmt,
+    visit::{VisitorMut, walk_expr, walk_stmt},
 };
 
 #[derive(Debug)]

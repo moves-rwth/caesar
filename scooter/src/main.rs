@@ -5,7 +5,7 @@ pub mod traces;
 use std::io::BufRead;
 
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
-use runner::{build_caesar, BenchmarkTask};
+use runner::{BenchmarkTask, build_caesar};
 use slicing_benchmark::{run_benchmark_task_all_slices, write_csv_results};
 
 fn main() {

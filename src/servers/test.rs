@@ -19,7 +19,7 @@ use crate::{
     vc::explain::VcExplanation,
 };
 
-use super::{unless_fatal_error, Server, ServerError, VerifyStatus};
+use super::{Server, ServerError, VerifyStatus, unless_fatal_error};
 
 pub struct TestServer {
     pub files: Arc<Mutex<Files>>,

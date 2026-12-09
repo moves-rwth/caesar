@@ -7,9 +7,9 @@ use ariadne::ReportKind;
 
 use crate::{
     ast::{
-        visit::{walk_domain, walk_expr, walk_proc_spec, walk_stmt, VisitorMut},
         DeclKind, DeclRef, Diagnostic, DomainDecl, DomainSpec, Expr, ExprKind, FuncDecl, Ident,
         Label, ProcDecl, Span, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
+        visit::{VisitorMut, walk_domain, walk_expr, walk_proc_spec, walk_stmt},
     },
     scope_map::{ScopeEntry, ScopeMap},
     tyctx::TyCtx,
@@ -349,9 +349,10 @@ mod tests {
         "#;
         let res = verify_test(source).0;
         assert!(res.is_err());
-        assert!(res
-            .unwrap_err()
-            .to_string()
-            .contains("Name `undeclared` is not declared"));
+        assert!(
+            res.unwrap_err()
+                .to_string()
+                .contains("Name `undeclared` is not declared")
+        );
     }
 }

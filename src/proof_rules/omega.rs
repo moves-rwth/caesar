@@ -11,28 +11,27 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        util::VariableCollector, visit::VisitorMut, BinOpKind, Block, DeclKind, DeclRef, Direction,
-        Expr, ExprBuilder, ExprKind, Files, Ident, QuantOpKind, SourceFilePath, Span, Spanned,
-        Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
+        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
+        QuantOpKind, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl,
+        VarKind, util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        tycheck_annotation_call_with_optional_args, AnnotationDecl, AnnotationError, Calculus,
+        AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call_with_optional_args,
     },
     proof_rules::calculus::{ApproximationKind, FixpointKind},
     tyctx::TyCtx,
 };
 
 use super::{
-    infer_fixpoint_kind,
+    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
         default_fixpoint_kind_from_terminator, encode_iter, hey_const, intrinsic_param,
         select_terminator, terminator_mismatch_diagnostic,
     },
-    Encoding, EncodingEnvironment, GeneratedEncoding,
 };
 
 pub struct OmegaInvAnnotation(AnnotationDecl);

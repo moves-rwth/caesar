@@ -10,24 +10,24 @@ use z3::{Config, Context};
 
 use super::{
     subst::apply_subst,
-    vcgen::{unsupported_stmt_diagnostic, Vcgen},
+    vcgen::{Vcgen, unsupported_stmt_diagnostic},
 };
 use crate::{
     ast::{
-        util::remove_casts, visit::VisitorMut, BinOpKind, Block, DeclKind, DeclRef, Direction,
-        Expr, ExprBuilder, Files, Ident, ProcDecl, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
+        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Files, Ident, ProcDecl,
+        Span, Spanned, Stmt, StmtKind, Symbol, TyKind, util::remove_casts, visit::VisitorMut,
     },
     driver::error::CaesarError,
     intrinsic::annotations::{AnnotationKind, Calculus},
     opt::{constfold::ConstFold, unfolder::Unfolder},
     pretty::SimplePretty,
     proof_rules::{
-        self, encode_unroll, get_proc_calculus, hey_const, infer_fixpoint_kind,
-        negations::DirectionTracker, select_terminator, EncodingEnvironment, InvariantAnnotation,
-        UnrollAnnotation,
+        self, EncodingEnvironment, InvariantAnnotation, UnrollAnnotation, encode_unroll,
+        get_proc_calculus, hey_const, infer_fixpoint_kind, negations::DirectionTracker,
+        select_terminator,
     },
     resource_limits::LimitsRef,
-    smt::{funcs::axiomatic::AxiomaticFunctionEncoder, DepConfig, SmtCtx},
+    smt::{DepConfig, SmtCtx, funcs::axiomatic::AxiomaticFunctionEncoder},
     tyctx::TyCtx,
 };
 

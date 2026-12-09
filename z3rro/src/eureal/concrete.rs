@@ -5,9 +5,9 @@ use std::{
 };
 
 use num::{BigRational, One, Zero};
-use z3::{ast::Real, Context};
+use z3::{Context, ast::Real};
 
-use crate::{util::PrettyRational, UReal};
+use crate::{UReal, util::PrettyRational};
 
 use super::{pair::EUReal, pair::EURealFactory};
 

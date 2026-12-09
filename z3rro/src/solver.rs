@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-use z3::{ast::Bool, Context, SatResult, Solver, Statistics};
+use z3::{Context, SatResult, Solver, Statistics, ast::Bool};
 
 use crate::{
     model::{InstrumentedModel, ModelConsistency},
     params::SmtParams,
     smtlib::Smtlib,
-    util::{set_solver_timeout, ReasonUnknown},
+    util::{ReasonUnknown, set_solver_timeout},
 };
 
 /// Whether scopes use Z3's native stack or reconstruct the solver when assertions are popped.
@@ -237,7 +237,7 @@ impl<'ctx> SolverSession<'ctx> {
 mod test {
     use std::{panic::AssertUnwindSafe, time::Duration};
 
-    use z3::{ast::Bool, Config, Context, SatResult};
+    use z3::{Config, Context, SatResult, ast::Bool};
 
     use super::{IncrementalMode, SolverSession};
 

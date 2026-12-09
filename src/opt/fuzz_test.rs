@@ -13,9 +13,9 @@ use crate::{
         Shared, Span, Spanned, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
     },
     smt::{
-        funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
-        translate_exprs::TranslateExprs,
         DepConfig, SmtCtx,
+        funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
+        translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
 };

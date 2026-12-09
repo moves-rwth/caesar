@@ -1,17 +1,17 @@
 //! Execute something, but with a timeout and a memory limit.
 
 use std::{
-    future::{pending, Future},
+    future::{Future, pending},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
 
-use crossbeam_channel::{bounded, Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use crossbeam_utils::atomic::AtomicCell;
 use memory_stats::memory_stats;
 use thiserror::Error;
-use tokio::time::{error::Elapsed, interval, timeout, MissedTickBehavior};
+use tokio::time::{MissedTickBehavior, error::Elapsed, interval, timeout};
 use tracing::error;
 
 /// A memory size in bytes, with constructors to handle units.
@@ -109,7 +109,9 @@ async fn wait_for_oom(mem_limit: MemorySize) {
                 }
             }
             None => {
-                error!("Could not read process memory usage. Memory limit checking is disabled for this run.");
+                error!(
+                    "Could not read process memory usage. Memory limit checking is disabled for this run."
+                );
                 pending().await // do not terminate this function
             }
         }

@@ -11,25 +11,25 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        util::VariableCollector, visit::VisitorMut, Direction, Expr, Files, Ident, SourceFilePath,
-        Span, Spanned, Stmt, Symbol, TyKind,
+        Direction, Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
     proof_rules::calculus::{ApproximationKind, FixpointKind},
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
 use super::{
+    Encoding, EncodingEnvironment, GeneratedEncoding,
     util::{
         encode_extend, encode_iter, encode_loop_spec, hey_const, intrinsic_param, lit_u128,
         one_arg, two_args,
     },
-    Encoding, EncodingEnvironment, GeneratedEncoding,
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
