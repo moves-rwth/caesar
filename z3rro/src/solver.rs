@@ -51,15 +51,26 @@ pub struct SolverSession<'ctx> {
 
 impl<'ctx> SolverSession<'ctx> {
     pub fn new(ctx: &'ctx Context, mode: IncrementalMode) -> Self {
+        let solver = Self::create_solver(ctx);
+        let stack = match mode {
+            IncrementalMode::Native => StackSolver::Native(solver),
+            IncrementalMode::Emulated => StackSolver::Emulated(solver, vec![Vec::new()]),
+        };
+        Self::with_stack(ctx, stack)
+    }
+
+    /// Use a fresh Z3 solver with native push/pop scopes.
+    pub fn from_solver(solver: Solver<'ctx>) -> Self {
+        let ctx = solver.get_context();
+        set_solver_timeout(&solver, None);
+        Self::with_stack(ctx, StackSolver::Native(solver))
+    }
+
+    fn with_stack(ctx: &'ctx Context, solver: StackSolver<'ctx>) -> Self {
         Self {
             ctx,
             timeout: None,
-            solver: match mode {
-                IncrementalMode::Native => StackSolver::Native(Self::create_solver(ctx)),
-                IncrementalMode::Emulated => {
-                    StackSolver::Emulated(Self::create_solver(ctx), vec![Vec::new()])
-                }
-            },
+            solver,
             level: 0,
             last_check: None,
         }

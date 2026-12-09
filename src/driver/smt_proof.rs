@@ -7,7 +7,7 @@ use ariadne::ReportKind;
 use itertools::Itertools;
 use tracing::info_span;
 use z3::{
-    Context, Goal,
+    Context, Goal, Tactic,
     ast::{Ast, Bool},
 };
 use z3rro::params::SmtParams;
@@ -17,7 +17,7 @@ use z3rro::{
     probes::ProbeSummary,
     prover::{ProveResult, Prover},
     smtlib::Smtlib,
-    solver::IncrementalMode,
+    solver::{IncrementalMode, SolverSession},
     util::{PrefixWriter, ReasonUnknown},
 };
 
@@ -167,7 +167,7 @@ pub fn run_smt_prove_task(
     }
 
     let mut result =
-        vc_is_valid.run_solver(options, limits_ref, name, &ctx, &mut translate, &slice_vars)?;
+        vc_is_valid.run_solver(options, limits_ref, name, &mut translate, &slice_vars)?;
 
     server
         .handle_vc_check_result(name, &mut result, &mut translate, proc_soundness)
@@ -305,20 +305,36 @@ impl<'ctx> SmtVcProveTask<'ctx> {
         self.vc = self.vc.simplify();
     }
 
+    fn add_to_prover(&self, prover: &mut Prover<'ctx>, translate: &TranslateExprs<'_, 'ctx>) {
+        // add the definition of all used Lit marker functions
+        translate.ctx.add_lit_axioms_to_prover(prover);
+        // add assumptions (from axioms and locals) to the prover
+        translate.ctx.uninterpreteds().add_axioms_to_prover(prover);
+        prover.add_assumptions(translate.assumptions());
+        prover.add_provable(&self.vc);
+    }
+
     /// Run the solver(s) on this SMT formula.
     pub fn run_solver<'smt>(
         self,
         options: &VerifyCommand,
         limits_ref: &LimitsRef,
         name: &SourceUnitName,
-        ctx: &'ctx Context,
         translate: &mut TranslateExprs<'smt, 'ctx>,
         slice_vars: &SliceStmts,
     ) -> Result<SmtVcProveResult<'ctx>, CaesarError> {
         let span = info_span!("SAT check");
         let _entered = span.enter();
 
-        let prover = mk_valid_query_prover(limits_ref, ctx, translate, &self.vc);
+        let ctx = self.vc.get_ctx();
+        let mut prover = if let Some(qe) = &options.opt_options.z3_qe {
+            let tactic = Tactic::new(ctx, qe).and_then(&Tactic::new(ctx, "smt"));
+            Prover::from_session(SolverSession::from_solver(tactic.solver()))
+        } else {
+            Prover::new(ctx, IncrementalMode::Native)
+        };
+        prover.set_timeout(limits_ref.time_left());
+        self.add_to_prover(&mut prover, translate);
 
         if options.debug_options.z3_probe {
             let goal = Goal::new(ctx, false, false, false);
@@ -433,29 +449,6 @@ impl<'ctx> SmtVcProveTask<'ctx> {
     }
 }
 
-fn mk_valid_query_prover<'smt, 'ctx>(
-    limits_ref: &LimitsRef,
-    ctx: &'ctx Context,
-    smt_translate: &TranslateExprs<'smt, 'ctx>,
-    valid_query: &Bool<'ctx>,
-) -> Prover<'ctx> {
-    // create the prover and set the params
-    let mut prover = Prover::new(ctx, IncrementalMode::Native);
-    prover.set_timeout(limits_ref.time_left());
-
-    // add the definition of all used Lit marker functions
-    smt_translate.ctx.add_lit_axioms_to_prover(&mut prover);
-    // add assumptions (from axioms and locals) to the prover
-    smt_translate
-        .ctx
-        .uninterpreteds()
-        .add_axioms_to_prover(&mut prover);
-    prover.add_assumptions(smt_translate.assumptions());
-    // add the provable: is this Boolean true?
-    prover.add_provable(valid_query);
-    prover
-}
-
 fn get_smtlib(options: &VerifyCommand, prover: &Prover) -> Option<Smtlib> {
     if options.debug_options.print_smt || options.debug_options.smt_dir.is_some() {
         let mut smtlib = prover.get_smtlib();
@@ -464,6 +457,11 @@ fn get_smtlib(options: &VerifyCommand, prover: &Prover) -> Option<Smtlib> {
             if let Err(err) = res {
                 tracing::warn!("error pretty-printing SMT-LIB: {}", err);
             }
+        }
+        if let Some(qe) = &options.opt_options.z3_qe {
+            smtlib.add_check_sat_using(&format!("(then {qe} smt)"));
+        } else {
+            smtlib.add_check_sat();
         }
         Some(smtlib)
     } else {
@@ -480,7 +478,6 @@ fn write_smtlib(
 ) -> Result<(), CaesarError> {
     if options.print_smt || options.smt_dir.is_some() {
         let mut smtlib = smtlib.clone();
-        smtlib.add_check_sat();
         if let Some(prove_result) = prove_result {
             smtlib.add_details_query(prove_result);
         }

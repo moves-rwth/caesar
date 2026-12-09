@@ -1,4 +1,4 @@
-// RUN: @caesar verify @file --no-slice-error --opt-rel --quantifier-instantiation mbqi --timeout 5
+// RUN: @caesar verify @file --no-slice-error --z3-qe qe --timeout 5
 
 proc fair_coin(a: UReal, b: UReal) -> (hit: Bool)
     pre 0.5 * a + b

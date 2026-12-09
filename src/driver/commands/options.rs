@@ -187,6 +187,10 @@ pub struct OptimizationOptions {
     #[arg(long)]
     pub no_qelim: bool,
 
+    /// Run the selected Z3 quantifier elimination tactic before SMT solving.
+    #[arg(long, value_name = "TACTIC", value_parser = ["qe", "qe2", "qe-light", "qe_rec"])]
+    pub z3_qe: Option<String>,
+
     /// Don't do SMT-powered reachability checks during unfolding of
     /// verification conditions to eliminate unreachable branches. Instead,
     /// unfold all branches.

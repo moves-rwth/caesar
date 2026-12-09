@@ -39,8 +39,13 @@ pub struct Prover<'ctx> {
 
 impl<'ctx> Prover<'ctx> {
     pub fn new(ctx: &'ctx Context, mode: IncrementalMode) -> Self {
+        Self::from_session(SolverSession::new(ctx, mode))
+    }
+
+    /// Add proof obligations to an existing solver session.
+    pub fn from_session(session: SolverSession<'ctx>) -> Self {
         Self {
-            session: SolverSession::new(ctx, mode),
+            session,
             min_level_with_provables: None,
         }
     }
