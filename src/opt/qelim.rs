@@ -194,17 +194,10 @@ impl<'tcx> Qelim<'tcx> {
         debug!(span=?span, quant_vars=?quant_vars, "eliminating quantifier");
         let span = span.variant(SpanVariant::Qelim);
         // havoc x, x binds x twice but needs only one substitution x -> x'
-        let idents: IndexSet<Ident> = quant_vars
-            .iter()
-            .flat_map(|quant_var| match quant_var {
-                QuantVar::Shadow(ident) => Some(*ident),
-                QuantVar::Fresh(_) => None, // we do not need to eliminate fresh quantified variables, nice!
-            })
-            .collect();
+        let idents: IndexSet<Ident> = quant_vars.iter().map(QuantVar::name).collect();
         let builder = ExprBuilder::new(span);
         builder.subst_by(operand, idents, |ident| {
-            let clone_var = self.tcx.clone_var(ident, span, VarKind::Quant);
-            let fresh_ident = clone_var;
+            let fresh_ident = self.tcx.clone_var(ident, span, VarKind::Quant);
             builder.var(fresh_ident, self.tcx)
         })
     }

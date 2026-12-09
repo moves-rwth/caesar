@@ -1,0 +1,10 @@
+// RUN: bash -o pipefail -c '"@caesar" verify "@file" --strict --no-boolify --no-slice-error --print-theorem --timeout 5 | grep -F "@trigger(f(x_0, y))"'
+
+domain D {
+    func f(u: UInt, v: UInt): UInt
+}
+
+proc trigger() -> ()
+    pre 1
+    post inf x: UInt. ?(forall y: UInt @trigger(f(x, y)). f(x, y) >= 0)
+{}

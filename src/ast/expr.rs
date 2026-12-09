@@ -282,21 +282,18 @@ impl QuantOpKind {
     }
 }
 
-/// There are two ways to quantify over a variable: Either by reusing an existing
-/// declaration ("shadowing"), or by creating a completely new variable declaration.
-///
-/// Shadowing does not require a type annotation, but a new declaration does.
-///
-/// Users of the syntax are required to always create new declarations, but
-/// verification condition generation makes extensive use of shadowing.
+/// A variable quantified by `inf`, `sup`, `forall`, or `exists`.
+/// In both cases the quantifier binds the free occurrences of [`Self::name`] in its body and triggers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QuantVar {
+    /// Use an existing declaration, as `havoc x` does when it generates `inf x. Q` for the postexpectation `Q`.
     Shadow(Ident),
+    /// Introduce a new declaration with an explicit type, as in the source expression `inf x: UInt. Q`.
     Fresh(DeclRef<VarDecl>),
 }
 
 impl QuantVar {
-    /// Get the name of this quantified variable, whether it is shadowing or not.
+    /// The identifier whose occurrences this quantifier binds.
     pub fn name(&self) -> Ident {
         match self {
             QuantVar::Shadow(ident) => *ident,

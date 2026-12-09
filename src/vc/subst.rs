@@ -13,7 +13,7 @@ use crate::{
     ast::{
         Expr, ExprBuilder, ExprKind, Ident, QuantVar, Span, SpanVariant, VarKind,
         util::VariableCollector,
-        visit::{VisitorMut, walk_expr},
+        visit::{VisitorMut, walk_expr, walk_quant_ann},
     },
     resource_limits::{LimitError, LimitsRef},
     tyctx::TyCtx,
@@ -119,8 +119,9 @@ impl<'a> VisitorMut for Subst<'a> {
                 }
                 Ok(())
             }
-            ExprKind::Quant(_, vars, _, expr) => {
+            ExprKind::Quant(_, vars, ann, expr) => {
                 self.push_quant(span, vars, self.tcx);
+                walk_quant_ann(self, ann)?;
                 self.visit_expr(expr)?;
                 self.pop();
                 Ok(())
