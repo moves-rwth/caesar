@@ -108,8 +108,10 @@ pub fn set_global_z3_params(command: &VerifyCommand, limits_ref: &LimitsRef) {
             global_params.set_param("smt.ematching", "false");
         }
         QuantifierInstantiation::None => {
+            // Z3's auto-configuration can re-enable MBQI for quantified arithmetic.
+            global_params.set_param("auto_config", "false");
             global_params.set_param("smt.ematching", "false");
-            global_params.set_param("smt.mbqi.id", QuantifierMeta::MBQI_PREFIX);
+            global_params.set_param("smt.mbqi", "false");
         }
         QuantifierInstantiation::All => {}
     }
@@ -242,9 +244,8 @@ pub fn mk_function_encoder<'ctx>(
             RecFunFunctionEncoder::new().into_boxed()
         }
     };
-    // Warn if using fuel encoding with non-ematching quantifier
-    // instantiation. The exception is the [`FuelEncodingOption::FuelMono`]
-    // encoding, which does not rely on Z3 not creating new terms for termination.
+    // Warn if MBQI is enabled for the recursive fuel axioms.
+    // FuelMono's termination argument allows Z3 to create new terms.
     if uses_recursive_fuel
         && matches!(
             options.opt_options.function_encoding,
@@ -252,7 +253,10 @@ pub fn mk_function_encoder<'ctx>(
                 | FunctionEncodingOption::FuelMonoComputation
                 | FunctionEncodingOption::FuelParamComputation
         )
-        && options.opt_options.quantifier_instantiation != QuantifierInstantiation::EMatching
+        && matches!(
+            options.opt_options.quantifier_instantiation,
+            QuantifierInstantiation::All | QuantifierInstantiation::Mbqi
+        )
     {
         tracing::warn!(
             "Using fuel function encoding with MBQI still enabled does not guarantee termination. Set the `--quantifier-instantiation e-matching` option to use the fuel encoding without MBQI.",
