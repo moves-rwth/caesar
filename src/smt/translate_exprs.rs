@@ -105,23 +105,35 @@ impl<'ctx> VariableBindings<'ctx> {
     }
 }
 
+#[derive(Default)]
+struct ScopeFrame<'smt, 'ctx> {
+    cache: TranslateCache<'ctx>,
+    bindings: Cow<'smt, VariableBindings<'ctx>>,
+}
+
 /// A stack of binders with a shared set of free-variable bindings.
 /// In `forall x: UInt. exists y: UInt. x + y == u`, the inner binder supplies `y`, the outer binder supplies `x`, and the free-variable bindings supply `u`.
 #[derive(Default)]
 struct ScopeStack<'smt, 'ctx> {
     /// Each free name denotes the same SMT value throughout this translation.
     free: VariableBindings<'ctx>,
-    /// Binders from outermost to innermost.
-    /// A caller can lend bindings to this translation, and each nested quantifier owns the names it declares.
-    binders: Vec<Cow<'smt, VariableBindings<'ctx>>>,
+    current: ScopeFrame<'smt, 'ctx>,
+    parents: Vec<ScopeFrame<'smt, 'ctx>>,
 }
 
 impl<'smt, 'ctx> ScopeStack<'smt, 'ctx> {
     fn with_bindings(bindings: &'smt VariableBindings<'ctx>) -> Self {
         Self {
-            binders: vec![Cow::Borrowed(bindings)],
-            ..Self::default()
+            current: ScopeFrame {
+                bindings: Cow::Borrowed(bindings),
+                ..Default::default()
+            },
+            ..Default::default()
         }
+    }
+
+    fn frames(&self) -> impl DoubleEndedIterator<Item = &ScopeFrame<'smt, 'ctx>> {
+        self.parents.iter().chain(std::iter::once(&self.current))
     }
 
     fn free_variables(&self) -> &VariableBindings<'ctx> {
@@ -129,33 +141,36 @@ impl<'smt, 'ctx> ScopeStack<'smt, 'ctx> {
     }
 
     fn enter_quantifier(&mut self, names: impl IntoIterator<Item = Ident>) {
-        self.binders
-            .push(Cow::Owned(VariableBindings::declare(names)));
+        let frame = ScopeFrame {
+            bindings: Cow::Owned(VariableBindings::declare(names)),
+            ..Default::default()
+        };
+        self.parents
+            .push(std::mem::replace(&mut self.current, frame));
     }
 
-    fn leave_quantifier(&mut self) {
-        assert!(
-            matches!(self.binders.pop(), Some(Cow::Owned(_))),
-            "expected an open HeyVL quantifier"
-        );
+    fn leave_quantifier(&mut self) -> ScopeFrame<'smt, 'ctx> {
+        let parent = self
+            .parents
+            .pop()
+            .expect("expected an open HeyVL quantifier");
+        std::mem::replace(&mut self.current, parent)
     }
 
-    /// Construct the SMT scope for the quantifier whose body is being translated.
-    fn innermost_quantifier_scope(&self, ctx: &SmtCtx<'ctx>) -> SmtScope<'ctx> {
-        self.binders
-            .last()
-            .expect("expected an open HeyVL quantifier")
-            .smt_scope(ctx)
+    fn clear_caches(&mut self) {
+        self.current.cache.clear();
+        for parent in &mut self.parents {
+            parent.cache.clear();
+        }
     }
 
     /// Search the binders from innermost to outermost.
     /// If none declares `name`, reuse or create its entry in `free`.
     fn variable(&mut self, ctx: &SmtCtx<'ctx>, name: Ident) -> Symbolic<'ctx> {
         if let Some(value) = self
-            .binders
-            .iter()
+            .frames()
             .rev()
-            .find_map(|binder| binder.lookup(ctx, name))
+            .find_map(|binder| binder.bindings.lookup(ctx, name))
         {
             return value.clone();
         }
@@ -172,14 +187,14 @@ impl<'smt, 'ctx> ScopeStack<'smt, 'ctx> {
     /// The SMT variables and type constraints of all enclosing binders, in binding order.
     fn quantified_variables(&self, ctx: &SmtCtx<'ctx>) -> SmtScope<'ctx> {
         let mut scope = SmtScope::new();
-        scope.extend(self.binders.iter().flat_map(|binder| binder.scopes(ctx)));
+        scope.extend(self.frames().flat_map(|frame| frame.bindings.scopes(ctx)));
         scope
     }
 
     fn constraints(&self) -> impl Iterator<Item = &Bool<'ctx>> {
         self.free
             .constraints()
-            .chain(self.binders.iter().flat_map(|binder| binder.constraints()))
+            .chain(self.frames().flat_map(|frame| frame.bindings.constraints()))
     }
 }
 
@@ -247,8 +262,6 @@ pub struct TranslateExprs<'smt, 'ctx> {
     /// Axioms defining fresh SMT symbols introduced by the translation.
     definitions: Vec<Bool<'ctx>>,
 
-    /// Shared expression nodes translated under the current bindings and literal markers.
-    cache: TranslateCache<'ctx>,
     /// Subexpressions marked as literals for this traversal.
     literal_exprs: Cow<'smt, LiteralExprSet>,
 }
@@ -259,7 +272,6 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
             ctx,
             scope: ScopeStack::default(),
             definitions: Vec::new(),
-            cache: TranslateCache::new(),
             literal_exprs: Cow::Owned(LiteralExprSet::default()),
         }
     }
@@ -277,13 +289,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
     /// Enter a HeyVL quantifier's lexical scope without allocating SMT constants.
     pub fn enter_quantifier(&mut self, vars: impl IntoIterator<Item = Ident>) {
-        self.cache.push();
         self.scope.enter_quantifier(vars);
     }
 
     /// Restore the enclosing bindings and their translation cache.
     pub fn leave_quantifier(&mut self) {
-        self.cache.pop();
         self.scope.leave_quantifier();
     }
 
@@ -294,7 +304,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         f: impl FnOnce(&mut Self) -> R,
     ) -> (SmtScope<'ctx>, R) {
         self.enter_quantifier(vars.iter().map(QuantVar::name));
-        let scope = self.scope.innermost_quantifier_scope(self.ctx);
+        let scope = self.scope.current.bindings.smt_scope(self.ctx);
         let body = f(self);
         self.leave_quantifier();
         (scope, body)
@@ -309,11 +319,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     /// See [crate::smt::funcs::fuel]
     pub fn set_literal_exprs(&mut self, literal_exprs: LiteralExprSet) {
         self.literal_exprs = Cow::Owned(literal_exprs);
-        self.clear_cache();
+        self.scope.clear_caches();
     }
 
-    pub fn clear_cache(&mut self) {
-        self.cache.clear();
+    fn cache(&mut self) -> &mut TranslateCache<'ctx> {
+        &mut self.scope.current.cache
     }
 
     fn wrap_if_literal<A: LitWrap<'ctx>>(&self, expr: &Expr, ast: A) -> A {
@@ -350,7 +360,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             return res.clone().into_bool().unwrap();
         }
@@ -444,7 +454,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         };
 
         if is_expr_worth_caching(expr) {
-            self.cache.insert(expr, Symbolic::Bool(res.clone()));
+            self.cache().insert(expr, Symbolic::Bool(res.clone()));
         }
         self.wrap_if_literal(expr, res)
     }
@@ -457,7 +467,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_int().unwrap();
@@ -504,7 +514,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache.insert(expr, Symbolic::Int(res.clone()));
+            self.cache().insert(expr, Symbolic::Int(res.clone()));
         }
         self.wrap_if_literal(expr, res)
     }
@@ -517,7 +527,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_uint().unwrap();
@@ -558,7 +568,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache.insert(expr, Symbolic::UInt(res.clone()));
+            self.cache().insert(expr, Symbolic::UInt(res.clone()));
         }
 
         self.wrap_if_literal(expr, res)
@@ -572,7 +582,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_real().unwrap();
@@ -627,7 +637,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache.insert(expr, Symbolic::Real(res.clone()));
+            self.cache().insert(expr, Symbolic::Real(res.clone()));
         }
         self.wrap_if_literal(expr, res)
     }
@@ -640,7 +650,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_ureal().unwrap();
@@ -690,7 +700,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache.insert(expr, Symbolic::UReal(res.clone()));
+            self.cache().insert(expr, Symbolic::UReal(res.clone()));
         }
 
         self.wrap_if_literal(expr, res)
@@ -793,7 +803,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
     pub fn t_uninterpreted(&mut self, expr: &Expr) -> Dynamic<'ctx> {
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_uninterpreted().unwrap();
@@ -827,7 +837,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache
+            self.cache()
                 .insert(expr, Symbolic::Uninterpreted(res.clone()));
         }
         self.wrap_if_literal(expr, res)
@@ -835,7 +845,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
     pub fn t_list(&mut self, expr: &Expr) -> List<'ctx> {
         if is_expr_worth_caching(expr)
-            && let Some(res) = self.cache.get(expr)
+            && let Some(res) = self.cache().get(expr)
         {
             tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
             return res.clone().into_list().unwrap();
@@ -863,7 +873,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             tracing::trace!(ref_count = Shared::ref_count(expr), "caching expr");
-            self.cache.insert(expr, Symbolic::List(res.clone()));
+            self.cache().insert(expr, Symbolic::List(res.clone()));
         }
         res
     }
@@ -915,39 +925,23 @@ fn is_expr_worth_caching(expr: &Expr) -> bool {
     Shared::ref_count(expr) > 2
 }
 
+/// Shared expression nodes translated under the bindings and literal markers of one scope.
+#[derive(Default)]
 struct TranslateCache<'ctx> {
-    cache: Vec<HashMap<CacheExpr, Symbolic<'ctx>>>,
+    entries: HashMap<CacheExpr, Symbolic<'ctx>>,
 }
 
 impl<'ctx> TranslateCache<'ctx> {
-    fn new() -> Self {
-        TranslateCache {
-            cache: vec![HashMap::new()],
-        }
-    }
-
-    fn push(&mut self) {
-        self.cache.push(HashMap::new());
-    }
-
-    fn pop(&mut self) {
-        self.cache.pop();
-    }
-
     fn insert(&mut self, expr: &Expr, value: Symbolic<'ctx>) {
-        let cache_expr = CacheExpr::new(expr.clone());
-        self.cache.last_mut().unwrap().insert(cache_expr, value);
+        self.entries.insert(CacheExpr::new(expr.clone()), value);
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
     }
 
     fn get(&self, expr: &Expr) -> Option<&Symbolic<'ctx>> {
-        self.cache.last().unwrap().get(CacheExpr::ref_cast(expr))
-    }
-
-    /// Clear all levels of the cache.
-    fn clear(&mut self) {
-        for cache in &mut self.cache {
-            cache.clear();
-        }
+        self.entries.get(CacheExpr::ref_cast(expr))
     }
 }
 
