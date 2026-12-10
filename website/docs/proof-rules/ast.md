@@ -54,6 +54,8 @@ The variant may increase on individual iterations, but its expected value after 
 For this expectation, the variant is treated as zero if the loop exits.
 The invariant $\mathtt{I}$ must hold before the loop and after each iteration.
 
+The [`@ast_sublevel` annotation](./ast-sublevel.md) allows a separate rank of type `UInt` to measure progress when the rank can increase in expectation.
+
 ### Formal Theorem
 
 Consider a loop `while G { Body }`.

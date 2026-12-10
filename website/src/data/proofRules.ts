@@ -31,7 +31,7 @@ const inductionCases: readonly BoundCase[] = [
   { fixedPoint: greatest.id, calculi: greatest.calculi, approximation: 'Under' },
 ];
 
-type RuleId = 'induction' | 'unroll' | 'omega' | 'ast' | 'past' | 'ost' | 'calls';
+type RuleId = 'induction' | 'unroll' | 'omega' | 'ast' | 'astSublevel' | 'past' | 'ost' | 'calls';
 
 export const PROOF_RULES: Record<RuleId, Rule> = {
   induction: {
@@ -56,6 +56,12 @@ export const PROOF_RULES: Record<RuleId, Rule> = {
     title: 'Almost-Sure Termination',
     href: '/docs/proof-rules/ast#new-proof-rule',
     annotations: ['@ast'],
+    cases: [{ fixedPoint: least.id, calculi: ['@wp'], approximation: 'Under' }],
+  },
+  astSublevel: {
+    title: 'Almost-Sure Termination via Sublevel Sets',
+    href: '/docs/proof-rules/ast-sublevel',
+    annotations: ['@ast_sublevel'],
     cases: [{ fixedPoint: least.id, calculi: ['@wp'], approximation: 'Under' }],
   },
   past: {

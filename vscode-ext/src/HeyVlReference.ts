@@ -467,6 +467,15 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
             "- `decrease(v)`: the size of the decrease required for progress.",
         documentation: `${docs}proof-rules/ast/#new-proof-rule`,
     },
+    "@ast_sublevel": {
+        title: "@ast_sublevel(I, V, U, r, prob, bound) — almost-sure termination",
+        description: "Proves that a loop with a loop-free body terminates with probability one from states satisfying the invariant `I`, using a potential `V` and a separate rank `U: UInt`.",
+        details: "The expected potential after an iteration, counting zero on exit, must be at most its starting value. " +
+            "For every threshold `r`, whenever the loop is active and `V <= r`, the rank must be at most `bound` and the probability of exit or a strict decrease in `U` must be at least `prob > 0`.\n\n" +
+            "The logical variable `r` is in scope in `prob` and `bound`. " +
+            "Both expressions may also use variables unchanged by the loop.",
+        documentation: `${docs}proof-rules/ast-sublevel/#usage`,
+    },
     flip: {
         title: "flip(p) — Bernoulli sampling",
         description: "Returns `true` with probability `p`, `false` with probability `1 - p`; requires `0 <= p && p <= 1`.",

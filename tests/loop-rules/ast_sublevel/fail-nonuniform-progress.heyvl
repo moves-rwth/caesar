@@ -1,0 +1,21 @@
+// RUN: bash -c '@caesar verify @file 2>&1 | grep -q "progress_condition_0: Counter-example"'
+
+// Each iteration has a positive chance of exit, but these probabilities halve on successive iterations.
+// The proposed probability bound works at r = x and fails on the whole sublevel x <= 1.
+@wp
+proc shrinking_exit_probability() -> ()
+    pre 1
+    post 1
+{
+    var active: Bool = true
+    var x: UReal = 0.5
+    @ast_sublevel(0.5 <= x && x < 1, x, 1, r, ite(r < 1, 1 - r, 1), 1)
+    while active {
+        var stop: Bool = flip(1 - x)
+        if stop {
+            active = false
+        } else {
+            x = (1 + x) / 2
+        }
+    }
+}

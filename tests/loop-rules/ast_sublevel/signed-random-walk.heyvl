@@ -1,0 +1,23 @@
+// RUN: @caesar verify @file --quantifier-instantiation e-matching --timeout 10
+
+domain Absolute {
+    func abs_int(x: Int): UInt =
+        ite(x == 0, 0, 1 + abs_int(ite(x > 0, x - 1, x + 1)))
+}
+
+@wp
+proc signed_random_walk(initial: Int) -> (x: Int)
+    pre 1
+    post [x == 0]
+{
+    x = initial
+    @ast_sublevel(true, abs_int(x), abs_int(x), r, 0.5, r)
+    while x != 0 {
+        var right: Bool = flip(0.5)
+        if right {
+            x = x + 1
+        } else {
+            x = x - 1
+        }
+    }
+}

@@ -1,0 +1,25 @@
+// RUN: @caesar verify @file --werr
+
+@wp
+proc random_walk(start: UInt) -> (x: UInt)
+    pre 1
+    post [x == 0]
+{
+    x = start
+    @ast_sublevel(
+        true,   // invariant I
+        x,      // potential V
+        x * x,  // rank U
+        r,      // sublevel threshold r
+        0.5,    // prob: lower bound on the chance of progress
+        r * r   // bound: upper bound on the rank
+    )
+    while x > 0 {
+        var toward_origin: Bool = flip(0.5)
+        if toward_origin {
+            x = x - 1
+        } else {
+            x = x + 1
+        }
+    }
+}

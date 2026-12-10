@@ -1,0 +1,18 @@
+// RUN: @caesar verify @file --werr
+
+@wp
+proc reset_countdown(n: UInt) -> (x: UInt)
+    pre 1
+    post [x == 0]
+{
+    x = n
+    @ast_sublevel(x <= n, 1, x, r, 0.5, n)
+    while x > 0 {
+        var down: Bool = flip(0.5)
+        if down {
+            x = x - 1
+        } else {
+            x = n
+        }
+    }
+}

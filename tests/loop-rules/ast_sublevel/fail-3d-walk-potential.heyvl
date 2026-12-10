@@ -1,0 +1,29 @@
+// RUN: bash -c '@caesar verify @file 2>&1 | grep -q "V_awp_superinvariant_0: Counter-example"'
+
+// Each counter is the absolute value of one coordinate of the simple symmetric walk on the integer lattice.
+// On the selected axis, the magnitude moves up or down with equal probability, and always increases from zero.
+// From (1,0,0) the next Manhattan distance has expectation 5/3, which refutes this potential.
+@wp
+proc spatial_walk() -> (x: UInt, y: UInt, z: UInt)
+    pre 1
+    post [x == 0 && y == 0 && z == 0]
+{
+    x = 1
+    y = 0
+    z = 0
+    @ast_sublevel(true, x + y + z, x + y + z, r, 1/6, r)
+    while x + y + z > 0 {
+        var x_axis: Bool = flip(1/3)
+        var y_axis: Bool = flip(0.5)
+        var up: Bool = flip(0.5)
+        if x_axis {
+            x = ite(x == 0 || up, x + 1, x - 1)
+        } else {
+            if y_axis {
+                y = ite(y == 0 || up, y + 1, y - 1)
+            } else {
+                z = ite(z == 0 || up, z + 1, z - 1)
+            }
+        }
+    }
+}

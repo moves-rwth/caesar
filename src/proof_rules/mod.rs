@@ -7,7 +7,9 @@ pub mod negations;
 pub use induction::*;
 mod unroll;
 pub use unroll::*;
+mod ast_sublevel;
 mod mciver_ast;
+mod source_checks;
 use mciver_ast::*;
 mod omega;
 use omega::*;
@@ -165,6 +167,10 @@ pub fn init_encodings(files: &mut Files, tcx: &mut TyCtx) {
 
     let ast = AnnotationKind::Encoding(Rc::new(ASTAnnotation::new(tcx, files)));
     tcx.declare_global(DeclKind::AnnotationDecl(ast));
+
+    let sublevel =
+        AnnotationKind::Encoding(Rc::new(ast_sublevel::AstSublevelAnnotation::new(files)));
+    tcx.declare_global(DeclKind::AnnotationDecl(sublevel));
 }
 
 /// A struct to keep track of current procedure context when visiting the body of a procedure with a ['VisitorMut'].
