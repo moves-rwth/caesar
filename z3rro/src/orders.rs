@@ -15,9 +15,9 @@ use z3::ast::{Ast, Bool, Int, Real};
 
 use super::{
     SmtBranch,
-    scope::{SmtFresh, SmtScope, SmtSkolem},
+    scope::{SmtBinder, SmtFresh, SmtScope},
 };
-use crate::{Factory, SmtFactory, SmtInvariant, quantifiers::QuantifierMeta};
+use crate::{Factory, SmtFactory, SmtInvariant, quantifiers::QuantifierType};
 
 /// The different ordering relations. It's like [`std::cmp::Ordering`], but with
 /// more options to allow for more specialization.
@@ -193,131 +193,46 @@ pub trait SmtGodel<'ctx>: SmtLattice<'ctx> + SmtBranch<'ctx> {
     }
 }
 
-/// The variables relevant while encoding one extremum.
-///
-/// For `inf q. E(x, q)` inside `forall x`, the extremum binds `q` and its witness is `extremum(x)`.
-#[derive(Clone)]
-pub struct SmtExtremumVars<'ctx> {
-    /// The variables introduced by the extremum itself.
-    pub quantified: SmtScope<'ctx>,
-    /// The already-bound outer variables that the extremum witness may depend on.
-    pub skolem_args: SmtScope<'ctx>,
-}
-
 /// SMT encoding for a complete lattice.
 ///
 /// Although all functions have a default implementation, it is an unchecked
 /// invariant that all subsets of this type have an infimum and supremum. If
 /// that's not the case, any generated implementation will be unsound.
-pub trait SmtCompleteLattice<'ctx>: SmtSkolem<'ctx> + SmtLattice<'ctx> {
-    /// Return `extremum(args)` for `inf q. self(args, q)` and append its defining axioms to `axioms`.
+pub trait SmtCompleteLattice<'ctx>: SmtFresh<'ctx> + SmtLattice<'ctx> {
+    /// Return a fresh value in `enclosing` constrained to be the greatest lower bound of `self` over `quantified`.
     ///
-    /// - `forall args, q. extremum(args) <= self(args, q)`
-    /// - `forall args, candidate. (forall q. candidate <= self(args, q)) -> candidate <= extremum(args)`
-    ///
-    /// Each quantifier ranges over values satisfying the type constraints of its variables.
-    /// If the result type has an invariant, the axioms also include `forall args. inv(extremum(args))`.
-    fn infimum(
-        &self,
-        vars: SmtExtremumVars<'ctx>,
-        meta: QuantifierMeta<'ctx>,
-        axioms: &mut impl Extend<Bool<'ctx>>,
-    ) -> Self {
+    /// For `inf x. E(x)`, `quantified` binds `x` and `self` is the translated body `E(x)`.
+    /// The two formulas added to `enclosing.constraints` are `∀ x. extremum ≤ E(x)` and `∀ candidate. (∀ x. candidate ≤ E(x)) ⇒ candidate ≤ extremum`.
+    fn infimum(&self, quantified: &SmtBinder<'ctx>, enclosing: &mut SmtScope<'ctx>) -> Self {
         let factory = self.factory();
-        let SmtExtremumVars {
-            quantified: q_scope,
-            skolem_args: args_scope,
-        } = vars;
-        let mut pointwise_glb_scope = args_scope.clone();
+        let extremum = Self::fresh(&factory, enclosing, "extremum");
+        let is_bound = |value: &Self, variant| {
+            quantified.quantify(
+                QuantifierType::Forall,
+                &quantified.meta.variant(Cow::Borrowed(variant)),
+                &value.smt_le(self),
+            )
+        };
 
-        // `extremum(args)`
-        let extremum = Self::fresh_skolem(&factory, &args_scope, "extremum");
-        if let Some(invariant) = extremum.smt_invariant() {
-            // `forall args. inv(extremum(args))`
-            axioms.extend([extremum_invariant_axiom(&args_scope, &meta, &invariant)]);
-        }
-
-        // `forall args, q. extremum(args) <= self(args, q)`
-        let lower_bound = extremum_lower_bound_axiom(&args_scope, &q_scope, &meta, &extremum, self);
-
-        // pointwise lower-bound candidate.
-        let pointwise_candidate = Self::fresh(&factory, &mut pointwise_glb_scope, "bound");
-        // `forall args, candidate. (forall q. candidate <= self(args, q)) -> candidate <= extremum(args)`
-        let greatest_lower_bound = extremum_glb_axiom(
-            &pointwise_glb_scope,
-            &q_scope,
-            &meta,
-            &pointwise_candidate,
-            self,
-            &extremum,
-        );
-
-        axioms.extend([lower_bound, greatest_lower_bound]);
+        // the opposite lattice reverses both comparisons when computing a supremum.
+        enclosing.add_constraint(&is_bound(&extremum, "is_bound"));
+        let mut candidates = SmtScope::new();
+        let candidate = Self::fresh(&factory, &mut candidates, "bound");
+        let candidate_is_bound = is_bound(&candidate, "is_other_bound");
+        let is_extremum = candidate_is_bound.implies(&candidate.smt_le(&extremum));
+        let meta = quantified
+            .meta
+            .variant_without_patterns(Cow::Borrowed("is_extremum"));
+        enclosing.add_constraint(&candidates.forall(&meta, &is_extremum));
         extremum
     }
 
-    /// Return a term representing `sup q. self(args, q)`.
+    /// Bind the supremum using the infimum in the opposite lattice.
     ///
-    /// This is encoded by dualizing [`SmtCompleteLattice::infimum`]:
-    /// - `forall args, q. self(args, q) <= sup(args)`
-    /// - `forall args, other. (forall q. self(args, q) <= other) -> sup(args) <= other`
-    fn supremum(
-        &self,
-        vars: SmtExtremumVars<'ctx>,
-        meta: QuantifierMeta<'ctx>,
-        axioms: &mut impl Extend<Bool<'ctx>>,
-    ) -> Self {
-        Opp::with_opp(self, |a| a.infimum(vars, meta, axioms))
+    /// For `sup x. E(x)`, the two formulas added to `enclosing.constraints` are `∀ x. E(x) ≤ extremum` and `∀ candidate. (∀ x. E(x) ≤ candidate) ⇒ extremum ≤ candidate`.
+    fn supremum(&self, quantified: &SmtBinder<'ctx>, enclosing: &mut SmtScope<'ctx>) -> Self {
+        Opp::with_opp(self, |a| a.infimum(quantified, enclosing))
     }
-}
-
-/// `forall args. inv(extremum(args))`.
-fn extremum_invariant_axiom<'ctx>(
-    args_scope: &SmtScope<'ctx>,
-    meta: &QuantifierMeta<'ctx>,
-    invariant: &Bool<'ctx>,
-) -> Bool<'ctx> {
-    args_scope.forall(
-        &meta.variant_without_patterns(Cow::Borrowed("extremum_invariant")),
-        invariant,
-    )
-}
-
-/// `forall args, q. extremum(args) <= body(args, q)`.
-fn extremum_lower_bound_axiom<'ctx, T: SmtPartialOrd<'ctx>>(
-    args_scope: &SmtScope<'ctx>,
-    q_scope: &SmtScope<'ctx>,
-    meta: &QuantifierMeta<'ctx>,
-    extremum: &T,
-    body: &T,
-) -> Bool<'ctx> {
-    let for_all_q = q_scope.forall(
-        &meta.variant(Cow::Borrowed("extremum_lower_bound_inner")),
-        &extremum.smt_le(body),
-    );
-    args_scope.forall(
-        &meta.variant_without_patterns(Cow::Borrowed("extremum_lower_bound_outer")),
-        &for_all_q,
-    )
-}
-
-/// `forall args, candidate. (forall q. candidate <= body(args, q)) -> candidate <= extremum(args)`.
-fn extremum_glb_axiom<'ctx, T: SmtPartialOrd<'ctx>>(
-    pointwise_glb_scope: &SmtScope<'ctx>,
-    q_scope: &SmtScope<'ctx>,
-    meta: &QuantifierMeta<'ctx>,
-    pointwise_candidate: &T,
-    body: &T,
-    extremum: &T,
-) -> Bool<'ctx> {
-    let candidate_is_lower_bound = q_scope.forall(
-        &meta.variant(Cow::Borrowed("extremum_glb_inner")),
-        &pointwise_candidate.smt_le(body),
-    );
-    pointwise_glb_scope.forall(
-        &meta.variant_without_patterns(Cow::Borrowed("extremum_glb_outer")),
-        &candidate_is_lower_bound.implies(&pointwise_candidate.smt_le(extremum)),
-    )
 }
 
 impl<'ctx> SmtCompleteLattice<'ctx> for Bool<'ctx> {}
@@ -359,12 +274,6 @@ impl<'ctx, L: SmtInvariant<'ctx>> SmtInvariant<'ctx> for Opp<L> {
 impl<'ctx, L: SmtFresh<'ctx>> SmtFresh<'ctx> for Opp<L> {
     fn allocate(factory: &Factory<'ctx, Self>, scope: &mut SmtScope<'ctx>, prefix: &str) -> Self {
         Opp(L::allocate(factory, scope, prefix))
-    }
-}
-
-impl<'ctx, L: SmtSkolem<'ctx>> SmtSkolem<'ctx> for Opp<L> {
-    fn allocate_skolem(factory: &Factory<'ctx, Self>, args: &SmtScope<'ctx>, prefix: &str) -> Self {
-        Opp(L::allocate_skolem(factory, args, prefix))
     }
 }
 
@@ -412,23 +321,14 @@ mod test {
         test::test_prove,
     };
 
-    use super::{SmtCompleteLattice, SmtExtremumVars};
+    use super::{SmtBinder, SmtCompleteLattice};
 
-    fn inf<'ctx>(
-        expr: &Bool<'ctx>,
-        quantified: SmtScope<'ctx>,
-        skolem_args: SmtScope<'ctx>,
-        qid: &'static str,
-        scope: &mut SmtScope<'ctx>,
-    ) -> Bool<'ctx> {
-        expr.infimum(
-            SmtExtremumVars {
-                quantified,
-                skolem_args,
-            },
-            QuantifierMeta::new(qid),
-            scope,
-        )
+    fn binder<'ctx>(variables: SmtScope<'ctx>, name: &str) -> SmtBinder<'ctx> {
+        SmtBinder {
+            variables,
+            locals: SmtScope::new(),
+            meta: QuantifierMeta::new(name),
+        }
     }
 
     /// This is a smoke test to check that the infimum over Bools actually
@@ -438,17 +338,10 @@ mod test {
     #[test]
     fn test_inf() {
         test_prove(|ctx, scope| {
-            let x = Int::fresh(&ctx, scope, "x");
+            let mut variables = SmtScope::new();
+            let x = Int::fresh(&ctx, &mut variables, "x");
             let x_is_5 = x._eq(&Int::from_u64(ctx, 5));
-            let meta = QuantifierMeta::new("test_inf");
-            let inf = x_is_5.infimum(
-                SmtExtremumVars {
-                    quantified: scope.clone(),
-                    skolem_args: SmtScope::new(),
-                },
-                meta,
-                scope,
-            );
+            let inf = x_is_5.infimum(&binder(variables, "test_inf"), scope);
             inf.not()
         });
     }
@@ -466,20 +359,16 @@ mod test {
 
             let body = z.implies(&x._eq(&z).implies(&y.not().implies(&x)));
 
-            // inf x. inf y. (z -> (x = z -> (!y -> x)))
-            let nested = inf(
-                &inf(&body, ys.clone(), xs.clone(), "inner", scope),
-                xs.clone(),
-                SmtScope::new(),
-                "outer",
-                scope,
-            );
-
-            let mut xys = xs;
+            let mut xys = xs.clone();
             xys.append(&ys);
-            // inf x, y. (z -> (x = z -> (!y -> x)))
-            let joint = inf(&body, xys, SmtScope::new(), "joint", scope);
+            let mut xs = binder(xs, "outer");
 
+            // inf x. inf y. (z -> (x = z -> (!y -> x)))
+            let inner = body.infimum(&binder(ys, "inner"), &mut xs.locals);
+            let nested = inner.infimum(&xs, scope);
+
+            // inf x, y. (z -> (x = z -> (!y -> x)))
+            let joint = body.infimum(&binder(xys, "joint"), scope);
             nested.iff(&joint)
         });
     }

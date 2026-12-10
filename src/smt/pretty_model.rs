@@ -7,7 +7,7 @@ use z3rro::model::{InstrumentedModel, ModelConsistency, SmtEval, SmtEvalError};
 
 use crate::{
     ast::{
-        ExprBuilder, Files, Ident, Span, VarKind,
+        Expr, ExprBuilder, Files, Ident, Span, VarKind,
         decl::{DeclKind, DeclKindName},
     },
     driver::quant_proof::QuantVcProveTask,
@@ -78,8 +78,7 @@ pub fn pretty_vc_value<'smt, 'ctx>(
             expr = builder.subst_by(expr, force_enabled.iter().copied(), |_| enabled.clone());
             apply_subst(translate.ctx.tcx(), &mut expr, &LimitsRef::new(None, None)).unwrap();
         }
-        let value = translate.t_symbolic(&expr);
-        pretty_eval_result(value.eval_for_display(translate.ctx, model))
+        pretty_eval_result(eval_expr_for_display(translate, &expr, model))
     };
     let num_sliced_stmts = slice_model.count_sliced_stmts();
     let pre = if num_sliced_stmts == 0 {
@@ -93,7 +92,7 @@ pub fn pretty_vc_value<'smt, 'ctx>(
         pre_quantity(&original_flags)
     };
     let mut lines = vec![
-        Doc::text("the pre-quantity evaluated to:").append(Doc::hardline().append(pre).nest(4))
+        Doc::text("the pre-quantity evaluated to:").append(Doc::hardline().append(pre).nest(4)),
     ];
 
     if num_sliced_stmts > 0 {
@@ -164,13 +163,27 @@ pub fn pretty_globals<'smt, 'ctx>(
     }
 }
 
+/// Display the value of an expression whose free variables are interpreted by `model`.
+pub fn eval_expr_for_display<'ctx>(
+    translate: &mut TranslateExprs<'_, 'ctx>,
+    expr: &Expr,
+    model: &InstrumentedModel<'ctx>,
+) -> Result<String, SmtEvalError> {
+    let value = translate.translate_symbolic(expr);
+    if value.locals.is_empty() {
+        value.term.eval_for_display(translate.ctx, model)
+    } else {
+        // model completion would assign arbitrary values to these freshly translated locals.
+        Ok(format!("{expr} (symbolic HeyVL expression)"))
+    }
+}
+
 pub fn pretty_var_value<'smt, 'ctx>(
     translate: &mut TranslateExprs<'smt, 'ctx>,
     ident: Ident,
     model: &InstrumentedModel<'ctx>,
 ) -> String {
-    let builder = ExprBuilder::new(Span::dummy_span());
-    let symbolic = translate.t_symbolic(&builder.var(ident, translate.ctx.tcx));
+    let symbolic = translate.variable(ident);
 
     // atomically evaluate the value in the model, so that if an error occurs
     // the accessed variables will still show up in the "unaccessed" block later

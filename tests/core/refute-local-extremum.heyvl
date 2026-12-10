@@ -1,0 +1,6 @@
+// RUN: bash -c '"@caesar" verify "@file" --no-qelim --no-boolify --no-slice-error --timeout 5 2>&1 | awk "/Counter-example to property found/ {refuted = 1} /p: false/ {input = 1} {print} END {exit !refuted || !input}"'
+
+proc free_input(p: Bool) -> ()
+    pre 1
+    post (sup x: Bool. [p && x])
+{}

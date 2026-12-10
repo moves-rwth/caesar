@@ -133,14 +133,10 @@ impl<'ctx> SmtCtx<'ctx> {
                     }
                     DomainSpec::Axiom(axiom) => {
                         // TODO: use the HeyVL axiom name as the SMT quantifier identifier?
-                        // an axiom containing an infimum or supremum needs the definitions of its extremum witnesses as well as the translated formula.
-                        translate_in(self, &VariableBindings::default(), &axiom.borrow().axiom).map(
-                            |formula| {
-                                let mut axioms = formula.definitions;
-                                axioms.push(formula.term.into_bool().unwrap());
-                                axioms
-                            },
-                        )
+                        translate_in(self, &VariableBindings::default(), |t| {
+                            t.translate_bool(&axiom.borrow().axiom)
+                        })
+                        .map(|formula| vec![formula.exists_locals()])
                     }
                 }
                 .unwrap_or_else(|error| {

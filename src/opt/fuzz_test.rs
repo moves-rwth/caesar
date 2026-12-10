@@ -205,7 +205,7 @@ fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
         DepConfig::All,
     );
     let mut translate = TranslateExprs::new(&smt_ctx);
-    let eq_expr_z3 = translate.t_bool(&eq_expr);
+    let eq_expr_z3 = translate.translate_bool(&eq_expr).forall_locals();
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
     prover.add_assumptions(translate.assumptions());
     prover.add_provable(&eq_expr_z3);

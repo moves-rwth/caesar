@@ -286,7 +286,7 @@ impl<'ctx> SmtVcProveTask<'ctx> {
             translate.set_literal_exprs(literal_exprs);
         }
 
-        let bool_vc = translate.t_bool(&task.vc);
+        let bool_vc = translate.translate_bool(&task.vc).forall_locals();
 
         if translate.ctx.lit_wrap {
             translate.set_literal_exprs(Default::default());

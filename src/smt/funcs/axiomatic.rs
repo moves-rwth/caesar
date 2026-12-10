@@ -1,5 +1,5 @@
 use z3::ast::Bool;
-use z3rro::quantifiers::Weight;
+use z3rro::quantifiers::QuantifierMeta;
 
 use crate::{
     ast::{DeclRef, Expr, FuncDecl},
@@ -155,21 +155,17 @@ impl AxiomaticFunctionEncoder {
     ) -> Result<Vec<Bool<'ctx>>, TranslationError> {
         let app = mk_call_expr(ctx.tcx, func);
 
-        let app_translated = translate_in(ctx, parameters, &app)?;
-        let body_translated = translate_in(ctx, parameters, body)?;
+        let app_translated = translate_in(ctx, parameters, |t| t.translate_symbolic(&app))?;
+        let body_translated = translate_in(ctx, parameters, |t| t.translate_symbolic(body))?;
 
-        let mut scope = parameters.smt_scope(ctx);
-        if self.partial_encoding == PartialEncoding::StrengthenToTotal {
-            scope.clear_constraints();
-        }
         Ok(translate_equational_axiom(
             ctx,
             self.axiom_instantiation,
-            &scope,
+            parameters.smt_scope(ctx),
+            self.partial_encoding,
             app_translated,
             body_translated,
-            &format!("{}(definitional)", func.name),
-            Weight::DEFAULT,
+            QuantifierMeta::new(format!("{}(definitional)", func.name)),
         ))
     }
 }

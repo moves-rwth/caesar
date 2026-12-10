@@ -15,7 +15,6 @@ use z3rro::{
 };
 
 use crate::{
-    ast::{ExprBuilder, Span},
     resource_limits::{LimitError, LimitsRef},
     slicing::{
         model::{SliceMode, SliceModel},
@@ -69,15 +68,13 @@ pub struct SmtSliceStmts<'ctx> {
 
 impl<'ctx> SmtSliceStmts<'ctx> {
     fn new<'smt>(slice_stmts: SliceStmts, translate: &mut TranslateExprs<'smt, 'ctx>) -> Self {
-        let builder = ExprBuilder::new(Span::dummy_span());
-
         // retrieve the Bool SMT variable from the translator for each
         // statement. they were already created when we translated the VC.
         let stmts: Vec<(SliceStmt, Bool<'_>)> = slice_stmts
             .stmts
             .into_iter()
             .map(|stmt| {
-                let z3_var = translate.t_bool(&builder.var(stmt.ident, translate.ctx.tcx()));
+                let z3_var = translate.variable(stmt.ident).into_bool().unwrap();
                 (stmt, z3_var)
             })
             .collect();
@@ -88,7 +85,7 @@ impl<'ctx> SmtSliceStmts<'ctx> {
             &slice_stmts
                 .constraints
                 .iter()
-                .map(|constraint| translate.t_bool(constraint))
+                .map(|constraint| translate.translate_bool(constraint).exists_locals())
                 .collect::<Vec<_>>(),
         );
 
