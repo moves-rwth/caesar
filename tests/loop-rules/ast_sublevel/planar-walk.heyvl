@@ -1,0 +1,62 @@
+// RUN: @caesar verify @file --quantifier-instantiation e-matching --timeout 10
+
+// The signed planar walk stops at the origin (Majumdar and Sathiyanarayana, Example 3.5).
+// This certificate uses ln(64 (2 (x² + y²) − 1)) off the origin and zero at the origin.
+domain Arithmetic {
+    func abs_int(x: Int): UInt
+    axiom absolute_value forall x: Int @trigger(abs_int(x)).
+        abs_int(x) == ite(x >= 0, x, 0 - x)
+
+    // On positive integers ln is the natural logarithm, and exp_ceiling(r) = ⌈exp(r)⌉.
+    func ln(u: Int): UReal
+    func exp_ceiling(r: UReal): UInt
+    axiom log_one ln(1) == 0
+    axiom inverse_bound forall u: Int, r: UReal @trigger(ln(u), exp_ceiling(r)).
+        (1 <= u && ln(u) <= r) ==> (u <= exp_ceiling(r))
+
+    func positive(a: Int, b: Int, c: Int, d: Int, z: Int, k: Int): Bool =
+        a >= 1 && b >= 1 && c >= 1 && d >= 1 && z >= 1 && k >= 1
+
+    // Each sufficient condition gives (ab)(cd) ≤ z⁴, the first by the arithmetic-geometric mean inequality.
+    // Taking logarithms then bounds the sum of the four logarithms.
+    axiom log_mean forall a: Int, b: Int, c: Int, d: Int, z: Int, k: Int
+        @trigger(positive(a, b, c, d, z, k)).
+        (positive(a, b, c, d, z, k) && (
+            a * b + c * d <= 2 * z * z ||
+            (k * a * b <= z * z && c * d <= k * z * z) ||
+            (k * c * d <= z * z && a * b <= k * z * z)
+        )) ==> (ln(a) + ln(b) + ln(c) + ln(d) <= 4 * ln(z))
+}
+
+domain PlanarWalk {
+    func weight(x: Int, y: Int): Int =
+        ite(x == 0 && y == 0, 1, 64 * (2 * (x * x + y * y) - 1))
+
+    // At active states outside the four neighbors of the origin, the two opposite-step products sum to twice the squared central weight.
+    // At a neighbor the products are 448 and 192², with 9·448 ≤ 64² and 192² = 9·64².
+    func log_arguments(x: Int, y: Int): Bool =
+        positive(weight(x + 1, y), weight(x - 1, y), weight(x, y + 1), weight(x, y - 1),
+                 weight(x, y), 9)
+}
+
+@wp
+proc planar_random_walk(ix: Int, iy: Int) -> (x: Int, y: Int)
+    pre 1
+    post [x == 0 && y == 0]
+{
+    x = ix
+    y = iy
+    @ast_sublevel(
+        log_arguments(x, y), ln(weight(x, y)), abs_int(x) + abs_int(y),
+        r, 0.25, exp_ceiling(r)
+    )
+    while x != 0 || y != 0 {
+        var axis: Bool = flip(0.5)
+        var direction: Bool = flip(0.5)
+        if axis {
+            if direction { x = x + 1 } else { x = x - 1 }
+        } else {
+            if direction { y = y + 1 } else { y = y - 1 }
+        }
+    }
+}

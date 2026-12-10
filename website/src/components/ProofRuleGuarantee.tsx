@@ -14,6 +14,7 @@ const bodyRequirements = {
   unroll: compatibleBody,
   omega: compatibleBody,
   ast: { label: <TokExact />, href: '#soundness' },
+  astSublevel: { label: <TokExact />, href: '#loop-body' },
   ost: { label: <TokExact />, href: '#soundness' },
   past: { label: 'Loop-free, probabilistic', href: '#formal-theorem' },
 };

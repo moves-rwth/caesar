@@ -10,15 +10,11 @@
 
 use std::{any::Any, fmt};
 
-use ariadne::ReportKind;
-
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
-        Files, Ident, Label, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
-        TyKind, UnOpKind, VarDecl, VarKind,
-        util::VariableCollector,
-        visit::{VisitorMut, walk_expr, walk_stmt},
+        Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
+        UnOpKind, VarDecl, VarKind, util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -131,36 +127,29 @@ impl Encoding for ASTAnnotation {
         args: &[Expr],
         inner_stmt: &Stmt,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
-        let mut validator = AstBodyValidator {
-            tcx,
-            annotation_name: self.name(),
-            call_span,
-            diagnostics: vec![],
+        use super::source_checks::{SourceCheck::*, check_bound_variables, check_loop_source};
+        let [_, _, free_var, prob, decrease] = args else {
+            unreachable!()
         };
-        if matches!(inner_stmt.node, StmtKind::While(_, _)) {
-            validator.visit_stmt(&mut inner_stmt.clone())?;
-            let [_, _, free_var, prob, decrease] = args else {
-                unreachable!()
-            };
-            let ExprKind::Var(free_var) = &free_var.kind else {
-                unreachable!("free variable has been resolved");
-            };
-            let modified = VariableCollector::from_stmt(inner_stmt);
-            for (name, expr) in [("prob", prob), ("decrease", decrease)] {
-                for variable in VariableCollector::from_expr(expr).used_variables {
-                    if variable != *free_var && modified.modified_variables.contains(&variable) {
-                        return Err(AnnotationError::WrongArgument {
-                            span: call_span,
-                            arg: expr.clone(),
-                            message: format!(
-                                "`{name}` must not depend on loop-modified variable `{variable}`."
-                            ),
-                        });
-                    }
-                }
-            }
-        }
-        Ok(validator.diagnostics)
+        let diagnostics = check_loop_source(
+            tcx,
+            self.name(),
+            call_span,
+            inner_stmt,
+            &[
+                DemonicChoiceOnly,
+                InitializedLocals,
+                NoProcedureCalls,
+                WarnInfiniteHavoc,
+            ],
+        )?;
+        check_bound_variables(
+            call_span,
+            inner_stmt,
+            free_var,
+            &[("prob", prob), ("decrease", decrease)],
+        )?;
+        Ok(diagnostics)
     }
 
     fn get_approximation(
@@ -542,111 +531,5 @@ impl AstEncoding<'_> {
         };
 
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
-    }
-}
-
-/// Check that loop bodies use only demonic nondeterminism.
-struct AstBodyValidator<'tcx> {
-    tcx: &'tcx TyCtx,
-    annotation_name: Ident,
-    call_span: Span,
-    diagnostics: Vec<Diagnostic>,
-}
-
-impl AstBodyValidator<'_> {
-    fn unsupported(
-        &self,
-        statement_span: Span,
-        message: &str,
-        note: Option<&'static str>,
-    ) -> AnnotationError {
-        AnnotationError::UnsupportedStatement {
-            span: self.call_span,
-            annotation_name: self.annotation_name,
-            statement_span,
-            message: message.to_owned(),
-            note,
-        }
-    }
-}
-
-impl VisitorMut for AstBodyValidator<'_> {
-    type Err = AnnotationError;
-
-    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
-        let choice_note = Some("Only probabilistic or demonic choices are allowed.");
-        let error = match &stmt.node {
-            StmtKind::Angelic(_, _) => Some(("Angelic choice is not allowed.", choice_note)),
-            StmtKind::Additive(_, _) => Some(("Additive choice is not allowed.", choice_note)),
-            StmtKind::Havoc(Direction::Up, _) => {
-                Some(("Angelic havoc is not allowed.", choice_note))
-            }
-            StmtKind::Havoc(Direction::Down, variables) => {
-                let labels: Vec<_> = variables
-                    .iter()
-                    .filter_map(|ident| {
-                        let decl = self.tcx.get(*ident).unwrap();
-                        let DeclKind::VarDecl(var) = decl.as_ref() else {
-                            unreachable!("havoc variables have been typechecked")
-                        };
-                        let ty = &var.borrow().ty;
-                        (*ty != TyKind::Bool).then(|| {
-                            Label::new(stmt.span).with_message(format!(
-                                "`{ident}` has type `{ty}`, which is not known to be finite."
-                            ))
-                        })
-                    })
-                    .collect();
-                if !labels.is_empty() {
-                    self.diagnostics.push(
-                        Diagnostic::new(ReportKind::Warning, stmt.span)
-                            .with_message("Havoc domain may be infinite")
-                            .with_labels(labels)
-                            .with_note("`@ast` requires finite nondeterminism."),
-                    );
-                }
-                None
-            }
-            StmtKind::Var(_, None) => Some((
-                "Loop-local variables must be initialized.",
-                Some("`@ast` requires explicit `havoc` for demonic nondeterminism."),
-            )),
-            _ => None,
-        };
-        if let Some((message, note)) = error {
-            return Err(self.unsupported(stmt.span, message, note));
-        }
-        walk_stmt(self, stmt)
-    }
-
-    fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &expr.kind
-            && matches!(
-                self.tcx.get(*ident).unwrap().as_ref(),
-                DeclKind::ProcDecl(_)
-            )
-        {
-            return Err(self.unsupported(expr.span, "Procedure calls are not allowed.", None));
-        }
-        walk_expr(self, expr)
-    }
-}
-
-/// Switch demonic choices to angelic choices for `awp`.
-struct AwpEncoder;
-
-impl VisitorMut for AwpEncoder {
-    type Err = ();
-
-    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
-        walk_stmt(self, stmt)?;
-        match &mut stmt.node {
-            StmtKind::Demonic(lhs, rhs) => {
-                stmt.node = StmtKind::Angelic(lhs.clone(), rhs.clone());
-            }
-            StmtKind::Havoc(direction @ Direction::Down, _) => *direction = Direction::Up,
-            _ => {}
-        }
-        Ok(())
     }
 }

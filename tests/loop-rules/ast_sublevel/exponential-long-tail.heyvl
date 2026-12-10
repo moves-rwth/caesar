@@ -1,0 +1,56 @@
+// RUN: @caesar verify @file --quantifier-instantiation e-matching --timeout 20
+
+// During growth, the source program replaces x by 2ˣ until a fair coin selects countdown.
+// Countdown then subtracts one per iteration, so a short growth phase can produce an enormous delay.
+// The ghost counter k records growth steps without affecting the source variables or coin outcomes.
+domain Tower {
+    // pow2(n) = 2ⁿ, with values 1, 2, 4, 8, …
+    func pow2(n: UInt): UInt = ite(n == 0, 1, 2 * pow2(n - 1))
+
+    // tower(0) = 2 and tower(k + 1) = 2 ^ tower(k), with values 2, 4, 16, 65536, …
+    // Thus k growth steps from x = 2 leave x = tower(k).
+    func tower(k: UInt): UInt = ite(k == 0, 2, pow2(tower(k - 1)))
+
+    // ceiling(r) = ⌈r⌉ turns a potential threshold into an integer tower index.
+    func ceiling(r: UReal): UInt
+
+    // The certificate uses two arithmetic facts about the ceiling and tower functions.
+    axiom ceiling_bound forall r: UReal @trigger(ceiling(r)). r <= ceiling(r)
+    axiom tower_monotone forall i: UInt, j: UInt @trigger(tower(i), tower(j)).
+        (i <= j) ==> (tower(i) <= tower(j))
+}
+
+// The rank counts down x, while the potential grows only with the number of growth steps.
+// While x > 0, V = k + 2 during growth and V = k + 1 during countdown.
+// The rank is U = x + [growth].
+// On V ≤ r, the invariant gives U ≤ tower(⌈r⌉) + 1, and progress has probability at least 1/2.
+@wp
+proc exponential_long_tail() -> (x: UInt)
+    pre 1
+    post [x == 0]
+{
+    x = 2
+    var growth: Bool = true
+    var k: UInt = 0
+    @ast_sublevel(
+        ite(growth, x == tower(k), x <= tower(k)),
+        ite(growth, k + 2, k + 1),
+        x + ite(growth, 1, 0),
+        r,
+        0.5,
+        tower(ceiling(r)) + 1
+    )
+    while x > 0 {
+        if growth {
+            var stop: Bool = flip(0.5)
+            if stop {
+                growth = false
+            } else {
+                x = pow2(x)
+                k = k + 1
+            }
+        } else {
+            x = x - 1
+        }
+    }
+}

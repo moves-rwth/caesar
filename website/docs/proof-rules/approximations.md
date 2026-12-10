@@ -415,7 +415,7 @@ For recursive calls, the [calculus restrictions](#what-is-checked) also apply.
 
 For loops, the loop-body approximation must be compatible with the chosen rule.
 For example, for k-Induction under <TokLFP />, the loop body must be <TokOver /> so the whole loop is <TokOver />.
-Additionally, the rules [Almost-Sure Termination Rule](./ast#new-proof-rule), [Positive Almost-Sure Termination Rule](./past#past-from-ranking-superinvariants), and [Optional Stopping Theorem](./ost) require the loop body to be <TokExact />.
+The [`@ast`](./ast#new-proof-rule), [`@ast_sublevel`](./ast-sublevel), [`@past`](./past#past-from-ranking-superinvariants), and [`@ost`](./ost) annotations require the loop body to be <TokExact />.
 
 ## What Is Checked By Caesar {#what-is-checked}
 

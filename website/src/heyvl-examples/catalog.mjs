@@ -36,6 +36,7 @@ export const topics = [
 
 export const techniques = [
   {id: 'ast', label: '@ast'},
+  {id: 'ast-sublevel', label: '@ast_sublevel'},
   {id: 'invariants', label: '@invariant'},
   {id: 'k-induction', label: '@k_induction'},
   {id: 'loop-free', label: 'Loop-free reasoning'},
@@ -91,6 +92,35 @@ export const examples = [
     variants: [
       variant('countdown', 'Countdown with a loop variant', 'tests/loop-rules/omega_invariants/classical-variant.heyvl', ['omega-invariants'], ['--werr']),
     ],
+  },
+  {
+    id: 'reset-countdown',
+    group: 'random-walks',
+    category: 'probabilistic',
+    title: 'Countdown with Resets',
+    summary: 'Prove that a counter eventually reaches zero even though a coin flip can reset it to its initial value.',
+    topics: ['ast'],
+    variants: [
+      variant('ast-sublevel', 'Countdown with resets', 'tests/loop-rules/ast_sublevel/reset-countdown.heyvl', ['ast-sublevel'], ['--werr']),
+    ],
+  },
+  {
+    id: 'symmetric-random-walk',
+    group: 'random-walks',
+    category: 'probabilistic',
+    title: 'One-Dimensional Random Walk',
+    summary: 'Prove that a fair walk reaches the origin using its distance as the potential and its squared distance as the rank.',
+    topics: ['ast'],
+    variants: [variant('square-rank', 'One-dimensional random walk', 'tests/loop-rules/ast_sublevel/random-walk-square-rank.heyvl', ['ast-sublevel'], ['--werr'])],
+  },
+  {
+    id: 'planar-random-walk',
+    group: 'random-walks',
+    category: 'probabilistic',
+    title: 'Planar Random Walk',
+    summary: 'Prove that a symmetric walk on the integer lattice reaches the origin with probability one.',
+    topics: ['ast', 'axioms'],
+    variants: [variant('ast-sublevel', 'Planar random walk', 'tests/loop-rules/ast_sublevel/planar-walk.heyvl', ['ast-sublevel'], [...eMatching, '--timeout', '10'])],
   },
   {
     id: 'geometric-loop',

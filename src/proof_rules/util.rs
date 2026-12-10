@@ -11,6 +11,7 @@ use crate::{
         Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
         TyKind, VarDecl, VarKind,
         util::{is_bot_lit, is_top_lit, remove_casts},
+        visit::{VisitorMut, walk_stmt},
     },
     opt::constfold::is_one_lit,
     slicing::{wrap_with_error_message, wrap_with_success_message},
@@ -362,4 +363,23 @@ pub fn params_from_idents(idents: Vec<Ident>, tcx: &TyCtx) -> Vec<Param> {
         }
     }
     buf
+}
+
+/// Switch demonic choices to angelic choices for `awp`.
+pub(super) struct AwpEncoder;
+
+impl VisitorMut for AwpEncoder {
+    type Err = ();
+
+    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
+        walk_stmt(self, stmt)?;
+        match &mut stmt.node {
+            StmtKind::Demonic(lhs, rhs) => {
+                stmt.node = StmtKind::Angelic(lhs.clone(), rhs.clone());
+            }
+            StmtKind::Havoc(direction @ Direction::Down, _) => *direction = Direction::Up,
+            _ => {}
+        }
+        Ok(())
+    }
 }
