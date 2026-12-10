@@ -14,7 +14,7 @@ use std::{any::Any, fmt, rc::Rc};
 use crate::{
     ast::{Expr, ExprBuilder, Ident, Span, TyKind},
     front::tycheck::{Tycheck, TycheckError},
-    smt::{symbolic::Symbolic, translate_exprs::TranslateExprs},
+    smt::{SmtCtx, symbolic::Symbolic},
 };
 
 pub trait ProcIntrin: fmt::Debug + Any {
@@ -42,9 +42,10 @@ pub trait FuncIntrin: fmt::Debug {
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError>;
 
-    fn translate_call<'smt, 'ctx>(
+    fn translate_call<'ctx>(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        args: &[Expr],
+        ctx: &SmtCtx<'ctx>,
+        return_ty: &TyKind,
+        args: &[Symbolic<'ctx>],
     ) -> Symbolic<'ctx>;
 }
