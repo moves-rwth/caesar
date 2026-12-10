@@ -59,30 +59,29 @@ impl VisitorMut for Relational {
 
 fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
     let builder = ExprBuilder::new(span);
-    let bool_ty = Some(TyKind::Bool);
 
     // First match on the upper expression (this is for lower bound proofs/down).
     match &upper.kind {
         _ if is_top_lit(upper) => return builder.bool_lit(true),
         // _ => is_bot_lit(&upper) => {
         //     let zero = builder.frac_lit(Zero::zero());
-        //     return builder.binary(BinOpKind::Eq, bool_ty, lower.clone(), zero);
+        //     return builder.eq(lower.clone(), zero);
         // }
         ExprKind::Binary(bin_op, lhs, rhs) => match bin_op.node {
             BinOpKind::Inf => {
                 let a = relational_leq(upper.span, lower, lhs);
                 let b = relational_leq(upper.span, lower, rhs);
-                return builder.binary(BinOpKind::And, bool_ty, a, b);
+                return builder.and(a, b);
             }
             BinOpKind::Sup => {
                 let a = relational_leq(upper.span, lower, lhs);
                 let b = relational_leq(upper.span, lower, rhs);
-                return builder.binary(BinOpKind::Or, bool_ty, a, b);
+                return builder.or(a, b);
             }
             BinOpKind::Impl => {
                 let a = relational_leq(upper.span, lower, rhs);
                 let b = relational_leq(upper.span, lhs, rhs);
-                return builder.binary(BinOpKind::Or, bool_ty, a, b);
+                return builder.or(a, b);
             }
             _ => {}
         },
@@ -109,29 +108,29 @@ fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
     match &lower.kind {
         // ExprKind::Lit(lit) if lit.is_top() => {
         //     let infty = builder.infinity_lit();
-        //     return builder.binary(BinOpKind::Eq, bool_ty, upper.clone(), infty);
+        //     return builder.eq(upper.clone(), infty);
         // },
         _ if is_bot_lit(lower) => return builder.bool_lit(true),
         ExprKind::Binary(bin_op, lhs, rhs) => match bin_op.node {
             BinOpKind::Inf => {
                 let a = relational_leq(lower.span, lhs, upper);
                 let b = relational_leq(lower.span, rhs, upper);
-                return builder.binary(BinOpKind::Or, bool_ty, a, b);
+                return builder.or(a, b);
             }
             BinOpKind::Sup => {
                 let a = relational_leq(lower.span, lhs, upper);
                 let b = relational_leq(lower.span, rhs, upper);
-                return builder.binary(BinOpKind::And, bool_ty, a, b);
+                return builder.and(a, b);
             }
             BinOpKind::CoImpl => {
                 let a = relational_leq(lower.span, rhs, upper);
                 let b = relational_leq(lower.span, rhs, lhs);
-                return builder.binary(BinOpKind::Or, bool_ty, a, b);
+                return builder.or(a, b);
             }
             BinOpKind::CoCompare => {
                 let a = relational_leq(lower.span, rhs, lhs);
                 let b = relational_leq(span, &builder.infinity_lit(), upper);
-                return builder.binary(BinOpKind::Or, bool_ty, a, b);
+                return builder.or(a, b);
             }
             _ => {}
         },
@@ -139,7 +138,7 @@ fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
     };
 
     // The default return value: Just a less-than-or-equal expression.
-    builder.binary(BinOpKind::Le, bool_ty, lower.clone(), upper.clone())
+    builder.le(lower.clone(), upper.clone())
 }
 
 #[cfg(test)]

@@ -20,8 +20,8 @@ use tracing::{Level, instrument};
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident,
-        Label, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, TyKind, VarKind,
+        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident, Label,
+        ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, TyKind, VarKind,
         visit::{VisitorMut, walk_proc, walk_stmt},
     },
     intrinsic::annotations::AnnotationKind,
@@ -343,12 +343,9 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 let rhs_slice_var = self.add_slice_stmt(rhs.span, effect);
 
                 // at least one of the two statements must always be enabled
-                self.slice_stmts.constraints.push(builder.binary(
-                    BinOpKind::Or,
-                    Some(TyKind::Bool),
-                    lhs_slice_var.clone(),
-                    rhs_slice_var.clone(),
-                ));
+                self.slice_stmts
+                    .constraints
+                    .push(builder.or(lhs_slice_var.clone(), rhs_slice_var.clone()));
 
                 lhs.node.insert(0, generate_slice_stmt(lhs_slice_var));
                 rhs.node.insert(0, generate_slice_stmt(rhs_slice_var));
@@ -392,12 +389,9 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 let rhs_slice_var = self.add_slice_stmt(rhs.span, effect);
 
                 // at least one of the two statements must always be enabled
-                self.slice_stmts.constraints.push(builder.binary(
-                    BinOpKind::Or,
-                    Some(TyKind::Bool),
-                    lhs_slice_var.clone(),
-                    rhs_slice_var.clone(),
-                ));
+                self.slice_stmts
+                    .constraints
+                    .push(builder.or(lhs_slice_var.clone(), rhs_slice_var.clone()));
 
                 lhs.node.insert(0, generate_slice_stmt(lhs_slice_var));
                 rhs.node.insert(0, generate_slice_stmt(rhs_slice_var));

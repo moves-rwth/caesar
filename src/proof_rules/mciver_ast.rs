@@ -14,7 +14,7 @@ use crate::{
     ast::{
         BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
         Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
-        UnOpKind, VarDecl, VarKind, util::VariableCollector, visit::VisitorMut,
+        VarDecl, VarKind, util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -234,8 +234,7 @@ impl Encoding for ASTAnnotation {
         let invariant_condition = encoding.encode_invariant();
         let variant_bound = encoding.encode_variant_bound(loop_guard);
         let progress_condition = encoding.encode_progress(loop_guard, loop_body);
-        let invariant_expr =
-            builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), invariant.clone());
+        let invariant_expr = builder.iverson(invariant.clone());
 
         Ok(GeneratedEncoding {
             block: Spanned::new(
@@ -299,28 +298,15 @@ impl AstEncoding<'_> {
         function_inputs.extend(function_variables.free_read_only());
 
         // ?(I && a <= b)
-        let pre = builder.unary(
-            UnOpKind::Embed,
-            Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::And,
-                Some(TyKind::Bool),
+        let pre = builder.embed(
+            TyKind::EUReal,
+            builder.and(
                 self.invariant.clone(),
-                builder.binary(
-                    BinOpKind::Le,
-                    Some(TyKind::Bool),
-                    a_expr.clone(),
-                    b_expr.clone(),
-                ),
+                builder.le(a_expr.clone(), b_expr.clone()),
             ),
         );
 
-        let positive_a = builder.binary(
-            BinOpKind::Gt,
-            Some(TyKind::Bool),
-            a_expr.clone(),
-            builder.cast(TyKind::UReal, builder.uint(0)),
-        );
+        let positive_a = builder.gt(a_expr.clone(), builder.zero_lit(&TyKind::UReal));
         let prob_a = builder.subst(self.prob.clone(), [(self.free_var, a_expr.clone())]);
         let prob_b = builder.subst(self.prob.clone(), [(self.free_var, b_expr.clone())]);
         let decrease_a = builder.subst(self.decrease.clone(), [(self.free_var, a_expr)]);
@@ -332,35 +318,17 @@ impl AstEncoding<'_> {
             outputs: vec![],
             spec: vec![
                 ProcSpec::Requires(pre.clone()),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Gt,
-                        Some(TyKind::Bool),
-                        prob_b.clone(),
-                        builder.cast(TyKind::UReal, builder.uint(0)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.gt(prob_b.clone(), builder.zero_lit(&TyKind::UReal)),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Impl,
-                        Some(TyKind::Bool),
-                        positive_a.clone(),
-                        builder.binary(BinOpKind::Le, Some(TyKind::Bool), prob_b, prob_a.clone()),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.implies(positive_a.clone(), builder.le(prob_b, prob_a.clone())),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Le,
-                        Some(TyKind::Bool),
-                        prob_a,
-                        builder.cast(TyKind::UReal, builder.uint(1)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.le(prob_a, builder.one_lit(&TyKind::UReal)),
                 )),
             ],
             body: Spanned::new(span, vec![]),
@@ -375,25 +343,13 @@ impl AstEncoding<'_> {
             outputs: vec![],
             spec: vec![
                 ProcSpec::Requires(pre),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Gt,
-                        Some(TyKind::Bool),
-                        decrease_b.clone(),
-                        builder.cast(TyKind::UReal, builder.uint(0)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.gt(decrease_b.clone(), builder.zero_lit(&TyKind::UReal)),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Impl,
-                        Some(TyKind::Bool),
-                        positive_a,
-                        builder.binary(BinOpKind::Le, Some(TyKind::Bool), decrease_b, decrease_a),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.implies(positive_a, builder.le(decrease_b, decrease_a)),
                 )),
             ],
             body: Spanned::new(span, vec![]),
@@ -410,11 +366,7 @@ impl AstEncoding<'_> {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
-        let invariant_expr = builder.unary(
-            UnOpKind::Iverson,
-            Some(TyKind::EUReal),
-            self.invariant.clone(),
-        );
+        let invariant_expr = builder.iverson(self.invariant.clone());
 
         let mut body = self.init_assigns.clone();
         body.push(encode_iter(self.env, self.loop_stmt, vec![]).unwrap());
@@ -457,16 +409,12 @@ impl AstEncoding<'_> {
             inputs: params_from_idents(self.input_init_vars.clone(), self.tcx),
             outputs: params_from_idents(self.modified_vars.clone(), self.tcx),
             spec: vec![
-                ProcSpec::Requires(builder.unary(
-                    UnOpKind::Not,
-                    Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_invariant),
-                )),
+                ProcSpec::Requires(builder.not(builder.embed(TyKind::EUReal, init_invariant))),
                 ProcSpec::Requires(builder.cast(TyKind::EUReal, init_variant)),
                 ProcSpec::Ensures(builder.binary(
                     BinOpKind::Mul,
                     Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+                    builder.iverson(loop_guard.clone()),
                     builder.cast(TyKind::EUReal, self.variant.clone()),
                 )),
             ],
@@ -485,33 +433,25 @@ impl AstEncoding<'_> {
         let init_invariant = to_init_expr(self.tcx, span, self.invariant, &self.modified_vars);
         let init_guard = to_init_expr(self.tcx, span, loop_guard, &self.modified_vars);
         let init_prob = builder.subst(self.prob.clone(), [(self.free_var, init_variant.clone())]);
-        let invariant_pre = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_invariant);
-        let guard_pre = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_guard);
+        let invariant_pre = builder.embed(TyKind::EUReal, init_invariant);
+        let guard_pre = builder.embed(TyKind::EUReal, init_guard);
 
         // [!G || V + d(V(init)) <= V(init)]
-        let post = builder.unary(
-            UnOpKind::Iverson,
-            Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::Or,
-                Some(TyKind::Bool),
-                builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
+        let post = builder.iverson(builder.or(
+            builder.not(loop_guard.clone()),
+            builder.le(
                 builder.binary(
-                    BinOpKind::Le,
-                    Some(TyKind::Bool),
-                    builder.binary(
-                        BinOpKind::Add,
-                        Some(TyKind::UReal),
-                        self.variant.clone(),
-                        builder.subst(
-                            self.decrease.clone(),
-                            [(self.free_var, init_variant.clone())],
-                        ),
+                    BinOpKind::Add,
+                    Some(TyKind::UReal),
+                    self.variant.clone(),
+                    builder.subst(
+                        self.decrease.clone(),
+                        [(self.free_var, init_variant.clone())],
                     ),
-                    init_variant,
                 ),
+                init_variant,
             ),
-        );
+        ));
 
         let mut body = self.init_assigns.clone();
         body.extend(loop_body.node.clone());

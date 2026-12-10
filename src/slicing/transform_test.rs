@@ -12,8 +12,8 @@ use super::{
 };
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Ident, Span, Spanned,
-        Stmt, StmtKind, Symbol, TyKind, UnOpKind, VarDecl, VarKind, visit::VisitorMut,
+        Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Ident, Span, Spanned, Stmt,
+        StmtKind, Symbol, TyKind, VarDecl, VarKind, visit::VisitorMut,
     },
     resource_limits::LimitsRef,
     smt::{
@@ -118,12 +118,7 @@ fn prove_equiv(
         .vcgen_stmts(stmt2, transform_tcx.post.clone())
         .unwrap();
 
-    let eq_expr = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        stmt1_vc.clone(),
-        stmt2_vc.clone(),
-    );
+    let eq_expr = builder.eq(stmt1_vc.clone(), stmt2_vc.clone());
     let ctx = z3::Context::new(&z3::Config::new());
     let smt_ctx = SmtCtx::new(
         &ctx,
@@ -160,11 +155,12 @@ fn prove_equiv(
 }
 
 fn prove_slice_skip(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result<(), String> {
+    let builder = ExprBuilder::new(Span::dummy_span());
     for direction in [Direction::Down, Direction::Up] {
         let (stmt_sliced, slice_stmts) = transform_stmt(transform_tcx, stmt, direction);
         assert_eq!(slice_stmts.stmts.len(), 1);
         let slice_variable = slice_variable_to_expr(&slice_stmts.stmts[0]);
-        let negated_slice_variable = negate(slice_variable.clone());
+        let negated_slice_variable = builder.not(slice_variable.clone());
 
         prove_equiv(
             transform_tcx,
@@ -185,13 +181,14 @@ fn prove_slice_skip(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result
 }
 
 fn prove_slice_branch(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result<(), String> {
+    let builder = ExprBuilder::new(Span::dummy_span());
     for direction in [Direction::Down, Direction::Up] {
         let (stmt_sliced, slice_stmts) = transform_stmt(transform_tcx, stmt, direction);
         assert_eq!(slice_stmts.stmts.len(), 6);
         let slice_lhs = slice_variable_to_expr(&slice_stmts.stmts[4]);
-        let not_slice_lhs = negate(slice_lhs.clone());
+        let not_slice_lhs = builder.not(slice_lhs.clone());
         let slice_rhs = slice_variable_to_expr(&slice_stmts.stmts[5]);
-        let not_slice_rhs = negate(slice_rhs.clone());
+        let not_slice_rhs = builder.not(slice_rhs.clone());
 
         let with_context = |vars: Vec<Expr>| -> Vec<Expr> {
             slice_stmts
@@ -246,11 +243,6 @@ fn transform_stmt(
 fn slice_variable_to_expr(slice_stmt: &SliceStmt) -> Expr {
     let builder = ExprBuilder::new(Span::dummy_span());
     builder.var_ty(slice_stmt.ident, TyKind::Bool)
-}
-
-fn negate(expr: Expr) -> Expr {
-    let builder = ExprBuilder::new(Span::dummy_span());
-    builder.unary(UnOpKind::Not, Some(TyKind::Bool), expr)
 }
 
 fn hey_const(expr: &Expr, tcx: &TyCtx) -> Vec<Stmt> {

@@ -191,12 +191,7 @@ fn ite_strategy(
 
 fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
     let builder = ExprBuilder::new(Span::dummy_span());
-    let eq_expr = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        expr.clone(),
-        optimized.clone(),
-    );
+    let eq_expr = builder.eq(expr.clone(), optimized.clone());
     let ctx = z3::Context::new(&z3::Config::new());
     let smt_ctx = SmtCtx::new(
         &ctx,
