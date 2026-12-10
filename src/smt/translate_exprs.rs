@@ -357,7 +357,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_bool().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).clone().into_bool().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_bool().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_bool(lhs);
@@ -465,7 +465,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_int().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_int().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_int().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_int(lhs);
@@ -525,7 +525,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_uint().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_uint().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_uint().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_uint(lhs);
@@ -580,7 +580,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_real().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_real().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_real().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_real(lhs);
@@ -648,7 +648,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_ureal().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_ureal().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_ureal().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_ureal(lhs);
@@ -705,7 +705,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_eureal().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_eureal().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_eureal().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_eureal(lhs);
@@ -805,7 +805,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 .variable(self.ctx, *ident)
                 .into_uninterpreted()
                 .unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_uninterpreted().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_uninterpreted().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_uninterpreted(lhs);
@@ -843,7 +843,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         let res = match &expr.kind {
             ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_list().unwrap(),
-            ExprKind::Call(name, args) => self.t_call(*name, args).into_list().unwrap(),
+            ExprKind::Call(..) => self.t_call(expr).into_list().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
                 let lhs = self.t_list(lhs);
@@ -869,15 +869,20 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     }
 
     /// Call to a function.
-    fn t_call(&mut self, name: Ident, args: &[Expr]) -> Symbolic<'ctx> {
-        match self.ctx.tcx().get(name).as_deref() {
+    fn t_call(&mut self, expr: &Expr) -> Symbolic<'ctx> {
+        let ExprKind::Call(name, args) = &expr.kind else {
+            unreachable!()
+        };
+        let args = args.iter().map(|arg| self.t_symbolic(arg)).collect_vec();
+        match self.ctx.tcx().get(*name).as_deref() {
             Some(DeclKind::FuncDecl(func)) => {
-                let args = args.iter().map(|arg| self.t_symbolic(arg)).collect_vec();
                 self.ctx
                     .function_encoder()
                     .translate_call(self.ctx, &func.borrow(), args)
             }
-            Some(DeclKind::FuncIntrin(intrin)) => intrin.translate_call(self, args),
+            Some(DeclKind::FuncIntrin(intrin)) => {
+                intrin.translate_call(self.ctx, expr.ty.as_ref().unwrap(), &args)
+            }
             res => panic!("cannot call {res:?}"),
         }
     }
