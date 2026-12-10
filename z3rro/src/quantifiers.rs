@@ -59,6 +59,13 @@ impl<'ctx> QuantifierMeta<'ctx> {
         }
     }
 
+    /// Enable MBQI for generated local definitions.
+    pub fn local_definitions() -> Self {
+        let mut meta = Self::new("local_definitions");
+        meta.mbqi = true;
+        meta
+    }
+
     /// Generate the quantifier ID based on the metadata.
     pub fn qid(&self) -> String {
         let mut qid = String::new();

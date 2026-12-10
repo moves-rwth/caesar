@@ -2,7 +2,6 @@
 
 use itertools::Itertools;
 use z3rro::{
-    model::SmtEval,
     prover::{ProveResult, Prover},
     solver::IncrementalMode,
 };
@@ -20,6 +19,7 @@ use crate::{
     smt::{
         DepConfig, SmtCtx,
         funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
+        pretty_model::eval_expr_for_display,
         translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
@@ -132,10 +132,10 @@ fn prove_equiv(
         DepConfig::All,
     );
     let mut translate = TranslateExprs::new(&smt_ctx);
-    let eq_expr_z3 = translate.t_bool(&eq_expr);
+    let eq_expr_z3 = translate.translate_bool(&eq_expr).forall_locals();
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
     for assumption in assumptions {
-        let assumption_z3 = translate.t_bool(assumption);
+        let assumption_z3 = translate.translate_bool(assumption).exists_locals();
         prover.add_assumption(&assumption_z3);
     }
     prover.add_assumptions(translate.assumptions());
@@ -150,8 +150,8 @@ fn prove_equiv(
                 stmt2,
                 assumptions,
                 &model,
-                translate.t_eureal(&stmt1_vc).eval(&model).unwrap(),
-                translate.t_eureal(&stmt2_vc).eval(&model).unwrap()
+                eval_expr_for_display(&mut translate, &stmt1_vc, &model).unwrap(),
+                eval_expr_for_display(&mut translate, &stmt2_vc, &model).unwrap()
             ))
         }
         ProveResult::Unknown(reason) => Err(format!("unknown result ({reason})")),

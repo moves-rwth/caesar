@@ -154,7 +154,7 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
 
     /// Translate a guard and assert the assumptions that give its SMT term meaning.
     fn translate_guard(&mut self, condition: &Expr) -> Bool<'ctx> {
-        let term = self.translate.t_bool(condition);
+        let term = self.translate.translate_bool(condition).exists_locals();
         // TODO: avoid reasserting assumptions already in the solver.
         self.solver.assert_all(self.translate.assumptions());
         term

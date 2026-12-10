@@ -11,8 +11,8 @@ use z3::{
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, Expr, ExprData, ExprKind, Ident, LitKind, QuantOpKind, QuantVar,
-        Trigger, TyKind, UnOpKind,
+        BinOpKind, DeclKind, Expr, ExprData, ExprKind, Ident, LitKind, QuantAnn, QuantOp,
+        QuantOpKind, QuantVar, Trigger, TyKind, UnOpKind,
     },
     smt::funcs::fuel::literals::LiteralExprSet,
     util::{RefEqShared, Shared},
@@ -26,23 +26,19 @@ use z3rro::{
     List, LitWrap, SmtBranch, SmtEq, UInt, UReal,
     eureal::EUReal,
     orders::{
-        SmtCompleteLattice, SmtExtremumVars, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd,
-        smt_bool_embed, smt_max, smt_min,
+        SmtCompleteLattice, SmtGodel, SmtLattice, SmtOrdering, SmtPartialOrd, smt_bool_embed,
+        smt_max, smt_min,
     },
-    quantifiers::QuantifierMeta,
-    scope::SmtScope,
+    quantifiers::{QuantifierMeta, QuantifierType},
+    scope::{SmtBinder, SmtScope},
 };
 
-/// Binds each declared HeyVL [`Ident`] to an SMT value, supplied by the caller or allocated on first use.
-/// The SMT scope also includes variables introduced by the encoding, such as fuel, that have no corresponding `Ident`.
+/// Maps declared HeyVL names to SMT values and tracks SMT-only variables such as fuel.
 ///
-/// For example, if a function binds `n: UInt` to `k: Int` and introduces fuel `f: Fuel`, [`Self::lookup`] maps `n` to `k`.
-/// [`Self::smt_scope`] supplies both variables and the constraint `k ≥ 0` for an axiom of the form `∀ k: Int, f: Fuel. k ≥ 0 ⇒ P(f, k)`.
+/// For a parameter `n: UInt` bound to `k: Int` and fuel `f`, [`Self::lookup`] maps `n` to `k` and [`Self::smt_scope`] binds `k, f` with `k ≥ 0`.
 #[derive(Clone, Default)]
 pub struct VariableBindings<'ctx> {
-    /// One cell per HeyVL name, in declaration order.
-    /// A function parameter starts with its supplied value, while entering `forall n` declares `n` with an empty cell.
-    /// Once filled, the cell holds a [`ScopeSymbolic`] pairing the value with its underlying SMT variables and type constraints.
+    /// Bindings in declaration order, initialized by the caller or on first lookup.
     by_ident: IndexMap<Ident, OnceCell<ScopeSymbolic<'ctx>>>,
     /// SMT variables with no corresponding HeyVL identifier, together with their type constraints.
     pub auxiliary_scope: SmtScope<'ctx>,
@@ -109,6 +105,7 @@ impl<'ctx> VariableBindings<'ctx> {
 struct ScopeFrame<'smt, 'ctx> {
     cache: TranslateCache<'ctx>,
     bindings: Cow<'smt, VariableBindings<'ctx>>,
+    locals: SmtScope<'ctx>,
 }
 
 /// A stack of binders with a shared set of free-variable bindings.
@@ -138,6 +135,11 @@ impl<'smt, 'ctx> ScopeStack<'smt, 'ctx> {
 
     fn free_variables(&self) -> &VariableBindings<'ctx> {
         &self.free
+    }
+
+    /// Return the scope that owns fresh SMT variables introduced under the current bindings.
+    fn current_scope_mut(&mut self) -> &mut SmtScope<'ctx> {
+        &mut self.current.locals
     }
 
     fn enter_quantifier(&mut self, names: impl IntoIterator<Item = Ident>) {
@@ -184,27 +186,51 @@ impl<'smt, 'ctx> ScopeStack<'smt, 'ctx> {
         value
     }
 
-    /// The SMT variables and type constraints of all enclosing binders, in binding order.
-    fn quantified_variables(&self, ctx: &SmtCtx<'ctx>) -> SmtScope<'ctx> {
-        let mut scope = SmtScope::new();
-        scope.extend(self.frames().flat_map(|frame| frame.bindings.scopes(ctx)));
-        scope
-    }
-
     fn constraints(&self) -> impl Iterator<Item = &Bool<'ctx>> {
         self.free
             .constraints()
-            .chain(self.frames().flat_map(|frame| frame.bindings.constraints()))
+            .chain(self.frames().flat_map(|binder| {
+                binder
+                    .bindings
+                    .constraints()
+                    .chain(binder.locals.constraints())
+            }))
     }
 }
 
-/// A translated term and the formulas defining any fresh symbols used in it.
+/// An SMT term together with the local variables and constraints it depends on.
+///
+/// For `1 + (inf x: EUReal. p + x) > p` with free input `p: EUReal`, a fresh `v` represents the greatest lower bound.
+/// ```text
+/// term               = 1 + v > p
+/// locals.bounds      = [v: EUReal]
+/// locals.constraints = [∀ x. v ≤ p + x,
+///                       ∀ b. (∀ x. b ≤ p + x) ⇒ b ≤ v]
+/// ```
 #[must_use]
 pub struct TranslatedExpr<'ctx, T> {
     /// The value of the expression under the supplied variable bindings.
     pub term: T,
-    /// Assert these formulas as axioms in the SMT context that uses `term`.
-    pub definitions: Vec<Bool<'ctx>>,
+    /// Bind these variables and their defining constraints around the formula that consumes `term`.
+    pub locals: SmtScope<'ctx>,
+}
+
+impl<'ctx> TranslatedExpr<'ctx, Bool<'ctx>> {
+    /// Universally close `term` as `∀ locals.bounds. (⋀ locals.constraints) ⇒ term`.
+    ///
+    /// For `term = (v > n)` and a local `v` defined by `v = n + 1`, this gives `∀ v. (v = n + 1) ⇒ (v > n)`.
+    pub fn forall_locals(self) -> Bool<'ctx> {
+        self.locals
+            .forall(&QuantifierMeta::local_definitions(), &self.term)
+    }
+
+    /// Existentially close `term` as `∃ locals.bounds. (⋀ locals.constraints) ∧ term`.
+    ///
+    /// For `term = (v > n)` and a local `v` defined by `v = n + 1`, this gives `∃ v. (v = n + 1) ∧ (v > n)`.
+    pub fn exists_locals(self) -> Bool<'ctx> {
+        self.locals
+            .exists(&QuantifierMeta::local_definitions(), &self.term)
+    }
 }
 
 /// Errors encountered while encoding a resolved, type-checked HeyVL expression in SMT.
@@ -217,40 +243,34 @@ pub enum TranslationError {
     UnboundVariable(Ident),
 }
 
-/// Translate an expression whose free HeyVL names must all be supplied in `bindings`.
-/// For example, `x` is free in the subexpression `x + 1` even when its caller supplies `x` from an enclosing quantifier.
-/// Reports the first free name missing from the bindings.
-/// Each call keeps its own cache so that the returned definitions cover every fresh symbol introduced by this translation.
-pub fn translate_in<'ctx>(
+/// Translate under `bindings`, returning the term with its own local scope or reporting the first unbound HeyVL name.
+pub fn translate_in<'ctx, T>(
     ctx: &SmtCtx<'ctx>,
     bindings: &VariableBindings<'ctx>,
-    expr: &Expr,
-) -> Result<TranslatedExpr<'ctx, Symbolic<'ctx>>, TranslationError> {
-    translate_in_with_literals(ctx, bindings, expr, &LiteralExprSet::default())
+    f: impl FnOnce(&mut TranslateExprs<'_, 'ctx>) -> TranslatedExpr<'ctx, T>,
+) -> Result<TranslatedExpr<'ctx, T>, TranslationError> {
+    translate_in_with_literals(ctx, bindings, &LiteralExprSet::default(), f)
 }
 
 /// Translate under the same bindings while marking the selected subexpressions as literals.
-pub fn translate_in_with_literals<'ctx>(
+pub fn translate_in_with_literals<'ctx, T>(
     ctx: &SmtCtx<'ctx>,
     bindings: &VariableBindings<'ctx>,
-    expr: &Expr,
     literals: &LiteralExprSet,
-) -> Result<TranslatedExpr<'ctx, Symbolic<'ctx>>, TranslationError> {
+    f: impl FnOnce(&mut TranslateExprs<'_, 'ctx>) -> TranslatedExpr<'ctx, T>,
+) -> Result<TranslatedExpr<'ctx, T>, TranslationError> {
     let mut translate = TranslateExprs {
         scope: ScopeStack::with_bindings(bindings),
         literal_exprs: Cow::Borrowed(literals),
         ..TranslateExprs::new(ctx)
     };
 
-    let term = translate.t_symbolic(expr);
+    let result = f(&mut translate);
     if let Some(name) = translate.free_variables().idents().next() {
         return Err(TranslationError::UnboundVariable(name));
     }
 
-    Ok(TranslatedExpr {
-        term,
-        definitions: translate.definitions,
-    })
+    Ok(result)
 }
 
 /// Translates HeyVL expressions in a shared formula scope.
@@ -259,9 +279,6 @@ pub struct TranslateExprs<'smt, 'ctx> {
     pub ctx: &'smt SmtCtx<'ctx>,
     /// Resolves each HeyVL name at its occurrence in the formula.
     scope: ScopeStack<'smt, 'ctx>,
-    /// Axioms defining fresh SMT symbols introduced by the translation.
-    definitions: Vec<Bool<'ctx>>,
-
     /// Subexpressions marked as literals for this traversal.
     literal_exprs: Cow<'smt, LiteralExprSet>,
 }
@@ -271,7 +288,6 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         TranslateExprs {
             ctx,
             scope: ScopeStack::default(),
-            definitions: Vec::new(),
             literal_exprs: Cow::Owned(LiteralExprSet::default()),
         }
     }
@@ -281,10 +297,10 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.scope.free_variables()
     }
 
-    /// The formulas needed to check the current term in this scope.
-    /// These constrain its inputs and open SMT variables and define generated symbols.
+    /// Constraints on free inputs and bindings in the currently open scopes.
+    /// Assert these in the solver alongside the formula obtained from [`Self::translate_bool`].
     pub fn assumptions(&self) -> impl Iterator<Item = &Bool<'ctx>> {
-        self.scope.constraints().chain(&self.definitions)
+        self.scope.constraints()
     }
 
     /// Enter a HeyVL quantifier's lexical scope without allocating SMT constants.
@@ -297,17 +313,44 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.scope.leave_quantifier();
     }
 
-    /// Translate the body and its triggers under the variables of an SMT quantifier.
-    fn with_quantifier<R>(
-        &mut self,
-        vars: &[QuantVar],
-        f: impl FnOnce(&mut Self) -> R,
-    ) -> (SmtScope<'ctx>, R) {
-        self.enter_quantifier(vars.iter().map(QuantVar::name));
-        let scope = self.scope.current.bindings.smt_scope(self.ctx);
-        let body = f(self);
-        self.leave_quantifier();
-        (scope, body)
+    /// Return the completed binder and restore its parent after translating the triggers.
+    /// In `∀ p. P(inf x. E(p,x))`, finishing `x` makes `p`'s scope current for the infimum result.
+    fn finish_quantifier(&mut self, op: &QuantOp, ann: &QuantAnn) -> SmtBinder<'ctx> {
+        let mut meta = QuantifierMeta::new(format!("span{:?}", op.span));
+        meta.set_patterns(self.t_triggers(&ann.triggers));
+        meta.mbqi = ann.mbqi;
+        let frame = self.scope.leave_quantifier();
+        SmtBinder {
+            variables: frame.bindings.smt_scope(self.ctx),
+            locals: frame.locals,
+            meta,
+        }
+    }
+
+    /// Translate a Boolean expression and return the local bindings needed by its formula.
+    pub fn translate_bool(&mut self, expr: &Expr) -> TranslatedExpr<'ctx, Bool<'ctx>> {
+        self.with_local_scope(|t| t.t_bool(expr))
+    }
+
+    /// Translate an expression of any supported type and return the local bindings needed by its term.
+    pub fn translate_symbolic(&mut self, expr: &Expr) -> TranslatedExpr<'ctx, Symbolic<'ctx>> {
+        self.with_local_scope(|t| t.t_symbolic(expr))
+    }
+
+    /// Look up a HeyVL variable, allocating its SMT value on first use.
+    pub fn variable(&mut self, name: Ident) -> Symbolic<'ctx> {
+        self.scope.variable(self.ctx, name)
+    }
+
+    /// Collect the locals introduced by `f` in a fresh frame that shares the surrounding HeyVL bindings.
+    fn with_local_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> TranslatedExpr<'ctx, T> {
+        self.enter_quantifier([]);
+        let term = f(self);
+        let frame = self.scope.leave_quantifier();
+        TranslatedExpr {
+            term,
+            locals: frame.locals,
+        }
     }
 
     /// Defines what expressions should be considered literal from now. Literal
@@ -334,7 +377,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
     }
 
-    pub fn t_symbolic(&mut self, expr: &Expr) -> Symbolic<'ctx> {
+    fn t_symbolic(&mut self, expr: &Expr) -> Symbolic<'ctx> {
         match &expr.ty.as_ref().unwrap() {
             TyKind::Bool => Symbolic::Bool(self.t_bool(expr)),
             TyKind::Int => Symbolic::Int(self.t_int(expr)),
@@ -352,7 +395,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
     }
 
-    pub fn t_bool(&mut self, expr: &Expr) -> Bool<'ctx> {
+    fn t_bool(&mut self, expr: &Expr) -> Bool<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::Bool),
@@ -366,7 +409,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_bool().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_bool().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_bool().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -433,17 +476,16 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 panic!("illegal cast to {:?} from {:?}", expr.ty, operand.ty)
             }
             ExprKind::Quant(quant_op, quant_vars, ann, operand) => {
-                let (scope, (operand, patterns)) = self.with_quantifier(quant_vars, |this| {
-                    (this.t_bool(operand), this.t_triggers(&ann.triggers))
-                });
-                let qid = format!("span{:?}", quant_op.span);
-                let mut meta = QuantifierMeta::new(qid);
-                meta.set_patterns(patterns);
-                meta.mbqi = ann.mbqi;
-
+                self.enter_quantifier(quant_vars.iter().map(QuantVar::name));
+                let operand = self.t_bool(operand);
+                let scope = self.finish_quantifier(quant_op, ann);
                 match quant_op.node {
-                    QuantOpKind::Forall | QuantOpKind::Inf => scope.forall(&meta, &operand),
-                    QuantOpKind::Exists | QuantOpKind::Sup => scope.exists(&meta, &operand),
+                    QuantOpKind::Forall | QuantOpKind::Inf => {
+                        scope.quantify(QuantifierType::Forall, &scope.meta, &operand)
+                    }
+                    QuantOpKind::Exists | QuantOpKind::Sup => {
+                        scope.quantify(QuantifierType::Exists, &scope.meta, &operand)
+                    }
                 }
             }
             ExprKind::Subst(..) => panic!("illegal exprkind"),
@@ -459,7 +501,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_int(&mut self, expr: &Expr) -> Int<'ctx> {
+    fn t_int(&mut self, expr: &Expr) -> Int<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::Int),
@@ -474,7 +516,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_int().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_int().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_int().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -519,7 +561,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_uint(&mut self, expr: &Expr) -> UInt<'ctx> {
+    fn t_uint(&mut self, expr: &Expr) -> UInt<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::UInt),
@@ -534,7 +576,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_uint().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_uint().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_uint().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -574,7 +616,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_real(&mut self, expr: &Expr) -> Real<'ctx> {
+    fn t_real(&mut self, expr: &Expr) -> Real<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::Real),
@@ -589,7 +631,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_real().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_real().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_real().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -642,7 +684,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_ureal(&mut self, expr: &Expr) -> UReal<'ctx> {
+    fn t_ureal(&mut self, expr: &Expr) -> UReal<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::UReal),
@@ -657,7 +699,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_ureal().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_ureal().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_ureal().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -706,7 +748,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_eureal(&mut self, expr: &Expr) -> EUReal<'ctx> {
+    fn t_eureal(&mut self, expr: &Expr) -> EUReal<'ctx> {
         assert_eq!(
             &expr.ty,
             &Some(TyKind::EUReal),
@@ -714,7 +756,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         );
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_eureal().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_eureal().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_eureal().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -765,27 +807,17 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                     _ => panic!("illegal cast to {:?} from {:?}", expr.ty, operand.ty),
                 }
             }
-            ExprKind::Quant(quant_op, quant_vars, ann, operand) => {
-                let (quantified, (operand, patterns)) = self.with_quantifier(quant_vars, |this| {
-                    (this.t_eureal(operand), this.t_triggers(&ann.triggers))
-                });
-                // in `inf y. x + y`, the axioms quantify over y and define a witness for each enclosing value of x.
-                let vars = SmtExtremumVars {
-                    quantified,
-                    skolem_args: self.scope.quantified_variables(self.ctx),
-                };
-                let qid = format!("span{:?}", quant_op.span);
-
-                let mut meta = QuantifierMeta::new(qid);
-                meta.set_patterns(patterns);
-                // always allow MBQI for the quantifiers generated by the
-                // infimum/supremum encoding, otherwise they never work
-                meta.mbqi = true;
-
-                match quant_op.node {
-                    QuantOpKind::Inf => operand.infimum(vars, meta, &mut self.definitions),
-                    QuantOpKind::Sup => operand.supremum(vars, meta, &mut self.definitions),
-                    QuantOpKind::Forall | QuantOpKind::Exists => panic!("illegal quantopkind"),
+            ExprKind::Quant(op, vars, ann, operand) => {
+                self.enter_quantifier(vars.iter().map(QuantVar::name));
+                let body = self.t_eureal(operand);
+                let mut binder = self.finish_quantifier(op, ann);
+                // allow MBQI for the quantified bounds even in selective MBQI mode.
+                binder.meta.mbqi = true;
+                let enclosing = self.scope.current_scope_mut();
+                match op.node {
+                    QuantOpKind::Inf => body.infimum(&binder, enclosing),
+                    QuantOpKind::Sup => body.supremum(&binder, enclosing),
+                    _ => unreachable!(),
                 }
             }
             ExprKind::Subst(..) => panic!("illegal exprkind"),
@@ -801,7 +833,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_uninterpreted(&mut self, expr: &Expr) -> Dynamic<'ctx> {
+    fn t_uninterpreted(&mut self, expr: &Expr) -> Dynamic<'ctx> {
         if is_expr_worth_caching(expr)
             && let Some(res) = self.cache().get(expr)
         {
@@ -810,11 +842,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self
-                .scope
-                .variable(self.ctx, *ident)
-                .into_uninterpreted()
-                .unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_uninterpreted().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_uninterpreted().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -843,7 +871,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         self.wrap_if_literal(expr, res)
     }
 
-    pub fn t_list(&mut self, expr: &Expr) -> List<'ctx> {
+    fn t_list(&mut self, expr: &Expr) -> List<'ctx> {
         if is_expr_worth_caching(expr)
             && let Some(res) = self.cache().get(expr)
         {
@@ -852,7 +880,7 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         }
 
         let res = match &expr.kind {
-            ExprKind::Var(ident) => self.scope.variable(self.ctx, *ident).into_list().unwrap(),
+            ExprKind::Var(ident) => self.variable(*ident).into_list().unwrap(),
             ExprKind::Call(..) => self.t_call(expr).into_list().unwrap(),
             ExprKind::Ite(cond, lhs, rhs) => {
                 let cond = self.t_bool(cond);
@@ -905,17 +933,30 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     }
 
     /// Translate our [`Trigger`]s to z3's [`Pattern`]s.
-    pub fn t_triggers(&mut self, triggers: &[Trigger]) -> Vec<Pattern<'ctx>> {
+    fn t_triggers(&mut self, triggers: &[Trigger]) -> Vec<Pattern<'ctx>> {
         triggers
             .iter()
-            .map(|trigger| {
-                let terms: Vec<_> = trigger
-                    .terms()
+            .filter_map(|trigger| {
+                let terms = self.with_local_scope(|t| {
+                    trigger
+                        .terms()
+                        .iter()
+                        .map(|term| t.t_symbolic(term).into_dynamic(t.ctx))
+                        .collect_vec()
+                });
+                // a pattern on this quantifier cannot refer to variables bound inside its body.
+                if !terms.locals.is_empty() {
+                    tracing::warn!(
+                        "Omitting trigger with locally bound SMT variables: {trigger:?}"
+                    );
+                    return None;
+                }
+                let terms = terms
+                    .term
                     .iter()
-                    .map(|term| self.t_symbolic(term).into_dynamic(self.ctx))
-                    .collect();
-                let terms_ref: Vec<_> = terms.iter().map(|term| term as &dyn Ast).collect();
-                Pattern::new(self.ctx.ctx, &terms_ref)
+                    .map(|term| term as &dyn Ast<'ctx>)
+                    .collect_vec();
+                Some(Pattern::new(self.ctx.ctx, &terms))
             })
             .collect()
     }
@@ -1028,19 +1069,20 @@ mod binding_tests {
         );
         let mut bindings = VariableBindings::default();
         assert_eq!(
-            translate_in(&smt, &bindings, &shared).err(),
+            translate_in(&smt, &bindings, |t| t.translate_bool(&shared)).err(),
             Some(TranslationError::UnboundVariable(x))
         );
         bindings.bind(x, ScopeSymbolic::fresh_variable(&smt, x));
 
         for _ in 0..2 {
-            let result = translate_in(&smt, &bindings, &shared).unwrap();
+            let result = translate_in(&smt, &bindings, |t| t.translate_bool(&shared)).unwrap();
             let solver = Solver::new(&ctx);
-            for definition in result.definitions {
-                solver.assert(&definition);
-            }
+            solver.assert(&result.locals.exists(
+                &QuantifierMeta::local_definitions(),
+                &Bool::from_bool(&ctx, true),
+            ));
             assert_eq!(solver.check(), SatResult::Sat);
-            solver.assert(&result.term.into_bool().unwrap().not());
+            solver.assert(&result.forall_locals().not());
             assert_eq!(solver.check(), SatResult::Unsat);
         }
     }

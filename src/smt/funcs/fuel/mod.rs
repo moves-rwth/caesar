@@ -9,7 +9,7 @@ pub use fuel_param::FuelParamFunctionEncoder;
 
 use itertools::Itertools;
 use z3::ast::Bool;
-use z3rro::quantifiers::Weight;
+use z3rro::quantifiers::QuantifierMeta;
 
 use crate::{
     ast::{FuncDecl, Ident},
@@ -85,27 +85,23 @@ fn fuel_definitional_axiom<'ctx, E: FuelEncoder<'ctx>>(
     // the encoded application with the incremented fuel
     let app = mk_call_expr(ctx.tcx, func);
     let original_fuel = encoder.set_fuel(ctx, fuel.succ());
-    let symbolic_app = translate_in(ctx, parameters, &app);
+    let symbolic_app = translate_in(ctx, parameters, |t| t.translate_symbolic(&app));
 
     // the translated body with fuel
     encoder.set_fuel(ctx, fuel.clone());
     let body_ref = func.body.borrow();
     let body = body_ref.as_ref().unwrap();
-    let symbolic_body = translate_in(ctx, parameters, body);
+    let symbolic_body = translate_in(ctx, parameters, |t| t.translate_symbolic(body));
 
-    let mut scope = parameters.smt_scope(ctx);
-    if partial_encoding == PartialEncoding::StrengthenToTotal {
-        scope.clear_constraints();
-    }
     encoder.set_fuel(ctx, original_fuel);
     Ok(translate_equational_axiom(
         ctx,
         AxiomInstantiation::Decreasing,
-        &scope,
+        parameters.smt_scope(ctx),
+        partial_encoding,
         symbolic_app?,
         symbolic_body?,
-        &format!("{}(definitional)", func.name),
-        Weight::DEFAULT,
+        QuantifierMeta::new(format!("{}(definitional)", func.name)),
     ))
 }
 
@@ -158,21 +154,21 @@ fn fuel_synonym_axiom<'ctx, E: FuelEncoder<'ctx>>(
 
     // the encoded application in head context
     let original_fuel = encoder.set_fuel(ctx, fuel.succ());
-    let symbolic_app = translate_in(ctx, parameters, &app);
+    let symbolic_app = translate_in(ctx, parameters, |t| t.translate_symbolic(&app));
 
     // the encoded application in body context
     encoder.set_fuel(ctx, fuel.clone());
-    let symbolic_body = translate_in(ctx, parameters, &app);
+    let symbolic_body = translate_in(ctx, parameters, |t| t.translate_symbolic(&app));
 
     encoder.set_fuel(ctx, original_fuel);
     Ok(translate_equational_axiom(
         ctx,
         AxiomInstantiation::Decreasing,
-        &parameters.smt_scope(ctx),
+        parameters.smt_scope(ctx),
+        PartialEncoding::Partial,
         symbolic_app?,
         symbolic_body?,
-        &format!("{}(fuel_synonym)", func.name),
-        Weight::DEFAULT,
+        QuantifierMeta::new(format!("{}(fuel_synonym)", func.name)),
     ))
 }
 
@@ -223,17 +219,24 @@ fn fuel_computation_axiom<'ctx, E: FuelEncoder<'ctx>>(
     let body_ref = func.body.borrow();
     let body = body_ref.as_ref().unwrap();
 
-    let app_z3 = translate_in_with_literals(ctx, parameters, &app, &literal_exprs);
-    let body_z3 = translate_in_with_literals(ctx, parameters, body, &literal_exprs);
+    let app_z3 = translate_in_with_literals(ctx, parameters, &literal_exprs, |t| {
+        t.translate_symbolic(&app)
+    });
+    let body_z3 = translate_in_with_literals(ctx, parameters, &literal_exprs, |t| {
+        t.translate_symbolic(body)
+    });
 
     encoder.set_fuel(ctx, original_fuel);
     Ok(translate_equational_axiom(
         ctx,
         AxiomInstantiation::Decreasing,
-        &parameters.smt_scope(ctx),
+        parameters.smt_scope(ctx),
+        PartialEncoding::Partial,
         app_z3?,
         body_z3?,
-        &format!("{}(computation)", func.name),
-        WEIGHT_COMPUTATION,
+        QuantifierMeta {
+            weight: WEIGHT_COMPUTATION,
+            ..QuantifierMeta::new(format!("{}(computation)", func.name))
+        },
     ))
 }

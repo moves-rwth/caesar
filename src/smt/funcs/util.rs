@@ -13,7 +13,7 @@ use crate::{
     ast::{Expr, ExprBuilder, FuncDecl, Ident, SpanVariant, TyKind},
     smt::{
         SmtCtx,
-        funcs::axiomatic::AxiomInstantiation,
+        funcs::axiomatic::{AxiomInstantiation, PartialEncoding},
         symbolic::Symbolic,
         translate_exprs::{TranslatedExpr, TranslationError, VariableBindings},
         ty_to_sort,
@@ -60,30 +60,46 @@ fn contains_ite(ast: &Dynamic<'_>) -> bool {
     }
 }
 
-/// Return the definitions needed by both terms and the equation `forall inputs. head = body`.
+/// Bind additional SMT variables in the defining equation, inside the quantifier over its inputs.
 pub fn translate_equational_axiom<'ctx>(
     ctx: &SmtCtx<'ctx>,
     instantiation: AxiomInstantiation,
-    scope: &SmtScope<'ctx>,
+    mut inputs: SmtScope<'ctx>,
+    partial: PartialEncoding,
     head: TranslatedExpr<'ctx, Symbolic<'ctx>>,
     body: TranslatedExpr<'ctx, Symbolic<'ctx>>,
-    name: &str,
-    weight: Weight,
+    mut meta: QuantifierMeta<'ctx>,
 ) -> Vec<Bool<'ctx>> {
     let head_term = head.term.into_dynamic(ctx);
     let body_term = body.term.into_dynamic(ctx);
 
-    let mut meta = QuantifierMeta::new(name);
-    meta.weight = weight;
-    meta.set_patterns(generate_patterns(name, instantiation, &head_term));
-    let equation = scope.forall(&meta, &head_term.smt_eq(&body_term));
+    meta.set_patterns(generate_patterns(
+        &meta.user_name,
+        instantiation,
+        &head_term,
+    ));
+    let mut locals = head.locals;
+    locals.append(&body.locals);
+    let equality = head_term.smt_eq(&body_term);
+    let local_meta = QuantifierMeta::local_definitions();
+    let equation = locals.exists(&local_meta, &equality);
+    if partial == PartialEncoding::Partial || inputs.constraints().is_empty() {
+        return vec![inputs.forall(&meta, &equation)];
+    }
 
-    // each definition already quantifies its own variables.
-    // the solver needs both sets of definitions alongside the quantified equation.
-    let mut axioms = head.definitions;
-    axioms.extend(body.definitions);
-    axioms.push(equation);
-    axioms
+    // local definitions require well-typed inputs, even when the equation is strengthened to all inputs.
+    if locals.is_empty() {
+        inputs.clear_constraints();
+        return vec![inputs.forall(&meta, &equation)];
+    }
+    let typed = inputs.forall(&meta, &equation);
+    let valid_inputs = Bool::and(ctx.ctx(), &inputs.constraints().iter().collect_vec());
+    inputs.clear_constraints();
+    locals.clear_constraints();
+    let outside = valid_inputs
+        .not()
+        .implies(&locals.exists(&local_meta, &equality));
+    vec![typed, inputs.forall(&meta, &outside)]
 }
 
 /// Return the SMT value bound to each of `func`'s formal parameters, in the order they appear in its signature.

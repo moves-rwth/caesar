@@ -1,0 +1,20 @@
+// RUN: bash -o pipefail -c '"@caesar" verify "@file" --no-qelim --no-boolify --no-slice-error --print-smt --timeout 5 2>&1 | awk "/declare-fun extremum!/ {global = 1} /_is_extremum/ {bound = 1} /3 verified, 0 failed/ {verified = 1} {print} END {exit global || !bound || !verified}"'
+
+proc dependent_infimum() -> ()
+    pre 1
+    post [forall p: UReal. (inf x: UReal. (p + x) + [false]) == p]
+{}
+
+domain Triggers {
+    func f(p: UInt): UInt
+}
+
+proc triggered_forall() -> ()
+    pre 1
+    post [forall p: UInt @trigger(f(p)). (sup x: Bool. ite(x, [true], [false])) == 1 && f(p) >= 0]
+{}
+
+proc existential() -> ()
+    pre 1
+    post [exists p: Bool. p && (sup x: Bool. [p && x]) == 1]
+{}

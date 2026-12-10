@@ -156,9 +156,81 @@ impl<'ctx> SmtScope<'ctx> {
         }
     }
 
+    /// Replace each local in `term` with a fresh function of `parameters.bounds` (a constant if empty) and return the term and its defining axioms.
+    ///
+    /// Here `k` is the fresh function for `v`.
+    /// ```text
+    /// parameters.bounds      = [n]          self.bounds      = [v]
+    /// parameters.constraints = [n ≥ 0]      self.constraints = [v = n + 1]
+    /// term                   = 2 · v
+    ///
+    /// returns (2 · k(n), [∀ n. n ≥ 0 ⇒ k(n) = n + 1])
+    /// ```
+    pub fn skolemize_term(
+        &self,
+        term: Dynamic<'ctx>,
+        parameters: &Self,
+    ) -> (Dynamic<'ctx>, Vec<Bool<'ctx>>) {
+        if self.is_empty() {
+            return (term, Vec::new());
+        }
+        let applications: Vec<_> = self
+            .bounds
+            .iter()
+            .map(|local| Dynamic::fresh_skolem(&local.factory(), parameters, &local.decl().name()))
+            .collect();
+        let substitutions: Vec<_> = self.bounds.iter().zip(&applications).collect();
+        let meta = QuantifierMeta::local_definitions();
+        let definitions = self
+            .constraints
+            .iter()
+            .map(|constraint| parameters.forall(&meta, &constraint.substitute(&substitutions)))
+            .collect();
+        (term.substitute(&substitutions), definitions)
+    }
+
     /// Does this scope not contain any bounds or constraints?
     pub fn is_empty(&self) -> bool {
         self.bounds.is_empty() && self.constraints.is_empty()
+    }
+}
+
+/// A source quantifier together with the SMT locals introduced while translating its body.
+///
+/// In `∀ n,v: Int. (n ≥ 0 ∧ v = n + 1) ⇒ v > n`, `variables` binds the HeyVL variable `n: UInt` and `locals` binds `v` with `v = n + 1`.
+pub struct SmtBinder<'ctx> {
+    pub meta: QuantifierMeta<'ctx>,
+    pub variables: SmtScope<'ctx>,
+    pub locals: SmtScope<'ctx>,
+}
+
+impl<'ctx> SmtBinder<'ctx> {
+    /// Close `body` over `variables` and `locals` using the quantifier selected by `kind`.
+    /// Bind both scopes together unless explicit patterns or no-patterns require a separate inner quantifier for `locals`.
+    ///
+    /// For a `UInt` variable `n`, a local `v = n + 1`, and trigger `f(n)`, universal closure of `v > n` gives `∀ n @trigger(f(n)). n ≥ 0 ⇒ (∀ v. (v = n + 1) ⇒ v > n)`.
+    pub fn quantify(
+        &self,
+        kind: QuantifierType,
+        meta: &QuantifierMeta<'ctx>,
+        body: &Bool<'ctx>,
+    ) -> Bool<'ctx> {
+        let close = match kind {
+            QuantifierType::Forall => SmtScope::forall,
+            QuantifierType::Exists => SmtScope::exists,
+        };
+        if self.locals.is_empty() {
+            return close(&self.variables, meta, body);
+        }
+        if meta.patterns.is_empty() && meta.no_patterns.is_empty() {
+            let mut scope = self.variables.clone();
+            scope.append(&self.locals);
+            return close(&scope, meta, body);
+        }
+
+        // explicit patterns cover the source variables, so bind the locals inside their scope.
+        let inner = close(&self.locals, &QuantifierMeta::local_definitions(), body);
+        close(&self.variables, meta, &inner)
     }
 }
 

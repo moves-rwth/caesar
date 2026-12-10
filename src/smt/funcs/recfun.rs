@@ -39,7 +39,9 @@ impl<'ctx> RecFunFunctionEncoder<'ctx> {
         }
     }
 
-    /// Attach the function body to the [`RecFuncDecl`] created by [`Self::translate_signature`] and return the definitions used by the body.
+    /// Install the translated body in the native Z3 function declaration and return its side conditions.
+    /// Suppose `func` declares `f(n: UInt)` and its translated body has `body.term = 2 · v`, `body.locals.bounds = [v]`, and `body.locals.constraints = [v = n + 1]`.
+    /// With fresh Skolem function `k` for `v`, `add_def` installs `f(n) = 2 · k(n)` and `definitions` contains `∀ n. n ≥ 0 ⇒ k(n) = n + 1`.
     fn add_func_def_to_decl(
         &self,
         ctx: &SmtCtx<'ctx>,
@@ -54,12 +56,17 @@ impl<'ctx> RecFunFunctionEncoder<'ctx> {
             .map(|value| value.into_dynamic(ctx))
             .collect_vec();
         let args = args.iter().map(|arg| arg as &dyn Ast<'ctx>).collect_vec();
-        let body = translate_in(ctx, parameters, func.body.borrow().as_ref().unwrap())?;
+        let body = translate_in(ctx, parameters, |t| {
+            t.translate_symbolic(func.body.borrow().as_ref().unwrap())
+        })?;
         // for a UInt parameter, the HeyVL definition requires `∀ x: Int. x ≥ 0 ⇒ f(x) = body(x)`.
         // add_def takes no guard and defines f on all integers, including negative ones.
         // well-typed HeyVL calls supply only nonnegative arguments.
-        decl.add_def(&args, &body.term.into_dynamic(ctx));
-        Ok(body.definitions)
+        let (term, definitions) = body
+            .locals
+            .skolemize_term(body.term.into_dynamic(ctx), &parameters.smt_scope(ctx));
+        decl.add_def(&args, &term);
+        Ok(definitions)
     }
 }
 
