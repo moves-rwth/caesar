@@ -77,7 +77,12 @@ impl Expr {
             ExprKind::Binary(_, lhs, rhs) => vec![lhs, rhs],
             ExprKind::Unary(_, operand) => vec![operand],
             ExprKind::Cast(operand) => vec![operand],
-            ExprKind::Quant(_, _, _, expr) => vec![expr],
+            ExprKind::Quant(_, _, ann, expr) => ann
+                .triggers
+                .iter()
+                .flat_map(Trigger::terms)
+                .chain(std::iter::once(expr))
+                .collect(),
             ExprKind::Subst(substs, expr) => substs
                 .iter()
                 .map(|(_, value)| value)
@@ -703,6 +708,17 @@ impl ExprBuilder {
 #[cfg(test)]
 mod test {
     use crate::{ast::FileId, front::parser, pretty::pretty_string};
+
+    #[test]
+    fn quantifier_children_include_trigger_terms() {
+        let expr = parser::parse_expr(
+            FileId::DUMMY,
+            "forall x: UInt @trigger(f(x), g(x)) @trigger(h(x)). true",
+        )
+        .unwrap();
+        let children: Vec<_> = expr.children().into_iter().map(pretty_string).collect();
+        assert_eq!(children, ["f(x)", "g(x)", "h(x)", "true"]);
+    }
 
     #[test]
     fn format_expr() {
