@@ -217,12 +217,7 @@ fn omega_body_post(
 ) -> Expr {
     let builder = ExprBuilder::new(span);
     let n = builder.var(index, tcx);
-    let is_zero = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        n.clone(),
-        builder.uint(0),
-    );
+    let is_zero = builder.eq(n.clone(), builder.uint(0));
     let previous_index = builder.binary(BinOpKind::Sub, Some(TyKind::UInt), n, builder.uint(1));
     let previous_invariant = builder.subst(invariant.clone(), [(index, previous_index)]);
     builder.ite(

@@ -247,7 +247,7 @@ impl Dist {
         let pb = builder.binary(
             BinOpKind::Sub,
             Some(TyKind::UReal),
-            builder.cast(TyKind::UReal, builder.uint(1)),
+            builder.one_lit(&TyKind::UReal),
             p.clone(),
         );
         let p = builder.cast(TyKind::EUReal, p);

@@ -992,7 +992,7 @@ type CacheExpr = RefEqShared<ExprData>;
 mod binding_tests {
     use super::*;
     use crate::{
-        ast::{BinOpKind, ExprBuilder, QuantOpKind, Span, TyKind, UnOpKind, VarKind},
+        ast::{ExprBuilder, QuantOpKind, Span, TyKind, VarKind},
         smt::{DepConfig, funcs::axiomatic::AxiomaticFunctionEncoder, symbolic::ScopeSymbolic},
         tyctx::TyCtx,
     };
@@ -1044,21 +1044,11 @@ mod binding_tests {
         let x = tcx.declare_fresh_var("x", span, TyKind::Bool, VarKind::Input);
         let y = tcx.declare_fresh_var("y", span, TyKind::Bool, VarKind::Quant);
         // sup y: Bool. [x || y] equals 1 for both values of x.
-        let either = builder.binary(
-            BinOpKind::Or,
-            Some(TyKind::Bool),
-            builder.var(x, &tcx),
-            builder.var(y, &tcx),
-        );
-        let indicator = builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), either);
+        let either = builder.or(builder.var(x, &tcx), builder.var(y, &tcx));
+        let indicator = builder.iverson(either);
         let sup = builder.quant(QuantOpKind::Sup, [y], indicator);
-        let eq = builder.binary(
-            BinOpKind::Eq,
-            Some(TyKind::Bool),
-            sup,
-            builder.one_lit(&TyKind::EUReal),
-        );
-        let shared = builder.binary(BinOpKind::And, Some(TyKind::Bool), eq.clone(), eq.clone());
+        let eq = builder.eq(sup, builder.one_lit(&TyKind::EUReal));
+        let shared = builder.and(eq.clone(), eq.clone());
 
         let ctx = Context::new(&z3::Config::new());
         let smt = SmtCtx::new(

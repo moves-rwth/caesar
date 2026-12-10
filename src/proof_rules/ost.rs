@@ -13,8 +13,8 @@ use std::{any::Any, fmt};
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, Direction, Expr, ExprBuilder, Files, Ident, ProcSpec,
-        SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind,
-        util::VariableCollector, visit::VisitorMut,
+        SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, util::VariableCollector,
+        visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -246,15 +246,9 @@ impl<'a> OstEncoding<'a> {
     fn encode_finiteness(&self, name: &str, expression: &Expr, variables: Vec<Ident>) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
-        let condition = builder.unary(
-            UnOpKind::Embed,
-            Some(self.tcx.spec_ty().clone()),
-            builder.binary(
-                BinOpKind::Lt,
-                Some(TyKind::Bool),
-                expression.clone(),
-                builder.top_lit(self.tcx.spec_ty()),
-            ),
+        let condition = builder.embed(
+            self.tcx.spec_ty().clone(),
+            builder.lt(expression.clone(), builder.top_lit(self.tcx.spec_ty())),
         );
         generate_proc(
             span,
@@ -283,7 +277,7 @@ impl<'a> OstEncoding<'a> {
         let builder = ExprBuilder::new(span);
         let mut next_iteration = vec![Spanned::new(
             span,
-            StmtKind::Tick(builder.cast(TyKind::EUReal, builder.uint(1))),
+            StmtKind::Tick(builder.one_lit(&TyKind::EUReal)),
         )];
         next_iteration.extend(hey_const(span, invariant, Direction::Up, self.tcx));
         generate_proc(
@@ -294,7 +288,7 @@ impl<'a> OstEncoding<'a> {
                 outputs: params_from_idents(self.modified_variables.clone(), self.tcx),
                 spec: vec![
                     ProcSpec::Requires(initial_invariant),
-                    ProcSpec::Ensures(builder.cast(TyKind::EUReal, builder.uint(0))),
+                    ProcSpec::Ensures(builder.zero_lit(&TyKind::EUReal)),
                 ],
                 body: self.iteration_body(next_iteration),
                 direction: Direction::Up,
@@ -315,12 +309,7 @@ impl<'a> OstEncoding<'a> {
         let builder = ExprBuilder::new(span);
         let difference = builder.ite(
             Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::Le,
-                Some(TyKind::Bool),
-                initial_invariant.clone(),
-                invariant.clone(),
-            ),
+            builder.le(initial_invariant.clone(), invariant.clone()),
             builder.binary(
                 BinOpKind::Sub,
                 Some(TyKind::EUReal),

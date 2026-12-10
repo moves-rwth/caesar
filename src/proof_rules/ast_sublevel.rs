@@ -12,9 +12,9 @@ use std::any::Any;
 
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
-        Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
-        UnOpKind, VarDecl, VarKind, util::VariableCollector, visit::VisitorMut,
+        Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
+        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -192,34 +192,20 @@ impl Encoding for AstSublevelAnnotation {
         let threshold = builder.var(r, tcx);
         let prob = builder.subst(prob.clone(), [(binder, threshold.clone())]);
         let bound = builder.subst(bound.clone(), [(binder, threshold.clone())]);
-        let predicate = |op, lhs, rhs| builder.binary(op, Some(TyKind::Bool), lhs, rhs);
-        let iverson = |expr| builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), expr);
-        let active = predicate(BinOpKind::And, invariant.clone(), guard.clone());
-        let sublevel = predicate(
-            BinOpKind::And,
-            active.clone(),
-            predicate(BinOpKind::Le, potential.clone(), threshold),
-        );
-        let exit = builder.unary(UnOpKind::Not, Some(TyKind::Bool), guard.clone());
+        let active = builder.and(invariant.clone(), guard.clone());
+        let sublevel = builder.and(active.clone(), builder.le(potential.clone(), threshold));
+        let exit = builder.not(guard.clone());
 
-        let positive = predicate(
-            BinOpKind::Lt,
-            builder.zero_lit(&TyKind::UReal),
-            prob.clone(),
-        );
-        let at_most_one = predicate(BinOpKind::Le, prob.clone(), builder.one_lit(&TyKind::UReal));
-        let rank_bounded = predicate(
-            BinOpKind::Le,
-            builder.cast(TyKind::UReal, rank.clone()),
-            bound,
-        );
+        let positive = builder.lt(builder.zero_lit(&TyKind::UReal), prob.clone());
+        let at_most_one = builder.le(prob.clone(), builder.one_lit(&TyKind::UReal));
+        let rank_bounded = builder.le(builder.cast(TyKind::UReal, rank.clone()), bound);
         let killed_potential = builder.ite(
             Some(TyKind::UReal),
             guard.clone(),
             potential.clone(),
             builder.zero_lit(&TyKind::UReal),
         );
-        let decrease = predicate(BinOpKind::Lt, rank.clone(), iteration.initial(rank));
+        let decrease = builder.lt(rank.clone(), iteration.initial(rank));
 
         let checks = [
             // I ⇒ 0 < p(r) ≤ 1
@@ -227,7 +213,7 @@ impl Encoding for AstSublevelAnnotation {
                 "prob_conditions",
                 r,
                 invariant.clone(),
-                predicate(BinOpKind::And, positive, at_most_one),
+                builder.and(positive, at_most_one),
             ),
             // I ∧ G ∧ V ≤ r ⇒ U ≤ M(r)
             iteration.state_check("rank_bound", r, sublevel.clone(), rank_bounded),
@@ -238,7 +224,7 @@ impl Encoding for AstSublevelAnnotation {
                 None,
                 active.clone(),
                 builder.one_lit(&TyKind::EUReal),
-                iverson(invariant.clone()),
+                builder.iverson(invariant.clone()),
             ),
             // I ∧ G ⇒ awp[B](ite(G, V, 0)) ≤ V₀
             iteration.body_check(
@@ -256,14 +242,14 @@ impl Encoding for AstSublevelAnnotation {
                 Some(r),
                 sublevel,
                 builder.cast(TyKind::EUReal, prob),
-                iverson(predicate(BinOpKind::Or, exit.clone(), decrease)),
+                builder.iverson(builder.or(exit.clone(), decrease)),
             ),
         ];
         let decls = checks
             .into_iter()
             .map(|check| generate_proc(env.call_span, check, env.base_proc_ident, tcx))
             .collect();
-        let exit_state = predicate(BinOpKind::And, invariant.clone(), exit);
+        let exit_state = builder.and(invariant.clone(), exit);
         Ok(GeneratedEncoding {
             block: loop_summary(&env, invariant, exit_state, iteration.modified),
             decls: Some(decls),
@@ -289,17 +275,22 @@ fn loop_summary(
 ) -> Block {
     let span = env.call_span;
     let builder = ExprBuilder::new(span);
-    let embed = |expr| builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), expr);
     let entry = Spanned::new(
         span,
-        StmtKind::Assert(Direction::Down, embed(invariant.clone())),
+        StmtKind::Assert(
+            Direction::Down,
+            builder.embed(TyKind::EUReal, invariant.clone()),
+        ),
     );
     Spanned::new(
         env.stmt_span,
         vec![
             wrap_with_error_message(entry, "loop-entry state might violate the invariant"),
             Spanned::new(span, StmtKind::Havoc(Direction::Down, modified)),
-            Spanned::new(span, StmtKind::Assume(Direction::Down, embed(exit_state))),
+            Spanned::new(
+                span,
+                StmtKind::Assume(Direction::Down, builder.embed(TyKind::EUReal, exit_state)),
+            ),
         ],
     )
 }
@@ -328,14 +319,13 @@ impl LoopIteration<'_> {
             .chain([threshold])
             .collect();
         let builder = ExprBuilder::new(self.span);
-        let embed = |expr| builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), expr);
         ProcInfo {
             name: name.to_owned(),
             inputs: params_from_idents(inputs, self.tcx),
             outputs: vec![],
             spec: vec![
-                ProcSpec::Requires(embed(pre)),
-                ProcSpec::Ensures(embed(post)),
+                ProcSpec::Requires(builder.embed(TyKind::EUReal, pre)),
+                ProcSpec::Ensures(builder.embed(TyKind::EUReal, post)),
             ],
             body: Spanned::new(self.body.span, vec![]),
             direction: Direction::Down,
@@ -354,10 +344,10 @@ impl LoopIteration<'_> {
     ) -> ProcInfo {
         let builder = ExprBuilder::new(self.span);
         let mut iteration = self.body.clone();
-        let mut guard = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), self.initial(&active));
+        let mut guard = builder.embed(TyKind::EUReal, self.initial(&active));
         if direction == Direction::Up {
             AwpEncoder.visit_block(&mut iteration).unwrap();
-            guard = builder.unary(UnOpKind::Not, Some(TyKind::EUReal), guard);
+            guard = builder.not(guard);
         }
         let (mut inputs, mut statements) =
             encode_initial_state(self.tcx, self.span, &self.modified);

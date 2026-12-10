@@ -29,14 +29,12 @@ use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
     ast::{
-        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, QuantVar, Span, SpanVariant, Spanned,
-        TyKind, UnOpKind,
+        BinOpKind, Expr, ExprBuilder, ExprKind, QuantVar, Span, SpanVariant, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_expr},
     },
     resource_limits::{LimitError, LimitsRef},
     smt::SmtCtx,
-    util::Shared,
     vc::subst::Subst,
 };
 
@@ -140,7 +138,7 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
                 if is_top_lit(value) {
                     return Ok(UnfoldResult::Unreachable);
                 }
-                match_embedding(value).map(negate_expr)
+                match_embedding(value).map(|b| ExprBuilder::new(Span::dummy_span()).not(b))
             }
         };
 
@@ -282,17 +280,11 @@ fn match_embedding(expr: &Expr) -> Option<Expr> {
     match op.node {
         UnOpKind::Parens => match_embedding(operand),
         UnOpKind::Embed => Some(operand.clone()),
-        UnOpKind::Not | UnOpKind::Non => match_embedding(operand).map(negate_expr),
+        UnOpKind::Not | UnOpKind::Non => {
+            match_embedding(operand).map(|b| ExprBuilder::new(Span::dummy_span()).not(b))
+        }
         _ => None,
     }
-}
-
-fn negate_expr(expr: Expr) -> Expr {
-    Shared::new(ExprData {
-        kind: ExprKind::Unary(Spanned::with_dummy_span(UnOpKind::Not), expr),
-        ty: Some(TyKind::Bool),
-        span: Span::dummy_span(),
-    })
 }
 
 #[cfg(test)]

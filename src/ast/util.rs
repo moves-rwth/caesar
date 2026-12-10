@@ -209,8 +209,8 @@ impl VisitorMut for RemoveCastsVisitor {
 #[cfg(test)]
 mod test {
     use crate::ast::{
-        BinOpKind, DeclRef, Direction, ExprBuilder, Ident, QuantOpKind, Span, Spanned, StmtKind,
-        Symbol, TyKind, VarDecl, VarKind,
+        DeclRef, Direction, ExprBuilder, Ident, QuantOpKind, Span, Spanned, StmtKind, Symbol,
+        TyKind, VarDecl, VarKind,
     };
 
     use super::VariableCollector;
@@ -220,46 +220,52 @@ mod test {
         let builder = ExprBuilder::new(Span::dummy_span());
         let [x, y, z] = ["x", "y", "z"].map(|name| Ident::with_dummy_span(Symbol::intern(name)));
         let var = |ident| builder.var_ty(ident, TyKind::Bool);
-        let and = |lhs, rhs| builder.binary(BinOpKind::And, None, lhs, rhs);
 
         for (expr, expected) in [
             (
-                and(var(x), builder.quant(QuantOpKind::Exists, [x], var(x))),
+                builder.and(var(x), builder.quant(QuantOpKind::Exists, [x], var(x))),
                 vec![x],
             ),
             (
                 builder.quant(
                     QuantOpKind::Exists,
                     [x],
-                    and(builder.quant(QuantOpKind::Exists, [x], var(x)), var(x)),
+                    builder.and(builder.quant(QuantOpKind::Exists, [x], var(x)), var(x)),
                 ),
                 vec![],
             ),
             (
-                builder.subst(and(var(x), var(z)), [(x, var(y))]),
+                builder.subst(builder.and(var(x), var(z)), [(x, var(y))]),
                 vec![y, z],
             ),
             (
-                builder.subst(and(var(x), var(z)), [(x, var(x))]),
+                builder.subst(builder.and(var(x), var(z)), [(x, var(x))]),
                 vec![x, z],
             ),
             (
-                and(var(x), builder.subst(and(var(x), var(z)), [(x, var(y))])),
+                builder.and(
+                    var(x),
+                    builder.subst(builder.and(var(x), var(z)), [(x, var(y))]),
+                ),
                 vec![x, y, z],
             ),
             (
-                builder.subst(and(var(x), var(y)), [(x, var(y)), (y, var(z))]),
+                builder.subst(builder.and(var(x), var(y)), [(x, var(y)), (y, var(z))]),
                 vec![y, z],
             ),
             (
                 builder.subst(
-                    builder.subst(and(var(x), var(y)), [(y, var(z))]),
+                    builder.subst(builder.and(var(x), var(y)), [(y, var(z))]),
                     [(x, var(y))],
                 ),
                 vec![y, z],
             ),
             (
-                builder.quant(QuantOpKind::Exists, [x], and(var(x), and(var(y), var(z)))),
+                builder.quant(
+                    QuantOpKind::Exists,
+                    [x],
+                    builder.and(var(x), builder.and(var(y), var(z))),
+                ),
                 vec![y, z],
             ),
         ] {
@@ -289,7 +295,7 @@ mod test {
             vec![var(b)],
             Box::new(stmt(StmtKind::Assert(
                 Direction::Down,
-                builder.binary(BinOpKind::And, None, var(a), var(local)),
+                builder.and(var(a), var(local)),
             ))),
         ));
         let program = stmt(StmtKind::Seq(vec![

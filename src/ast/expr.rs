@@ -26,13 +26,7 @@ impl Expr {
     /// overwrite the original location with the new expression. However, would
     /// cause an unnecessary clone of the underlying [`ExprData`].
     pub fn replace_with(&mut self, f: impl FnOnce(Expr) -> Expr) {
-        let default = || {
-            Shared::new(ExprData {
-                kind: ExprKind::Lit(LitKind::Bool(false)),
-                ty: Some(TyKind::Bool),
-                span: Span::dummy_span(),
-            })
-        };
+        let default = || ExprBuilder::new(Span::dummy_span()).bool_lit(false);
         replace_with::replace_with(self, default, f)
     }
 }
@@ -495,6 +489,47 @@ impl ExprBuilder {
             ty,
             span: self.span,
         })
+    }
+
+    pub fn and(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::And, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn or(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Or, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn implies(&self, lhs: Expr, rhs: Expr) -> Expr {
+        debug_assert_eq!(lhs.ty, rhs.ty);
+        self.binary(BinOpKind::Impl, lhs.ty.clone(), lhs, rhs)
+    }
+
+    pub fn eq(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Eq, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn lt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Lt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn le(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Le, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn gt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Gt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn not(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Not, operand.ty.clone(), operand)
+    }
+
+    pub fn embed(&self, ty: TyKind, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Embed, Some(ty), operand)
+    }
+
+    pub fn iverson(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Iverson, Some(TyKind::EUReal), operand)
     }
 
     pub fn cast(&self, ty: TyKind, operand: Expr) -> Expr {

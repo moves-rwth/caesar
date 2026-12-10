@@ -5,10 +5,7 @@ use tracing::info_span;
 use z3::{Config, Context};
 
 use crate::{
-    ast::{
-        BinOpKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind, stats::StatsVisitor,
-        visit::VisitorMut,
-    },
+    ast::{Direction, Expr, ExprBuilder, Span, stats::StatsVisitor, visit::VisitorMut},
     depgraph::Dependencies,
     driver::{commands::verify::VerifyCommand, error::CaesarError, item::SourceUnitName},
     opt::{
@@ -146,9 +143,9 @@ impl QuantVcProveTask {
         //
         // TODO: figure out what's happening
         if self.direction == Direction::Up {
-            expr = builder.unary(UnOpKind::Not, Some(expr.ty.clone().unwrap()), expr);
+            expr = builder.not(expr);
         }
-        let res = builder.binary(BinOpKind::Eq, Some(TyKind::Bool), terminal, expr);
+        let res = builder.eq(terminal, expr);
         BoolVcProveTask {
             quant_vc: self,
             vc: res,
