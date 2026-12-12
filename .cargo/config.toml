@@ -3,3 +3,5 @@ rustflags = [
     "-C", "link-arg=-fuse-ld=lld",
 ]
 
+[env]
+CMAKE_TOOLCHAIN_FILE_x86_64_pc_windows_msvc = { value = ".cargo/z3-msvc.cmake", relative = true }
