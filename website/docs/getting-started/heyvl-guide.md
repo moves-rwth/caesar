@@ -20,7 +20,9 @@ export const references = {
     venue: "CAV",
   },
 };
-import Link from '@docusaurus/Link';
+import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
+import lossySource from '@site/../tests/loop-rules/induction/chain/lossy_list.heyvl?raw';
+import lossyDownload from '@site/../tests/loop-rules/induction/chain/lossy_list.heyvl?download';
 ```
 
 For a short introduction to running Caesar and interpreting a verification result, start with [First Example: Expected Runtime](./first-proof.mdx).
@@ -108,277 +110,257 @@ The [full example can be found below](#full-example).
 
 Let us start with the probabilistic program itself, without any HeyVL annotations.
 `lossy_list` is a procedure that takes an input `init_l` of type `List` and returns an output list `l`.
-`List` is a user-defined type [which we define below](#user-defined-datatypes-and-functions).
+`List` is a user-defined type [which we define below](#the-list-type).
 
-```heyvl
+```heyvl title="Unannotated HeyVL program"
 proc lossy_list(init_l: List) -> (l: List)
 {
     l = init_l
     while len(l) > 0 {
-        var prob_choice: Bool = flip(0.5)
-        if prob_choice {
+        var read_succeeds: Bool = flip(0.5)
+        if read_succeeds {
             l = pop(l)
         } else {
-            assert [false]
+            assert 0
         }
     }
 }
 ```
 
-The program is supposed to model a list traversal with a (rather alarming) 50% probability of memory faults during the traversal.
-For this guide, we want to prove a lower bound to the probability of a successful traversal.
+The program models a list traversal with a (rather alarming) 50% probability of a memory fault *each time we read a node*.
+How likely are we to reach the end of the list without a fault?
 
 #### What Does the Program Do?
 
-1. We initialize the output `l` to the input.
-Note that it's forbidden in HeyVL to modify input variables.
+1. We initialize the output `l` to the input `init_l`.
+   In HeyVL, we cannot modify input variables, so we use `l` to keep track of the part of the list we still have to read.
 2. The main part of the code is the `while` loop.
-It runs as long as the length of `l` is nonzero.
+   It runs as long as the length of `l` is nonzero.
 
-   1. In the loop body, we have our *probabilistic statement*: The `flip(0.5)` expression does a coin flip and returns `true` or `false`, each with probability `0.5`.
-   The result is saved in a newly declared variable `prob_choice` using the `var` statement.
-   When we declare a new variable in HeyVL, we always need to specify the type.
+   In the loop body, `flip(0.5)` flips a fair coin.
+   We save the result in a newly declared variable `read_succeeds` of type `Bool`.
 
-   2. If the coin flip resulted in `true`, then we remove the first element of the top of the list using `pop`.
-   The resulting list has a length that's one smaller than before.
+   - If the result is `true`, we remove the first node of the list using `pop`.
+   - If the result is `false`, we model a memory fault using [`assert 0`](#assumptions-and-assertions).
+     This makes the contribution of the execution zero, regardless of what follows.
 
-   3. If the coin flip resulted in `false`, then we simulate a memory fault using `assert [false]`.
-
-   4. <small>Deductive verification requires a proof-rule annotation for this loop.
-   We add an invariant in the section on <Link to="#specifications">specifications</Link>.</small>
-
-3. HeyVL does not have `return` statements. Every value to be returned by the procedure must be declared as an output variable in the procedure declaration. Here, the output variable `l` is automatically returned.
+3. HeyVL does not have `return` statements.
+   When the loop exits, the procedure returns the value of the output variable `l` declared after `->`.
 
 There is more detailed documentation on HeyVL's [procedures](../heyvl/procs.md) and [statements](../heyvl/statements.md).
 
 #### What Do We Want to Verify?
 
-With Caesar, various properties of this program can be verified:
+For a list of length one, we only need the first coin flip to come up `true`.
+For a list of length two, both reads must succeed, giving probability $\tfrac12\cdot\tfrac12=\tfrac14$.
+An empty list requires no reads and succeeds with probability one.
 
- * **In this guide, we'll only verify that the probability of a successful run without crashing is at least `0.5^len(init_l)`.**
- * We could verify probabilities of crashing at specific list lengths.
- * We could verify expected values of list lengths at crash time.
- * For the above, we can verify either *lower* or *upper bounds*.
- * The program is *certainly terminating*, i.e. each execution will always terminate in a finite number of steps.
-    * There are programs that only terminate with probability one, but may have a zero probability of not terminating. We call these programs *almost-surely terminating* (*AST* for short).
-    * There are programs which terminate with probability one, but do not have a finite expected runtime. Such programs are almost-surely terminating, but not *positively almost-surely terminating* (*PAST* for short).
- * ... and many more.
+In this guide, we'll first verify that the probability of a successful traversal is at least $1/2$ for lists of length one.
+We'll then see that the very same loop invariant lets us prove a lower bound of $2^{-n}$ for *every* list length $n$.
 
 ### User-Defined Datatypes and Functions
 
-Our probabilistic program above is incomplete: it's still missing a specification and a loop invariant annotation.
-In addition, the `List` type and the `exp` function need to be defined.
-They are not built-in into HeyVL, but must be *axiomatized* using user-defined domains and functions.
-
-How this works is that domains and functions are defined *uninterpreted*, which means that they do not necessarily need to have a complete executable definition associated with them.
-Domains are simply new types which functions can map from and into.
-Functions simply have input and output types.
-
-Then, *axioms* define the knowledge that Caesar (and the underlying SMT solver) will receive about these uninterpreted domains and functions.
-For the purpose of verification, we check all possible definitions which satisfy these axioms and ignore those that do not satisfy them.
+Our probabilistic program above is still missing a [specification](#specifications) and a [loop invariant](#invariants).
+Before we can write either of them, we need to tell Caesar what `List`, `len` and `pop` mean.
+We'll use a [domain](../heyvl/domains.md) for this.
+A domain introduces a new type and can contain functions and axioms.
 
 #### The List Type
 
 Let's declare our list type, using the [built-in `UInt` type](../stdlib/numbers.md#uint) for nonnegative integers.
-```heyvl
-domain List {
-    func len(l: List): UInt
-    func pop(l: List): List
 
-    axiom list_pop forall l: List. len(pop(l)) == len(l) - 1
-}
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
+  title: 'The list operations and their axiom',
+  start: 'domain List', end: '\n\n// Every successful read', highlight: '5-6',
+}]} />
 ```
 
-You will notice that we do not declare what a list consists or what size the data type should have.
-We simply declare a domain `List` and have two uninterpreted functions `len` and `pop` operating on this type.
-They also don't have definitions, but only the axiom `list_pop` that says the length will decrease by one if we run `pop` on a list `l`.
+You will notice that we haven't said what the elements of a list are or how we store them.
+We simply declare a domain `List` and two *uninterpreted* functions `len` and `pop` operating on this type.
+For the purpose of verification, Caesar considers all interpretations of these functions that satisfy the axiom `list_pop`.
 
-These uninterpreted definitions are part of the magic of deductive verification using SMT solving that Caesar does.
-We can simply define new types and functions *logically* via a (possibly partial) specification and verify with those.
-This makes Caesar very extensible: new definitions do not need to be baked into Caesar itself, but can be defined by the user.
-This makes axioms also extremely dangerous. Consider `axiom my_wrong_axiom false`.
-Because `false` is never true for any interpretation, verification with this axiom will always succeed!
+Why is this one axiom enough?
+All we need to know about `pop` for our proof is that removing the first node of a nonempty list decreases its length by one.
+The axiom also tells us that `len(pop(l))` is zero when `l` is empty, since `UInt` subtraction stops at zero.
+The loop guard ensures that we never need this case.
+
+The [trigger](../heyvl/expressions.md#triggers) gives the SMT solver a hint about when to use the axiom.
+Here the expression `len(pop(l))` occurs when Caesar reasons backwards through `l = pop(l)`.
+
+:::caution
+
+Caesar assumes the [axioms it uses](../heyvl/domains.md).
+If these axioms contradict each other, no interpretation satisfies them and verification can succeed for any specification!
+
+:::
 
 #### The Exponential Function
 
-Remember that we want to prove a lower bound of `0.5^len(init_l)` for the probability of a run without crashing.
-Exponential functions are also not included in Caesar, but it can also be easily added.
+Remember that we want to prove a lower bound of $2^{-n}$ for a list of length $n$.
+To write this bound as `exp(0.5, n)` in HeyVL, let's define the function `exp`.
 
-```heyvl
-domain Exponentials {
-    func exp(base: UReal, exponent: UInt): UReal
-
-    axiom exp_base forall base: UReal. exp(base, 0) == 1
-    axiom exp_step forall base: UReal, exponent: UInt. exp(base, exponent + 1) == base * exp(base, exponent)
-}
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
+  title: 'Powers with a nonnegative integer exponent',
+  start: 'domain Exponentials', end: '\n\ndomain List', highlight: '2-3',
+}]} />
 ```
 
-We declare a domain `Exponentials`.
-The new type `Exponentials` is not used, but all function definitions and axioms need a surrounding `domain`.
 The function `exp` takes a base and an exponent of type `UReal` and `UInt`, respectively.
-See the [number types docs](../stdlib/numbers.md) for more information.
+We don't use the new type `Exponentials` itself, but all function definitions and axioms need a surrounding `domain`.
 
-There are two axioms for `exp`.
-The first, `exp_base` specifies that `exp(base, 0) == 1` holds for all `base` values.
-The second, `exp_step` specifies the successive cases, `exp(base, exponent + 1) == base * exp(base, exponent)`.
-
-You might wonder why we specify the exponential function in this inductive way and not via the [many other definitions of the exponential function that Wikipedia provides](https://en.wikipedia.org/wiki/Characterizations_of_the_exponential_function).
-After all, we are not restricted to inductively computable definitions and can use any logical specification we want, right?
-The answer here is that those two axioms are precisely the ones needed to prove our specific property using our chosen proof rule of [Park induction](../proof-rules/induction.md).
-We'll see this below.
-In general, what axioms you need to provide for verification is often specific to the verification task at hand.
+You might wonder why we chose this particular recursive definition.
+The two cases of `ite` correspond precisely to the two cases we'll encounter in our proof.
+For an empty list, `exp(0.5, 0)` gives us one.
+For a nonempty list, unfolding the definition once gives us $1/2$ times the bound for a list with one fewer node.
 
 Refer to the [documentation on domains and functions](../heyvl/domains.md) for more information.
 
 ### Specifications and Invariants
 
 Now that we have provided all necessary definitions for the program, let us write the specification.
-Remember that we want to verify that the probability of a successful run without crashing is at least `exp(0.5, len(init_l))`.
-How do we specify such a property in HeyVL?
+How do we tell Caesar that we want to prove a lower bound on a probability?
 
-HeyVL uses *expectation-based reasoning*, which is a kind of deductive reasoning that talks about expected values of random variables.
-We describe the full theoretical details in our OOPSLA '23 publication <Citation {...references.oopsla} href="/docs/publications#oopsla-23" />.
-For now though, we'll provide some intuition.
+HeyVL uses *expectation-based reasoning*, a form of deductive reasoning about expected values of random variables.
+Our OOPSLA '23 paper <Citation {...references.oopsla} /> gives the theoretical details.
+For now, we'll provide some intuition.
 
 #### Specifications
 
-We extend our `lossy_list` declaration as follows with a `pre` and a `post` attribute:
+Let's start with lists of length one.
+We extend our `lossy_list` declaration with a `pre` and a `post` clause.
+
 ```heyvl
-@uwlp
+@wlp
 proc lossy_list(init_l: List) -> (l: List)
     pre [len(init_l) == 1] * 0.5
-    post [true]
+    post 1
 { ... }
 ```
+
 What does this mean?
-Expectation-based reasoning always works backwards through the program.
-Accordingly, we start our interpretation with the `post`.
-The procedure having the post `[true]` means that we are ultimately interested in reasoning about the *expected value of `[true]` at termination*.
-The Iverson bracket notation `[b]` maps a Boolean expression `b` to `1` if `b` evaluates to `true` and to `0` otherwise.
-Therefore, `[true]` is equivalent to `1`.
-It follows that `post [true]` means we are interested simply in the probability of successful termination.
+Caesar reasons backwards through the program, so let's start with `post`.
+The postexpectation `1` assigns one to a completed traversal.
+If a read fails, `assert 0` makes the contribution of that execution zero.
+The expected value of this zero-or-one quantity is the probability of a successful traversal.
 
-The pre `[len(init_l) == 1] * 0.5` is a bit more interesting.
-It results in a *proof obligation* for Caesar: the verifier now needs to show that *the pre is always a lower bound to the expected value of the post*.
-The pre evaluates to `0.5` in case the length of the list is exactly one and to zero otherwise.
-Since the pre is checked as a lower bound (and expected values are nonnegative in HeyVL), Caesar in effect only checks that `0.5` is a lower bound for inputs with list length equal to one.
+:::note[Nontermination]
 
-Of course, we can also change the pre so that Caesar has to check infinitely many inputs, e.g. by changing the pre to `[len(init_l) != 1] * exp(0.5, len(init_l))`.
-Thanks to the magic of deductive reasoning and SMT solvers, this will also work instantly.
-
-#### Invariants and Other Proof Rules {#invariants}
-
-Verification of programs with loops might require reasoning about an unbounded, possibly infinite number of loop iterations.
-In deductive verification, we reduce reasoning of programs with loops to HeyVL programs without loops.
-This is done using various *proof rules*.
-
-In the non-probabilistic setting, the most famous one is the [proof rule from Hoare logic (for partial correctness)](https://en.wikipedia.org/wiki/Hoare_logic#While_rule) which says that if we have an *invariant* for a loop, i.e. a formula that holds before the loop and is maintained during the loop body's execution, then we may conclude that the invariant holds after the loop as well.
-There is a direct correspondence to this rule in the probabilistic setting.
-We call this rule [Park induction](../proof-rules/induction.md).
-
-To prove the desired pre being a lower bound on the expected value, we need find a *probabilistic invariant* `I`, i.e. an expression that computes an expected value for every program state, such that
-
- 1. If the loop condition is true, then `I` must be a lower bound to the expected value of `I` itself at the end of each single loop iteration,
- 2. If the loop condition is false, then `I` must be a lower bound to the post (in this case it's `[true] = 1`).
-
-Note: There is a more formal description on the <Link to="../proof-rules/induction">documentation page for the Park induction proof rule</Link>.
-
-This proof rule corresponds to the general proof method of mathematical induction.
-The base case is (2) when the loop condition is false and the inductive case is (1) when the loop condition is true, where we only reason about a single loop iteration.
-
-So what is a valid invariant for our program?
-It turns out that `exp(0.5, len(l))` is a valid invariant:
-
- 1. If the loop condition is true, then the expected value of `exp(0.5, len(l))` at the end of the loop iteration is exactly `I`! Here's the calculation:
-    ```
-      0.5 * exp(0.5, len(pop(l))) + 0.5 * 0
-    = 0.5 * exp(0.5, len(pop(l)))            (simplify)
-    = 0.5 * exp(0.5, len(l)-1)               (list_pop axiom)
-    = exp(0.5, len(l))                       (exp_step axiom)
-    ```
- 2. If the loop condition is false, then `I` is `exp(0.5, 0)` which is equivalent to `1` by the `exp_base` axiom.
-
-Caesar has built-in support for Park induction with the [`@invariant` annotation for loops](../proof-rules/induction.md).
-We add it on top of a loop statement:
-```heyvl
-@invariant(exp(0.5, len(l)))
-while len(l) > 0 { ... }
-```
-
-This is all we needed to do before we can verify this program.
-Before we do so, a warning.
-
-:::caution
-
-HeyVL is an intermediate verification language and proof rules like Park induction must only be applied where it is sound with respect to the language semantics that we are considering.
-Here, the [`@uwlp` annotation](../proof-rules/approximations.md#calculus-annotations) explicitly selects *greatest fixed point* semantics on unbounded non-negative expected values for the loop.
-It assigns an infinite expected value to nonterminating executions.
-Then, Park induction is sound for lower bound reasoning only.
-
-A more common choice is *least fixed point* semantics for loops, which assigns zero to nonterminating executions.
-There, Park induction is sound only for *upper bound reasoning* ([see below](#upper-bounds)).
-
-Refer to the [proof rules documentation](../proof-rules/) for more information on soundness of proof rules.
+The [`@wlp` calculus](../proof-rules/approximations.md#calculus-annotations) also counts nontermination as one.
+Here every successful read removes one node, so after at most $n$ reads we have either reached the end or encountered a fault.
+If the loop could run forever without encountering a fault, we would also have to account for the probability of nontermination.
 
 :::
 
-### Running the Complete Example {#full-example}
+The preexpectation `[len(init_l) == 1] * 0.5` is a bit more interesting.
+In a `proc`, Caesar has to show that `pre` is a *lower bound* on the value we obtain by reasoning backwards from `post`.
+The Iverson bracket `[b]` evaluates to `1` if `b` is true and to `0` otherwise.
+Thus, for a list of length one, we ask Caesar to prove a lower bound of $1/2$.
+For all other lengths we only ask for a lower bound of zero, which holds for any probability.
 
-Save the complete program below as `lossy_list.heyvl`.
+#### Invariants and Other Proof Rules {#invariants}
 
-```heyvl
-domain Exponentials {
-    func exp(base: UReal, exponent: UInt): UReal
+In deductive verification, we use *proof rules* to reduce reasoning about programs with loops to reasoning about loop-free programs.
+You may already know the [while rule from Hoare logic](https://en.wikipedia.org/wiki/Hoare_logic#While_rule).
+There, a loop invariant is a predicate that holds before the loop and is preserved by each iteration.
 
-    axiom exp_base forall base: UReal. exp(base, 0) == 1
-    axiom exp_step forall base: UReal, exponent: UInt. exp(base, exponent + 1) == base * exp(base, exponent)
-}
+The corresponding rule for our probabilistic loop is [Park induction](../proof-rules/induction.md).
+Our invariant $I$ now assigns a number between zero and one to each possible length of the *remaining* list.
+To prove that $I$ is a lower bound on the probability of successfully traversing that list, we have to show two things.
 
-domain List {
-    func len(l: List): UInt
-    func pop(l: List): List
+1. If the loop guard is true, $I$ must be a lower bound on the expected value of $I$ after one iteration.
+2. If the loop guard is false, $I$ must be a lower bound on the postexpectation, in our case `1`.
 
-    axiom list_pop forall l: List. len(pop(l)) == len(l) - 1
-}
+So what is a valid invariant for our program?
+Since we initialize `l` to `init_l`, why don't we just replace `init_l` by `l` in our preexpectation?
 
-@uwlp
-proc lossy_list(init_l: List) -> (l: List)
-    pre [len(init_l) == 1] * 0.5
-    post [true]
-{
-    l = init_l
-    @invariant(exp(0.5, len(l)))
-    while len(l) > 0 {
-        var prob_choice: Bool = flip(0.5)
-        if prob_choice {
-            l = pop(l)
-        } else {
-            assert [false]
-        }
-    }
-}
+```heyvl title="First attempt at a loop invariant"
+@invariant([len(l) == 1] * 0.5)
 ```
 
-Open the file in VS Code and save it to verify with the Caesar extension, or run:
+Consider a list of length one.
+Our candidate invariant gives us $I(1)=1/2$.
+If the read succeeds, we are left with an empty list, for which the candidate gives us $I(0)=0$.
+A failed read contributes zero as well.
+So the first condition fails!
 
-```bash
-caesar verify lossy_list.heyvl
+$$
+I(1)=\tfrac12 \;\not\leq\; \tfrac12\cdot I(0)+\tfrac12\cdot 0=0.
+$$
+
+The problem is that we still have to re-establish the invariant after the last successful read.
+To get a lower bound of $1/2$ for a list of length one, we need a lower bound of *one* for the empty list.
+Our specification never asked for this.
+
+What about a list of length two?
+With probability $1/2$ the first read succeeds, leaving us with the bound $I(1)=1/2$.
+This gives us $I(2)=1/4$.
+Continuing in this way, we arrive at $I(m)=2^{-m}$ for a remaining list of length $m$.
+We give Caesar this invariant using the [`@invariant` annotation](../proof-rules/induction.md).
+
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
+  title: 'The probability bound for the remaining list',
+  start: '    l = init_l', end: '\n}', highlight: '2,6,8',
+}]} />
+```
+
+Let's check the two conditions again.
+
+1. For $m>0$, the axiom `list_pop` tells us that a successful read leaves $m-1$ nodes.
+   A failed read contributes zero, so
+
+   $$
+   \tfrac12\cdot I(m-1)+\tfrac12\cdot0
+   =\tfrac12\cdot2^{-(m-1)}
+   =I(m).
+   $$
+
+2. At loop exit, $m=0$ and $I(0)=1$ matches the postexpectation.
+
+With `@wlp`, Park induction gives us a lower bound on the greatest fixed point of the loop.
+It remains to check that the bound we asked for in `pre` is at most the value of the invariant when we enter the loop.
+For lists of length one we have $I(1)=1/2$, and for all other lists $I(m)\geq 0$ suffices.
+
+But we have proved quite a bit more than we asked for!
+Since `l = init_l` just before the loop, we can strengthen the specification to cover lists of *every* length without changing the invariant.
+
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
+  title: 'Lower bound for every input list',
+  start: '@wlp\nproc lossy_list', end: '\n{', highlight: '3',
+}]} />
+```
+
+### Running the Complete Example {#full-example}
+
+The complete example uses the stronger specification.
+Download the HeyVL file below and open it in VS Code with the Caesar extension, or select **Show run command** to verify it on the command line.
+Try changing just the `pre` clause back to `pre [len(init_l) == 1] * 0.5` and verify the program again.
+
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
+  title: 'Complete lossy list traversal',
+}]} />
 ```
 
 ### Reasoning About Upper Bounds (Coprocedures) {#upper-bounds}
 
-In this example, we are reasoning about *lower bounds* of expected values.
-In classical non-probabilistic deductive verification, reasoning about lower bounds of truth values is the default and sufficient for most tasks (the recent interest in *incorrectness logics* being a trend to the opposite).
-In probabilistic, expectation-based reasoning though, it is just as natural to reason about upper bounds of expected values as about lower bounds.
-For example, we'd like to prove an upper bound to the probability of a crash. <small>This is not simply the opposite probability to the probability of a successful run when we also distinguish nontermination from crashes (we do!).</small>
+So far, we have been reasoning about *lower bounds* on expected values.
+What if we want to prove an *upper bound* instead?
 
-HeyVL supports reasoning about upper bounds as well, via its `coproc`s.
-A `coproc` is just like a `proc`, but the `pre` annotation is interpreted differently.
-Instead of noting a *lower bound* on the expected value of the post, it now denotes an *upper bound* of the post.
-The `co` prefix indicates that the declaration is dual (in a mathematical sense) to the `proc` one.
-HeyVL also has dual `co`-versions of its [verification statements](#verification-statements), which will be introduced later.
+A `coproc` is just like a `proc`, but the `pre` clause now gives an upper bound on the verification condition obtained from `post`.
+HeyVL also has dual `co`-versions of its [verification statements](#verification-statements), which we'll introduce later.
 
-Consider the following `coproc` example (with the domain declarations from above omitted):
+For example, how many nodes can remain unread when the traversal finishes without a fault?
+To check an upper bound of zero, add this coprocedure to the downloaded file.
+
 ```heyvl
 @wp
 coproc lossy_list_up(init_l: List) -> (l: List)
@@ -388,33 +370,25 @@ coproc lossy_list_up(init_l: List) -> (l: List)
     l = init_l
     @invariant(0)
     while len(l) > 0 {
-        var prob_choice: Bool = flip(0.5)
-        if prob_choice {
+        var read_succeeds: Bool = flip(0.5)
+        if read_succeeds {
             l = pop(l)
         } else {
-            assert [false]
+            assert 0
         }
     }
 }
 ```
 
-In this example, we prove an upper bound of zero to the expected value of `len(l)` on termination.
-For simplicity, we'll use [Park induction](../proof-rules/induction.md) again.
-The invariant is now `0`: it is preserved by each iteration and matches `len(l)` when the loop exits with an empty list.
+For simplicity, we'll use Park induction again.
+The invariant is now `0`.
+Both branches preserve it, and it matches `len(l)` when the loop exits with an empty list.
 
-:::note
-
-We are now using Park induction with upper bounds, which means the proof rule only gives us an upper bound to the *least fixed point* of the loop semantics.
-Before, we reasoned about greatest fixed point semantics!
-
-As we've said above, the least fixed point semantics assigns expected value **zero** to nonterminating runs (as opposed to **infinity** for greatest fixed point semantics).
-Thus, now we are only proving an upper bound on the expected value of `len(l)` *only for the terminating executions AND those which do not crash*.
-If we hit the `assert [false]` statement, then the expected value will be zero and those executions will verify trivially since HeyVL's expected values are always nonnegative.
-
-Caesar has other proof rules built-in that allow reasoning about lower bounds of least fixed points and upper bounds of greatest fixed points.
-See the [proof rules documentation](../proof-rules/).
-
-:::
+Notice that we have changed the calculus annotation as well!
+With [`@wp`](../proof-rules/approximations.md#calculus-annotations), Park induction gives an upper bound on the *least* fixed point of the loop.
+Here, nonterminating executions contribute zero.
+A fault also contributes zero because of `assert 0`, even if the list still contains unread nodes.
+The bound therefore says nothing about the length of the list at the first fault.
 
 ## Conditioning
 
