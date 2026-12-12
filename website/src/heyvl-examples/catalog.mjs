@@ -81,39 +81,21 @@ const computation = ['--function-encoding', 'fuel-param-computation'];
 const fuel = ['--function-encoding', 'fuel-param'];
 const eMatching = ['--quantifier-instantiation', 'e-matching'];
 
-// Within each group, examples appear in this order.
-export const examples = [
+// These examples supply excerpts, downloads, and commands only for the proof rules.
+export const ruleExamples = [
   {
     id: 'classical-loop-variant',
-    group: 'random-walks',
-    category: 'boolean',
-    title: 'Countdown to a Lower Bound',
-    summary: 'Prove that a countdown reaches its lower bound using the counter as a loop variant.',
-    topics: ['termination'],
-    variants: [
-      variant('countdown', 'Countdown with a loop variant', 'tests/loop-rules/omega_invariants/classical-variant.heyvl', ['omega-invariants'], ['--werr']),
-    ],
-  },
-  {
-    id: 'reset-countdown',
-    group: 'random-walks',
-    category: 'probabilistic',
-    title: 'Countdown with Resets',
-    summary: 'Prove that a counter eventually reaches zero even though a coin flip can reset it to its initial value.',
-    topics: ['ast'],
-    variants: [
-      variant('ast-sublevel', 'Countdown with resets', 'tests/loop-rules/ast_sublevel/reset-countdown.heyvl', ['ast-sublevel'], ['--werr']),
-    ],
+    variants: [variant('countdown', 'Countdown with a loop variant', 'tests/loop-rules/omega_invariants/classical-variant.heyvl', ['omega-invariants'], ['--werr'])],
   },
   {
     id: 'symmetric-random-walk',
-    group: 'random-walks',
-    category: 'probabilistic',
-    title: 'One-Dimensional Random Walk',
-    summary: 'Prove that a fair walk reaches the origin using its distance as the potential and its squared distance as the rank.',
-    topics: ['ast'],
     variants: [variant('square-rank', 'One-dimensional random walk', 'tests/loop-rules/ast_sublevel/random-walk-square-rank.heyvl', ['ast-sublevel'], ['--werr'])],
   },
+];
+
+// Most examples have a walkthrough or a section in the docs. Short examples can link directly to their source.
+// Within each group, examples appear in this order.
+export const examples = [
   {
     id: 'geometric-loop',
     group: 'random-walks',
@@ -121,8 +103,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Geometric Loop',
     summary:
-      "Count tails until a fair coin first shows heads. " +
-      "Prove that the expected number of tails is one, and refute a proposed upper bound of $0.99$.",
+      "How many tails occur before the first heads in a sequence of fair coin flips? " +
+      "Compare proofs that the expected number is one and see how Caesar refutes the upper bound $0.99$.",
     topics: ['expectation'],
     detailSlug: 'geometric-loop',
     variants: [
@@ -170,8 +152,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Fast Dice Roller',
     summary:
-      "Compare rejection sampling with Fast Dice Roller, which reuses the randomness in rejected values. " +
-      "The fast sampler's proof uses one invariant for matching bounds on each result.",
+      "How can we sample uniformly from $n$ outcomes using only fair coin flips? " +
+      "Compare rejection sampling with Fast Dice Roller, which reuses the randomness in rejected values.",
     topics: ['sampling', 'probability', 'functions', 'termination'],
     detailSlug: 'fast-dice-roller',
     variants: [
@@ -187,8 +169,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Morris Approximate Counting',
     summary:
-      "Count events by incrementing a small counter with a probability that decreases as it grows. " +
-      "Caesar verifies that the expected estimate $2^c - 1$ is at most the number of events.",
+      "A counter $c$ increments with probability $2^{-c}$ on each event. " +
+      "Caesar verifies that after $n$ events the expected value of the estimate $2^c-1$ is at most $n$.",
     topics: ['expectation', 'functions'],
     detailSlug: 'morris-counting',
     variants: [variant('main', 'Upper bound on the expected count estimate', 'tests/case-studies/morris-counting.heyvl', ['invariants'], ['--max-fuel', '1', ...eMatching, '--werr'])],
@@ -200,8 +182,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Retry Latency and Higher Moments',
     summary:
-      "Compare database retries with a caching alternative that has the same mean latency. " +
-      "Caesar bounds their second moments using incremental rewards, supporting a comparison of latency variance.",
+      "With or without a cache, a database request takes two seconds on average, including retries. " +
+      "Does the cache reduce the variance in response time?",
     topics: ['runtime', 'expectation', 'moments'],
     detailSlug: 'retry-moments',
     variants: [variant('main', 'Upper bounds on mean latency and second moments', 'tests/case-studies/retry-moments.heyvl', ['invariants'])],
@@ -226,8 +208,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Continuous Tortoise–Hare Race',
     summary:
-      "A hare chooses continuous random jumps while a tortoise advances one step per round. " +
-      "Caesar checks an upper bound on the expected final round count through a Riemann approximation of continuous sampling.",
+      "A tortoise advances one unit per round while a hare sometimes jumps a random distance. " +
+      "How can we bound the expected number of rounds until the hare overtakes the tortoise when jump lengths have a continuous distribution?",
     topics: ['continuous', 'expectation'],
     detailSlug: 'tortoise-hare',
     variants: [variant('main', 'Upper bound through eight Riemann intervals', 'tests/case-studies/tortoise-hare.heyvl', ['invariants'])],
@@ -252,9 +234,10 @@ export const examples = [
     category: 'probabilistic',
     title: 'Die Sampling with Conditioning',
     summary:
-      "Simulate a six-sided die with three fair coin flips, conditioning on a result at most six. " +
-      "Caesar verifies that the expected die result under this condition is at most $2.625 / 0.75 = 3.5$.",
+      "Simulate a six-sided die with three fair coin flips by discarding outcomes seven and eight. " +
+      "The bounds verified by Caesar imply that the conditional expected result is at most $2.625 / 0.75 = 3.5$.",
     topics: ['conditioning', 'probability', 'expectation'],
+    sourceOnly: true,
     variants: [variant('main', 'Conditional expected die result', 'tests/loopfree-prob/six-sided-die.heyvl', ['loop-free'])],
   },
   {
@@ -263,9 +246,10 @@ export const examples = [
     category: 'probabilistic',
     title: 'Noisy-OR Bayesian Network',
     summary:
-      "Sample a Boolean Bayesian network whose nodes combine causes by disjunction. " +
-      "Caesar verifies lower bounds on the probabilities that the output is true or false.",
+      "The output of this Bayesian network is true if at least one of three Boolean signals is true. " +
+      "Caesar verifies lower bounds on the probabilities of both output values.",
     topics: ['probability'],
+    sourceOnly: true,
     variants: [variant('main', 'Output-probability bounds', 'tests/loopfree-prob/noisy_or.heyvl', ['loop-free'])],
   },
   {
@@ -275,8 +259,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'One-Sided Random Walks',
     summary:
-      "Move toward a target with random pauses or steps of one or two. " +
-      "Compare almost-sure termination, finite expected numbers of coin flips, and numerical bounds on those expectations.",
+      "A counter decreases on heads and stays put on tails. " +
+      "How can we prove that it reaches zero almost surely and bound the expected number of flips?",
     topics: ['termination', 'runtime', 'probability'],
     detailSlug: 'one-sided-random-walks',
     variants: [
@@ -293,8 +277,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Two-Sided Random Walks',
     summary:
-      "Move toward or away from a target, with positive drift, adversarial choice, or parity-dependent steps. " +
-      "Caesar bounds the expected number of flips for positive drift and proves almost-sure termination for the adversarial and parity-dependent walks.",
+      "A fair coin decides whether to move two steps toward a target or one step away. " +
+      "Bound the expected number of flips, then study termination when an adversary can choose some steps.",
     topics: ['termination', 'runtime', 'probability'],
     detailSlug: 'two-sided-random-walks',
     variants: [
@@ -310,8 +294,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Escaping Spline',
     summary:
-      "Move to zero with probability $1/(x+1)$, otherwise increase the current state. " +
-      "Caesar verifies almost-sure termination even though the probability of reaching zero in one iteration decreases as the state grows.",
+      "At position $x>0$, a walk jumps to zero with probability $1/(x+1)$ and otherwise moves to $x+1$. " +
+      "It reaches zero almost surely, yet the expected number of steps is infinite.",
     topics: ['termination', 'probability'],
     detailSlug: 'escaping-spline',
     variants: [variant('main', 'Almost-sure termination', 'tests/loop-rules/ast2018/escaping_spline.heyvl', ['ast'], [], 'proof', ['ast'])],
@@ -336,8 +320,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Zeroconf Address Allocation',
     summary:
-      "Probe one candidate network address for a conflict. " +
-      "Caesar verifies an upper bound on the probability of avoiding an undetected collision using recursive specifications.",
+      "Lost probes or replies can leave an address conflict undetected. " +
+      "Given a limit on the number of probes, Caesar verifies an upper bound on the probability that the address is free or the conflict is detected.",
     topics: ['protocols', 'probability', 'axioms', 'functions'],
     detailSlug: 'zeroconf',
     variants: [variant('main', 'Upper bound on avoiding an undetected collision', 'tests/case-studies/zeroconf.heyvl', ['recursion'], eMatching)],
@@ -349,8 +333,8 @@ export const examples = [
     category: 'probabilistic',
     title: 'Bounded Retransmission Protocol',
     summary:
-      "Send packets over a lossy channel, retrying each packet up to a fixed limit. " +
-      "Caesar bounds success and failure probabilities and the expected numbers of attempts, failed attempts, and sent packets.",
+      "A sender retries a packet until it receives an acknowledgement or runs out of attempts. " +
+      "How likely is it that every packet is acknowledged, and how many transmission attempts should we expect?",
     topics: ['protocols', 'probability', 'expectation', 'runtime', 'axioms', 'functions'],
     detailSlug: 'bounded-retransmission',
     variants: [
@@ -389,39 +373,6 @@ export const examples = [
     variants: [variant('main', 'Sortedness and length through loop invariants', 'tests/boolean/algorithms/selection_sort.heyvl', ['invariants'])],
   },
   {
-    id: 'symbolic-lists',
-    group: 'data-structures',
-    category: 'boolean',
-    title: 'Symbolic List Operations',
-    summary:
-      "Update, append to, and read the last element of a symbolic linked list. " +
-      "Caesar uses recursive specifications to prove that the operations return the specified lengths and elements on termination.",
-    topics: ['lists', 'axioms', 'functions'],
-    variants: [variant('main', 'Updating and extending lists', 'tests/boolean/algorithms/list_operations.heyvl', ['recursion'])],
-  },
-  {
-    id: 'left-padding',
-    group: 'data-structures',
-    category: 'boolean',
-    title: 'Left Padding',
-    summary:
-      "Prepend a chosen value until a list reaches the requested width. " +
-      "Caesar verifies the output length, padding values, and preservation of the original list as a suffix.",
-    topics: ['lists', 'axioms', 'functions'],
-    variants: [variant('main', 'Length, padding, and the original suffix', 'tests/boolean/algorithms/left_pad.heyvl', ['recursion'])],
-  },
-  {
-    id: 'lossy-list',
-    group: 'data-structures',
-    category: 'probabilistic',
-    title: 'Lossy List Traversal',
-    summary:
-      "Traverse a list while each step has a chance of a memory fault. " +
-      "For a list of length $n$, Caesar verifies a success probability of at least $2^{-n}$.",
-    topics: ['lists', 'probability', 'axioms', 'functions'],
-    variants: [variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching)],
-  },
-  {
     id: 'binary-search-trees',
     group: 'data-structures',
     papers: ['bjorner-2019'],
@@ -434,10 +385,37 @@ export const examples = [
     detailSlug: 'binary-search-trees',
     variants: [variant('main', 'Membership, extrema, and insertion', 'tests/boolean/algorithms/binary_search_trees.heyvl', ['recursion'], ['--function-encoding', 'decreasing', ...eMatching])],
   },
+  {
+    id: 'lossy-list',
+    group: 'data-structures',
+    category: 'probabilistic',
+    title: 'Lossy List Traversal',
+    docSection: 'getting-started/heyvl-guide#verifying-our-first-program-lossy-list-traversal',
+    summary:
+      "Each read of a list node succeeds with probability $1/2$. " +
+      "For a list of length $n$, Caesar verifies that the probability of reading the entire list is at least $2^{-n}$.",
+    topics: ['lists', 'probability', 'axioms', 'functions'],
+    variants: [variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching)],
+  },
 ];
+
+export function exampleUrl(example) {
+  if (example.sourceOnly) {
+    const path = example.variants[0].sourcePath.split('/').map(encodeURIComponent).join('/');
+    return `https://github.com/moves-rwth/caesar/blob/main/${path}`;
+  }
+  return example.docSection ? `/docs/${example.docSection}` : `/docs/getting-started/zoo/${example.detailSlug}`;
+}
 
 export function getExample(id) {
   const example = examples.find((entry) => entry.id === id);
   if (!example) throw new Error(`Unknown example: ${id}`);
   return example;
+}
+
+export function getSourceVariant(exampleId, variantId) {
+  const example = ruleExamples.find((entry) => entry.id === exampleId) ?? getExample(exampleId);
+  const variant = example.variants.find((candidate) => candidate.id === variantId);
+  if (!variant) throw new Error(`Unknown variant ${variantId} for example ${exampleId}`);
+  return variant;
 }

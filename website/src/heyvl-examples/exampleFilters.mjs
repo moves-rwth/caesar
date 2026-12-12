@@ -49,10 +49,6 @@ export function filterExamples(entries, filters = EMPTY_FILTERS, facets = {}) {
   });
 }
 
-export function githubSourceUrl(sourcePath) {
-  return `https://github.com/moves-rwth/caesar/blob/main/${sourcePath.split('/').map(encodeURIComponent).join('/')}`;
-}
-
 function shellWord(value) {
   return /^[\w./:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }

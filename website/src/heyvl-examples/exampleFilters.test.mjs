@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {EMPTY_FILTERS, exampleCommand, filterExamples, githubSourceUrl, readFilters, writeFilters} from './exampleFilters.mjs';
+import {examples, exampleUrl, getExample, getSourceVariant, groups, ruleExamples, techniques, topics} from './catalog.mjs';
+import {EMPTY_FILTERS, exampleCommand, filterExamples, readFilters, writeFilters} from './exampleFilters.mjs';
 
 const facets = {
   categories: [{id: 'boolean', label: 'Boolean'}, {id: 'probabilistic', label: 'Probabilistic'}, {id: 'quantitative', label: 'Quantitative'}],
@@ -37,17 +38,38 @@ test('filtering preserves the editorial catalog order and does not mutate entrie
   assert.notEqual(result[0], entries[0]);
 });
 
-test('filtered subsets retain the authored order regardless of title or explanation', () => {
-  const catalog = [
-    {...entries[0], id: 'zebra-source', title: 'Zebra source'},
-    {...entries[0], id: 'zebra-guide', title: 'Zebra guide', detailSlug: 'zebra-guide'},
-    {...entries[0], id: 'alpha-source', title: 'Alpha source'},
-    {...entries[0], id: 'alpha-guide', title: 'Alpha guide', detailSlug: 'alpha-guide'},
-  ];
-  const result = filterExamples(catalog, EMPTY_FILTERS, facets);
-  assert.deepEqual(result.map((entry) => entry.id), ['zebra-source', 'zebra-guide', 'alpha-source', 'alpha-guide']);
-  const filtered = filterExamples(catalog, {...EMPTY_FILTERS, q: 'zebra'}, facets);
-  assert.deepEqual(filtered.map((entry) => entry.id), ['zebra-source', 'zebra-guide']);
+test('the gallery opens with the four introductory walkthroughs and links to the list guide', () => {
+  const firstGroup = filterExamples(examples).filter((entry) => entry.group === groups[0].id);
+  assert.deepEqual(firstGroup.slice(0, 4).map((entry) => entry.detailSlug), [
+    'geometric-loop', 'one-sided-random-walks', 'two-sided-random-walks', 'escaping-spline',
+  ]);
+  assert.equal(exampleUrl(getExample('lossy-list')), '/docs/getting-started/heyvl-guide#verifying-our-first-program-lossy-list-traversal');
+});
+
+test('the loop-free filter finds both source-only examples and links to their HeyVL files', () => {
+  const loopFree = filterExamples(examples, {...EMPTY_FILTERS, techniques: ['loop-free']});
+  assert.deepEqual(loopFree.map(exampleUrl), [
+    'https://github.com/moves-rwth/caesar/blob/main/tests/loopfree-prob/six-sided-die.heyvl',
+    'https://github.com/moves-rwth/caesar/blob/main/tests/loopfree-prob/noisy_or.heyvl',
+  ]);
+  assert.deepEqual(filterExamples(loopFree, {...EMPTY_FILTERS, topics: ['conditioning']}).map(entry => entry.id), ['die-sampling']);
+});
+
+test('proof-rule excerpts are available without adding gallery results', () => {
+  for (const entry of ruleExamples) {
+    assert.throws(() => getExample(entry.id), /Unknown example/);
+    for (const variant of entry.variants) assert.equal(getSourceVariant(entry.id, variant.id), variant);
+  }
+  const sublevel = filterExamples(examples, {...EMPTY_FILTERS, techniques: ['ast-sublevel']});
+  assert.deepEqual(sublevel.map(exampleUrl), ['/docs/getting-started/zoo/planar-random-walk']);
+});
+
+test('every topic and technique offered in the gallery matches at least one example', () => {
+  for (const [key, items] of Object.entries({topics, techniques})) {
+    for (const {id} of items) {
+      assert.ok(filterExamples(examples, {...EMPTY_FILTERS, [key]: [id]}).length, `${key}: ${id}`);
+    }
+  }
 });
 
 test('selected topics form a union, including outcomes derived per variant', () => {
@@ -164,5 +186,4 @@ test('download commands preserve required arguments and shell quoting', () => {
   assert.equal(exampleCommand(entries[1].variants[0]), 'caesar verify tree.heyvl --max-fuel 8');
   assert.equal(exampleCommand(entries[0].variants[1]), 'caesar verify geo-refuted.heyvl --slice-error-first');
   assert.equal(exampleCommand({sourcePath: 'tests/a b.heyvl', args: ['--filter', "a'b"]}), "caesar verify 'a b.heyvl' --filter 'a'\\''b'");
-  assert.equal(githubSourceUrl('tests/a b.heyvl'), 'https://github.com/moves-rwth/caesar/blob/main/tests/a%20b.heyvl');
 });
