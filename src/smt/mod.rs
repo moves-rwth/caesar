@@ -241,6 +241,11 @@ impl<'ctx> LitFactory<'ctx> for SmtCtx<'ctx> {
     }
 }
 
+fn contains_ite(ast: &Dynamic<'_>) -> bool {
+    ast.kind() == z3::AstKind::App
+        && (ast.decl().kind() == z3::DeclKind::ITE || ast.children().iter().any(contains_ite))
+}
+
 pub fn ty_to_sort<'ctx>(ctx: &SmtCtx<'ctx>, ty: &TyKind) -> Sort<'ctx> {
     match ty {
         TyKind::Bool => Sort::bool(ctx.ctx()),

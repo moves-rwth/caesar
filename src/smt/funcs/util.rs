@@ -1,6 +1,6 @@
 use itertools::Itertools;
 use z3::{
-    DeclKind, Pattern, Sort,
+    Pattern, Sort,
     ast::{Ast, Bool, Dynamic},
 };
 use z3rro::{
@@ -12,7 +12,7 @@ use z3rro::{
 use crate::{
     ast::{Expr, ExprBuilder, FuncDecl, Ident, SpanVariant, TyKind},
     smt::{
-        SmtCtx,
+        SmtCtx, contains_ite,
         funcs::axiomatic::{AxiomInstantiation, PartialEncoding},
         symbolic::Symbolic,
         translate_exprs::{TranslatedExpr, TranslationError, VariableBindings},
@@ -42,21 +42,6 @@ fn generate_patterns<'ctx>(
     match instantiation {
         AxiomInstantiation::Decreasing => vec![Pattern::new(head.get_ctx(), &[head])],
         AxiomInstantiation::Bidirectional => vec![],
-    }
-}
-
-fn contains_ite(ast: &Dynamic<'_>) -> bool {
-    match ast.kind() {
-        z3::AstKind::Numeral | z3::AstKind::Var => false,
-        z3::AstKind::App => {
-            let decl = ast.decl();
-            if decl.kind() == DeclKind::ITE {
-                true
-            } else {
-                ast.children().iter().any(contains_ite)
-            }
-        }
-        _ => unreachable!(),
     }
 }
 

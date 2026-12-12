@@ -14,12 +14,13 @@ use crate::{
         BinOpKind, DeclKind, Expr, ExprData, ExprKind, Ident, LitKind, QuantAnn, QuantOp,
         QuantOpKind, QuantVar, Trigger, TyKind, UnOpKind,
     },
+    pretty::pretty_string,
     smt::funcs::fuel::literals::LiteralExprSet,
     util::{RefEqShared, Shared},
 };
 
 use super::{
-    SmtCtx,
+    SmtCtx, contains_ite,
     symbolic::{ScopeSymbolic, Symbolic, SymbolicPair},
 };
 use z3rro::{
@@ -948,6 +949,14 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
                 if !terms.locals.is_empty() {
                     tracing::warn!(
                         "Omitting trigger with locally bound SMT variables: {trigger:?}"
+                    );
+                    return None;
+                }
+                // substituting a `UInt` subtraction can introduce an `ite`, which Z3 rejects in patterns.
+                if terms.term.iter().any(contains_ite) {
+                    tracing::warn!(
+                        "Omitting @trigger({}) because Z3 rejects `ite` in patterns",
+                        pretty_string(trigger)
                     );
                     return None;
                 }
