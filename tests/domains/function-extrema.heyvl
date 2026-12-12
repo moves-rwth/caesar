@@ -1,0 +1,16 @@
+// RUN: @caesar verify @file --no-qelim --function-encoding fuel-param --timeout 5
+
+domain Extrema {
+    func f(x: EUReal): EUReal = inf y: EUReal. x + y
+    func rec(x: Bool): EUReal = ite(x, sup y: Bool. [y] + rec(false), 0)
+}
+
+proc issue_131() -> ()
+    pre 1
+    post [f(0) == 0 && f(1) == 1]
+{}
+
+proc recursive_extremum() -> ()
+    pre 1
+    post [rec(false) == 0 && rec(true) == 1]
+{}

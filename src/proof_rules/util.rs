@@ -11,8 +11,10 @@ use crate::{
         Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
         TyKind, VarDecl, VarKind,
         util::{is_bot_lit, is_top_lit, remove_casts},
+        visit::{VisitorMut, walk_stmt},
     },
     opt::constfold::is_one_lit,
+    slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
@@ -152,16 +154,17 @@ pub fn encode_iter(
     None
 }
 
-/// Encode a loop specification with the same invariant before and after the loop.
+/// Assert the loop-entry bound, havoc the given variables, and assume the invariant at the loop head.
 /// Callers choose the modified variables and add any rule-specific diagnostic annotations.
 pub fn encode_loop_spec(
     span: Span,
-    invariant: &Expr,
+    entry_bound: &Expr,
     variables: Vec<Ident>,
+    invariant: &Expr,
     direction: Direction,
 ) -> [Stmt; 4] {
     [
-        Spanned::new(span, StmtKind::Assert(direction, invariant.clone())),
+        Spanned::new(span, StmtKind::Assert(direction, entry_bound.clone())),
         Spanned::new(span, StmtKind::Havoc(direction, variables)),
         Spanned::new(span, StmtKind::Validate(direction)),
         Spanned::new(span, StmtKind::Assume(direction, invariant.clone())),
@@ -179,6 +182,21 @@ pub fn hey_const(span: Span, expr: &Expr, direction: Direction, tcx: &TyCtx) -> 
     [
         Spanned::new(span, StmtKind::Assert(direction, expr.clone())),
         Spanned::new(span, StmtKind::Assume(direction, extreme_lit)),
+    ]
+}
+
+/// Finish one loop iteration with its body postexpectation and slicing messages.
+pub fn encode_iteration_post(
+    span: Span,
+    post: &Expr,
+    direction: Direction,
+    tcx: &TyCtx,
+    error_message: &str,
+) -> Vec<Stmt> {
+    let [assert, assume] = hey_const(span, post, direction, tcx);
+    vec![
+        wrap_with_error_message(assert, error_message),
+        wrap_with_success_message(assume, "while could be an if statement"),
     ]
 }
 
@@ -345,4 +363,23 @@ pub fn params_from_idents(idents: Vec<Ident>, tcx: &TyCtx) -> Vec<Param> {
         }
     }
     buf
+}
+
+/// Switch demonic choices to angelic choices for `awp`.
+pub(super) struct AwpEncoder;
+
+impl VisitorMut for AwpEncoder {
+    type Err = ();
+
+    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
+        walk_stmt(self, stmt)?;
+        match &mut stmt.node {
+            StmtKind::Demonic(lhs, rhs) => {
+                stmt.node = StmtKind::Angelic(lhs.clone(), rhs.clone());
+            }
+            StmtKind::Havoc(direction @ Direction::Down, _) => *direction = Direction::Up,
+            _ => {}
+        }
+        Ok(())
+    }
 }

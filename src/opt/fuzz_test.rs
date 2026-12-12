@@ -191,12 +191,7 @@ fn ite_strategy(
 
 fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
     let builder = ExprBuilder::new(Span::dummy_span());
-    let eq_expr = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        expr.clone(),
-        optimized.clone(),
-    );
+    let eq_expr = builder.eq(expr.clone(), optimized.clone());
     let ctx = z3::Context::new(&z3::Config::new());
     let smt_ctx = SmtCtx::new(
         &ctx,
@@ -205,11 +200,9 @@ fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
         DepConfig::All,
     );
     let mut translate = TranslateExprs::new(&smt_ctx);
-    let eq_expr_z3 = translate.t_bool(&eq_expr);
+    let eq_expr_z3 = translate.translate_bool(&eq_expr).forall_locals();
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
-    translate
-        .local_scope()
-        .add_assumptions_to_prover(&mut prover);
+    prover.add_assumptions(translate.assumptions());
     prover.add_provable(&eq_expr_z3);
     let x = match prover.check_proof() {
         ProveResult::Proof => Ok(()),

@@ -3,22 +3,18 @@ import clsx from 'clsx';
 import Link from '@docusaurus/Link';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import InlineMathText from './InlineMathText';
-import {examples, categories, groups, topics, techniques, papers} from './catalog.mjs';
-import {EMPTY_FILTERS, filterExamples, githubSourceUrl, readFilters, writeFilters} from './exampleFilters.mjs';
+import {examples, exampleUrl, categories, groups, topics, techniques, papers} from './catalog.mjs';
+import {EMPTY_FILTERS, filterExamples, readFilters, writeFilters} from './exampleFilters.mjs';
 import styles from './ExampleGallery.module.css';
 
-const galleryPath = '/docs/getting-started/zoo';
 const facets = {categories, topics, techniques, papers};
 const categoryLabels = new Map(categories.map(({id, label}) => [id, label]));
 const topicLabels = new Map(topics.map(({id, label}) => [id, label]));
 const techniqueLabels = new Map(techniques.map(({id, label}) => [id, label]));
 
 function ExampleEntry({example}: {example: (typeof examples)[number]}) {
-  const walkthrough = Boolean(example.detailSlug);
-  const linked = walkthrough || example.variants.length === 1;
-
   return (
-    <article className={clsx('card', styles.entry, styles[example.category], walkthrough ? styles.walkthrough : styles.source, linked && styles.linked)} aria-labelledby={`example-${example.id}-title`}>
+    <article className={clsx('card', styles.entry, styles[example.category])} aria-labelledby={`example-${example.id}-title`}>
       <div className="card__body">
         <h3 id={`example-${example.id}-title`} className={styles.title}>
           {example.title}
@@ -35,19 +31,14 @@ function ExampleEntry({example}: {example: (typeof examples)[number]}) {
         </div>
       </div>
       <div className="card__footer">
-        {walkthrough ? (
-          <Link className="button button--primary button--sm" to={`${galleryPath}/${example.detailSlug}`} aria-label={`Read about ${example.title}`}>Read example <span aria-hidden="true">→</span></Link>
+        {example.sourceOnly ? (
+          <a className="button button--outline button--primary button--sm" href={exampleUrl(example)} aria-label={`View source for ${example.title} on GitHub`}>
+            View source on GitHub <span aria-hidden="true">↗</span>
+          </a>
         ) : (
-          <ul className={styles.sourceLinks} aria-label={`${example.title} source files`}>
-            {example.variants.map((variant) => (
-              <li key={variant.id}>
-                <a className={styles.sourceLink} href={githubSourceUrl(variant.sourcePath)} aria-label={`${variant.sourcePath.split('/').at(-1)}: ${variant.label}, on GitHub`}>
-                  <span>{variant.sourcePath.split('/').at(-1)}</span>
-                  <span aria-hidden="true">↗</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <Link className="button button--primary button--sm" to={exampleUrl(example)} aria-label={`Read about ${example.title}`}>
+            {example.docSection ? 'Read in guide' : 'Read example'} <span aria-hidden="true">→</span>
+          </Link>
         )}
       </div>
     </article>

@@ -12,7 +12,7 @@ use crate::{
         visit::{VisitorMut, walk_domain, walk_expr, walk_proc_spec, walk_stmt},
     },
     tyctx::TyCtx,
-    util::{ScopeEntry, ScopeMap},
+    util::ScopeMap,
 };
 
 pub struct Resolve<'tcx> {
@@ -213,12 +213,11 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             StmtKind::Annotation(_, ident, args, inner_stmt) => {
                 // Resolve the annotation ident to the declaration
                 // Here we only look through annotation declarations therefore other declarations do not shadow annotations
-                let intrin = self.scope_map.find_map(&ident.name, |entry| match entry {
-                    ScopeEntry::Value(v) => self.tcx.get(*v).and_then(|decl| match decl.as_ref() {
+                let intrin = self.scope_map.find_map(&ident.name, |name| {
+                    self.tcx.get(*name).and_then(|decl| match decl.as_ref() {
                         DeclKind::AnnotationDecl(intrin) => Some(intrin.clone()),
                         _ => None,
-                    }),
-                    ScopeEntry::Deleted => None,
+                    })
                 });
 
                 match intrin {

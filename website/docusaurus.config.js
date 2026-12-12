@@ -4,7 +4,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import {examples, groups} from './src/heyvl-examples/catalog.mjs';
+import {examples, exampleUrl, groups} from './src/heyvl-examples/catalog.mjs';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -57,8 +57,10 @@ const config = {
               collapsible: true,
               collapsed: true,
               items: examples
-                .filter((example) => example.group === group.id && example.detailSlug && detailDocIds.has(`${exampleId}/${example.detailSlug}`))
-                .map((example) => ({type: 'doc', id: `${exampleId}/${example.detailSlug}`})),
+                .filter((example) => example.group === group.id && !example.sourceOnly && (example.docSection || detailDocIds.has(`${exampleId}/${example.detailSlug}`)))
+                .map((example) => example.docSection
+                  ? {type: 'link', label: example.title, href: exampleUrl(example)}
+                  : {type: 'doc', id: `${exampleId}/${example.detailSlug}`}),
             })).filter((group) => group.items.length);
             const items = await defaultSidebarItemsGenerator({
               ...args,

@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import CodeBlock from '@theme/CodeBlock';
-import {getExample} from './catalog.mjs';
+import {getSourceVariant} from './catalog.mjs';
 import {exampleCommand} from './exampleFilters.mjs';
 import styles from './ExampleSources.module.css';
 import codeStyles from '../css/verification-code.module.css';
@@ -38,9 +38,7 @@ function selectCode(source: Source) {
 }
 
 function SourcePreview({exampleId, source}: {exampleId: string; source: Source}) {
-  const example = getExample(exampleId);
-  const variant = example.variants.find(candidate => candidate.id === source.variantId);
-  if (!variant) throw new Error(`Unknown variant ${source.variantId} for example ${exampleId}`);
+  const variant = getSourceVariant(exampleId, source.variantId);
   const [expanded, setExpanded] = useState(false);
   const [showCommand, setShowCommand] = useState(false);
   const filename = variant.sourcePath.split('/').at(-1);

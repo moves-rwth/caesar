@@ -1,0 +1,13 @@
+// RUN: @caesar verify @file
+
+@wp
+proc countdown(n: UInt) -> (x: UInt)
+    pre 0.5
+    post 0.5 * [x == 0]
+{
+    x = n
+    @ast_sublevel(true, x, x, r, 1, r)
+    while x > 0 {
+        x = x - 1
+    }
+}

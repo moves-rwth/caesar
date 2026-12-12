@@ -22,10 +22,10 @@ export const references = {
 
 <ExampleMetadata exampleId="runtime-composition" />
 
-A *generator* starts with a counter of one, doubles it on every flip of a fair coin, and returns it after the first heads.
-A *countdown* decrements its input to zero.
-Each program has finite expected runtime for every fixed input.
-Running the countdown on the generator's output has infinite expected runtime <Citation {...references.runtime} locator={undefined} />.
+A *generator* starts a counter at one and doubles it on every flip of a fair coin until the first heads.
+It takes two flips on average.
+A *countdown* takes exactly as many steps as its starting value, so it too has finite runtime for every fixed input.
+When the generator supplies that starting value, the two programs together have infinite expected runtime <Citation {...references.runtime} locator={undefined} />.
 
 The counter is unbounded, and we count one tick per flip or decrement.
 With [`@ert`](../../proof-rules/approximations.md#calculus-annotations) and `post 0`, the specifications bound the expected tick count.
@@ -34,7 +34,7 @@ With [`@ert`](../../proof-rules/approximations.md#calculus-annotations) and `pos
 
 ### The Generator
 
-Caesar verifies that the generator takes at most two coin flips on average.
+Caesar checks an upper bound of two ticks for the generator.
 
 <ExampleSources exampleId="runtime-composition" sources={[{
   variantId: 'main', code: source, downloadUrl: download,
@@ -42,9 +42,13 @@ Caesar verifies that the generator takes at most two coin flips on average.
   start: '@ert\ncoproc generator(', end: '\n\n@ert\ncoproc countdown(', highlight: '1,3-4,8,10-12',
 }]} />
 
+A flip costs one tick.
+After heads the generator is done, and after tails it faces the same wait for heads again.
+This gives the bound $1+\tfrac12\cdot 2=2$ whenever another flip is needed.
+
 ### The Countdown
 
-The countdown takes one tick for each unit of its input, and Caesar verifies the upper bound.
+The countdown starts from the given natural number `start` and stops at zero.
 
 <ExampleSources exampleId="runtime-composition" sources={[{
   variantId: 'main', code: source, downloadUrl: download,
@@ -52,26 +56,43 @@ The countdown takes one tick for each unit of its input, and Caesar verifies the
   start: '@ert\ncoproc countdown(', end: '\n\n@ert\nproc composition(', highlight: '1,3-4,7,9-10',
 }]} />
 
+At each iteration, `counter` is exactly the number of decrements still to go.
+
 ## Their Composition
 
-Caesar verifies that every natural number is a lower bound on the expected runtime of the composed program.
-The expected runtime is therefore infinite.
+The first heads arrives with probability one, and the countdown finishes for every value the generator returns.
+The composition therefore terminates almost surely.
+
+If the first flip is heads, the countdown takes two ticks.
+If tails is followed by heads, it takes four.
+Each additional tail doubles the countdown and makes that outcome half as likely.
+The expected number of countdown ticks is therefore
+
+$$
+\frac{1}{2}\cdot 2 + \frac{1}{4}\cdot 4 + \frac{1}{8}\cdot 8 + \cdots = \infty.
+$$
+
+Each term in the sum is one, so the first $n$ terms alone give a lower bound of $n$ expected ticks.
+The two [omega invariants](../../proof-rules/omega-invariants.md) prove this bound in HeyVL.
 
 <ExampleSources exampleId="runtime-composition" sources={[{
   variantId: 'main', code: source, downloadUrl: download,
   title: 'Arbitrary Lower Bound on Expected Runtime',
-  start: '@ert\nproc composition(', highlight: '1,3-4,8,10-12,14,16-17',
+  start: '@ert\nproc composition(', highlight: '3,9,17',
 }]} />
 
-Stopping on flip $k$ has probability $2^{-k}$ and leaves $2^k$ decrements, so each possible stopping time contributes $2^{-k} \cdot 2^k = 1$ tick to the expected countdown cost.
-The generator's [omega invariant](../../proof-rules/omega-invariants.md) adds these contributions, and the countdown's supplies the cost when the generator stops.
-The target appears only in the proof, so every bound applies to the same program.
+Suppose the generator is about to flip again and the current counter is $c$.
+The possible countdown lengths are now $2\cdot c, 4\cdot c, 8\cdot c,\ldots$, with the same probabilities as before.
+Each term in the sum is now $c$, which gives `n * counter` for the first $n$ terms.
+Once `heads` is true, exactly `counter` countdown ticks remain.
+The countdown's invariant `steps ⊓ counter` counts up to `steps` decrements and gives the full cost when `steps = counter`.
 
-The composition terminates almost surely because the first heads arrives with probability one and every resulting countdown is finite.
+Initially `counter` is one, so choosing `n = lower_bound` proves `pre lower_bound` for any natural number.
+The parameter appears only in the specification, so all these bounds apply to the same expected runtime.
 
 ## References
 
 - <Citation {...references.runtime} variant="full">
-  Introduces the failure of finite expected runtimes to compose and develops expected-runtime reasoning.
-  The [extended version](https://arxiv.org/pdf/1601.01001#page=17) gives a composition example in Example 6.
+  The introduction gives this pair of loops.
+  [Example 6 in the extended version](https://arxiv.org/pdf/1601.01001#page=17) proves their infinite expected runtime using omega invariants.
   </Citation>

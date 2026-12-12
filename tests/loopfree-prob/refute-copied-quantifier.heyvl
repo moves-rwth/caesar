@@ -1,0 +1,9 @@
+// RUN: bash -c '"@caesar" verify "@file" --no-slice-error --timeout 5 2>&1 | grep -q "Counter-example to property found"'
+
+// For either coin outcome, choosing the opposite x makes the postexpectation zero.
+proc coin() -> (b: Bool)
+    pre 0.5
+    post inf x: Bool. [b == x]
+{
+    b = flip(0.5)
+}

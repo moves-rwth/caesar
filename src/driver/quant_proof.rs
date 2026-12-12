@@ -5,10 +5,7 @@ use tracing::info_span;
 use z3::{Config, Context};
 
 use crate::{
-    ast::{
-        BinOpKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind, stats::StatsVisitor,
-        visit::VisitorMut,
-    },
+    ast::{Direction, Expr, ExprBuilder, Span, stats::StatsVisitor, visit::VisitorMut},
     depgraph::Dependencies,
     driver::{commands::verify::VerifyCommand, error::CaesarError, item::SourceUnitName},
     opt::{
@@ -35,7 +32,7 @@ pub fn lower_quant_prove_task(
 
     // 2. Quantifier elimination
     if !options.opt_options.no_qelim {
-        quant_task.qelim(tcx, limits_ref)?;
+        quant_task.eliminate_quantifiers(tcx, limits_ref)?;
     }
 
     // In-between, gather some stats about the vc expression
@@ -103,9 +100,12 @@ impl QuantVcProveTask {
     }
 
     /// Apply quantitative quantifier elimination.
-    pub fn qelim(&mut self, tcx: &mut TyCtx, limits_ref: &LimitsRef) -> Result<(), CaesarError> {
-        let mut qelim = Qelim::new(tcx);
-        qelim.qelim(self);
+    pub fn eliminate_quantifiers(
+        &mut self,
+        tcx: &mut TyCtx,
+        limits_ref: &LimitsRef,
+    ) -> Result<(), CaesarError> {
+        Qelim::new(tcx).rewrite_vc(self);
         // Apply/eliminate substitutions again
         apply_subst(tcx, &mut self.expr, limits_ref)?;
         Ok(())
@@ -143,9 +143,9 @@ impl QuantVcProveTask {
         //
         // TODO: figure out what's happening
         if self.direction == Direction::Up {
-            expr = builder.unary(UnOpKind::Not, Some(expr.ty.clone().unwrap()), expr);
+            expr = builder.not(expr);
         }
-        let res = builder.binary(BinOpKind::Eq, Some(TyKind::Bool), terminal, expr);
+        let res = builder.eq(terminal, expr);
         BoolVcProveTask {
             quant_vc: self,
             vc: res,

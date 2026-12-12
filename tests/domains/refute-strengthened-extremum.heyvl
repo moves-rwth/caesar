@@ -1,0 +1,11 @@
+// RUN: bash -c '"@caesar" verify "@file" --no-qelim --no-boolify --no-slice-error --timeout 5 2>&1 | grep -q "Counter-example to property found"'
+
+domain Extrema {
+    // At a negative SMT integer the body lies below every EUReal, so it has no EUReal lower bound.
+    func f(n: UInt): EUReal = inf b: Bool. ite(n >= 0, [false], n + [false])
+}
+
+proc refute() -> ()
+    pre 1
+    post [f(0) == 1]
+{}

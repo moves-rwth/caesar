@@ -253,6 +253,14 @@ impl LimitsRef {
         )
     }
 
+    /// Return the smaller of the remaining time and the local cap, with `None` meaning unlimited.
+    pub fn time_left_with_cap(&self, cap: Option<Duration>) -> Option<Duration> {
+        match (self.time_left(), cap) {
+            (Some(remaining), Some(cap)) => Some(remaining.min(cap)),
+            (remaining, cap) => remaining.or(cap),
+        }
+    }
+
     /// Return the configured memory limit.
     pub fn memory_limit(&self) -> Option<MemorySize> {
         self.0.memory

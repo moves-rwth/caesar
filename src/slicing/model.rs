@@ -3,7 +3,7 @@ use std::{collections::HashSet, iter::FromIterator};
 use itertools::Itertools;
 use lsp_types::DiagnosticTag;
 use z3::ast::Bool;
-use z3rro::model::{InstrumentedModel, ModelConsistency, SmtEval, SmtEvalError};
+use z3rro::model::{InstrumentedModel, ModelConsistency, SmtEvalError};
 
 use crate::ast::{Diagnostic, Ident, Label, Span, Symbol};
 
@@ -22,6 +22,8 @@ pub struct SliceModel {
     consistency: ModelConsistency,
     mode: SliceMode,
     stmts: Vec<(SliceStmt, Result<bool, SmtEvalError>)>,
+    /// Flags omitted by Z3 that are enabled in the reported slice.
+    pub(crate) unassigned_flags: Vec<Ident>,
 }
 
 /// A decision for each statement with optional messages (from annotations).
@@ -39,11 +41,20 @@ impl SliceModel {
         selection: SliceSelection,
         model: &InstrumentedModel<'ctx>,
     ) -> SliceModel {
+        let mut unassigned_flags = Vec::new();
         let stmts = slice_stmts
             .stmts
             .iter()
             .map(|(slice_stmt, var)| {
-                let status = model.atomically(|| var.eval(model));
+                let status = model.atomically(|| {
+                    let value = model.eval_ast(var, false).ok_or(SmtEvalError::EvalError)?;
+                    if value == *var {
+                        unassigned_flags.push(slice_stmt.ident);
+                        Ok(true)
+                    } else {
+                        value.as_bool().ok_or(SmtEvalError::NonConcrete)
+                    }
+                });
                 (slice_stmt.clone(), status)
             })
             // first evaluate, then filter to access all slice variables in the
@@ -55,6 +66,7 @@ impl SliceModel {
             consistency: model.consistency(),
             mode,
             stmts,
+            unassigned_flags,
         }
     }
 
@@ -78,6 +90,7 @@ impl SliceModel {
             consistency: ModelConsistency::Consistent,
             mode,
             stmts,
+            unassigned_flags: Vec::new(),
         }
     }
 

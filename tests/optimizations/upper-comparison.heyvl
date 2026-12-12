@@ -1,0 +1,16 @@
+// RUN: bash -o pipefail -c '"@caesar" verify "@file" --strict --no-slice-error --timeout 5 --print-smt | awk "/declare-fun extremum!/ {bad = 1} {print} END {exit bad}"'
+
+// The supremum is infinite although every nonnegative real x is finite.
+proc unattained_supremum() -> ()
+    pre 1
+    post ite(!((sup x: UReal. x ⊓ ∞) >= ∞) || !(∞ <= (sup x: UReal. x ⊓ ∞)), [false], [true])
+{}
+
+// The supremum of [x] is 1 and its infimum is 0, so all four ITE conditions equal !p.
+proc strict_comparisons(p: Bool) -> ()
+    pre 1
+    post ite((sup x: Bool. [x]) > [p], [!p], [p])
+    post ite([p] < (sup x: Bool. [x]), [!p], [p])
+    post ite(!([p] > (inf x: Bool. [x])), [!p], [p])
+    post ite(!((inf x: Bool. [x]) < [p]), [!p], [p])
+{}

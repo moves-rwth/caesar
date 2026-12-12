@@ -118,13 +118,7 @@ pub fn run_storm(
         }
     };
 
-    let caesar_timeout = limits_ref.time_left();
-    let storm_specific_timeout = options.storm_timeout();
-    let timeout = caesar_timeout
-        .and_then(|ct| storm_specific_timeout.map(|st| ct.min(st)))
-        .or(caesar_timeout)
-        .or(storm_specific_timeout);
-    if let Some(timeout) = timeout {
+    if let Some(timeout) = limits_ref.time_left_with_cap(options.storm_timeout()) {
         command.arg("--timeout").arg(timeout.as_secs().to_string());
     }
 

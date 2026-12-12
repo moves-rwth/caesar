@@ -149,12 +149,15 @@ impl Display for ReasonUnknown {
     }
 }
 
-/// Set a solver timeout with millisecond precision.
-///
-/// Panics if the duration is not representable as a 32-bit unsigned integer.
-pub fn set_solver_timeout(solver: &Solver, duration: Duration) {
+/// Set Z3's timeout with millisecond precision. `None` means unlimited.
+pub fn set_solver_timeout(solver: &Solver, timeout: Option<Duration>) {
+    let timeout_ms = timeout.map_or(0, |duration| {
+        let millis = duration.as_millis();
+        assert!(millis > 0, "finite solver timeouts must be at least 1 ms");
+        millis.try_into().unwrap()
+    });
     let mut params = Params::new(solver.get_context());
-    params.set_u32("timeout", duration.as_millis().try_into().unwrap());
+    params.set_u32("timeout", timeout_ms);
     solver.set_params(&params);
 }
 

@@ -12,8 +12,7 @@ use z3rro::{prover::ProveResult, util::ReasonUnknown};
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl,
-        Span, TyKind,
+        DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl, Span, TyKind,
     },
     driver::{
         commands::{mk_cli_server, print_timings, verify::VerifyCommand},
@@ -240,9 +239,7 @@ impl EntailmentParameterMapping {
         assert_eq!(proc_task.direction, Direction::Down);
 
         let builder = ExprBuilder::new(Span::dummy_span());
-        let expr = builder.binary(
-            BinOpKind::Impl,
-            Some(coproc_task.expr.ty.clone().unwrap()),
+        let expr = builder.implies(
             coproc_task.expr,
             builder.subst(
                 proc_task.expr,

@@ -26,13 +26,7 @@ impl Expr {
     /// overwrite the original location with the new expression. However, would
     /// cause an unnecessary clone of the underlying [`ExprData`].
     pub fn replace_with(&mut self, f: impl FnOnce(Expr) -> Expr) {
-        let default = || {
-            Shared::new(ExprData {
-                kind: ExprKind::Lit(LitKind::Bool(false)),
-                ty: Some(TyKind::Bool),
-                span: Span::dummy_span(),
-            })
-        };
+        let default = || ExprBuilder::new(Span::dummy_span()).bool_lit(false);
         replace_with::replace_with(self, default, f)
     }
 }
@@ -83,7 +77,12 @@ impl Expr {
             ExprKind::Binary(_, lhs, rhs) => vec![lhs, rhs],
             ExprKind::Unary(_, operand) => vec![operand],
             ExprKind::Cast(operand) => vec![operand],
-            ExprKind::Quant(_, _, _, expr) => vec![expr],
+            ExprKind::Quant(_, _, ann, expr) => ann
+                .triggers
+                .iter()
+                .flat_map(Trigger::terms)
+                .chain(std::iter::once(expr))
+                .collect(),
             ExprKind::Subst(substs, expr) => substs
                 .iter()
                 .map(|(_, value)| value)
@@ -282,21 +281,18 @@ impl QuantOpKind {
     }
 }
 
-/// There are two ways to quantify over a variable: Either by reusing an existing
-/// declaration ("shadowing"), or by creating a completely new variable declaration.
-///
-/// Shadowing does not require a type annotation, but a new declaration does.
-///
-/// Users of the syntax are required to always create new declarations, but
-/// verification condition generation makes extensive use of shadowing.
+/// A variable quantified by `inf`, `sup`, `forall`, or `exists`.
+/// In both cases the quantifier binds the free occurrences of [`Self::name`] in its body and triggers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QuantVar {
+    /// Use an existing declaration, as `havoc x` does when it generates `inf x. Q` for the postexpectation `Q`.
     Shadow(Ident),
+    /// Introduce a new declaration with an explicit type, as in the source expression `inf x: UInt. Q`.
     Fresh(DeclRef<VarDecl>),
 }
 
 impl QuantVar {
-    /// Get the name of this quantified variable, whether it is shadowing or not.
+    /// The identifier whose occurrences this quantifier binds.
     pub fn name(&self) -> Ident {
         match self {
             QuantVar::Shadow(ident) => *ident,
@@ -320,10 +316,12 @@ impl SimplePretty for QuantVar {
     }
 }
 
-/// Annotations on quantifiers. Right now, that's just (optional) triggers.
+/// Annotations on quantifiers.
 #[derive(Debug, Clone, Default)]
 pub struct QuantAnn {
     pub triggers: ThinSlice<Trigger>,
+    /// Keep MBQI enabled for Boolean quantifiers generated from quantitative bounds.
+    pub mbqi: bool,
 }
 
 impl SimplePretty for QuantAnn {
@@ -498,6 +496,47 @@ impl ExprBuilder {
         })
     }
 
+    pub fn and(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::And, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn or(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Or, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn implies(&self, lhs: Expr, rhs: Expr) -> Expr {
+        debug_assert_eq!(lhs.ty, rhs.ty);
+        self.binary(BinOpKind::Impl, lhs.ty.clone(), lhs, rhs)
+    }
+
+    pub fn eq(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Eq, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn lt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Lt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn le(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Le, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn gt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Gt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn not(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Not, operand.ty.clone(), operand)
+    }
+
+    pub fn embed(&self, ty: TyKind, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Embed, Some(ty), operand)
+    }
+
+    pub fn iverson(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Iverson, Some(TyKind::EUReal), operand)
+    }
+
     pub fn cast(&self, ty: TyKind, operand: Expr) -> Expr {
         let cast_not_needed = operand
             .ty
@@ -519,11 +558,21 @@ impl ExprBuilder {
         idents: impl IntoIterator<Item = Ident>,
         operand: Expr,
     ) -> Expr {
-        let quant_vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        let vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        self.quant_with_ann(kind, vars, QuantAnn::default(), operand)
+    }
+
+    /// Quantify an expression with the given bindings and annotations.
+    pub fn quant_with_ann(
+        &self,
+        kind: QuantOpKind,
+        vars: Vec<QuantVar>,
+        ann: QuantAnn,
+        operand: Expr,
+    ) -> Expr {
         let ty = operand.ty.clone();
-        let ann = QuantAnn::default();
         Shared::new(ExprData {
-            kind: ExprKind::Quant(Spanned::new(self.span, kind), quant_vars, ann, operand),
+            kind: ExprKind::Quant(Spanned::new(self.span, kind), vars, ann, operand),
             ty,
             span: self.span,
         })
@@ -659,6 +708,17 @@ impl ExprBuilder {
 #[cfg(test)]
 mod test {
     use crate::{ast::FileId, front::parser, pretty::pretty_string};
+
+    #[test]
+    fn quantifier_children_include_trigger_terms() {
+        let expr = parser::parse_expr(
+            FileId::DUMMY,
+            "forall x: UInt @trigger(f(x), g(x)) @trigger(h(x)). true",
+        )
+        .unwrap();
+        let children: Vec<_> = expr.children().into_iter().map(pretty_string).collect();
+        assert_eq!(children, ["f(x)", "g(x)", "h(x)", "true"]);
+    }
 
     #[test]
     fn format_expr() {

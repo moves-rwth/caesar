@@ -15,7 +15,7 @@ use num::Zero;
 use crate::{
     ast::{
         BinOpKind, DeclKind, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
-        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind,
+        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
         util::VariableCollector,
         visit::{VisitorMut, walk_expr, walk_stmt},
     },
@@ -218,7 +218,7 @@ fn encode_summary(span: Span, guard: &Expr, invariant: &Expr, modified_vars: Vec
             StmtKind::Havoc(Direction::Up, modified_vars),
         ));
     }
-    let condition = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), guard.clone());
+    let condition = builder.embed(TyKind::EUReal, guard.clone());
     body.push(Spanned::new(
         span,
         StmtKind::Assume(Direction::Up, condition),
@@ -297,20 +297,13 @@ fn encode_exit_bound(
 ) -> DeclKind {
     let span = enc_env.call_span;
     let builder = ExprBuilder::new(span);
-    let condition = builder.unary(
-        UnOpKind::Embed,
-        Some(tcx.spec_ty().clone()),
-        builder.binary(
-            BinOpKind::Le,
-            Some(TyKind::Bool),
+    let condition = builder.embed(
+        tcx.spec_ty().clone(),
+        builder.le(
             builder.binary(
                 BinOpKind::Mul,
                 Some(TyKind::EUReal),
-                builder.unary(
-                    UnOpKind::Iverson,
-                    Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
-                ),
+                builder.iverson(builder.not(loop_guard.clone())),
                 inv.clone(),
             ),
             k.clone(),
@@ -348,14 +341,12 @@ fn encode_continuation_bound(
 ) -> DeclKind {
     let span = enc_env.call_span;
     let builder = ExprBuilder::new(span);
-    let condition = builder.binary(
-        BinOpKind::Le,
-        Some(TyKind::Bool),
+    let condition = builder.le(
         // [guard] * k
         builder.binary(
             BinOpKind::Mul,
             Some(TyKind::EUReal),
-            builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+            builder.iverson(loop_guard.clone()),
             k.clone(),
         ),
         // ([guard] * invariant) + [!guard]
@@ -365,25 +356,16 @@ fn encode_continuation_bound(
             builder.binary(
                 BinOpKind::Mul,
                 Some(TyKind::EUReal),
-                builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+                builder.iverson(loop_guard.clone()),
                 inv.clone(),
             ),
-            builder.unary(
-                UnOpKind::Iverson,
-                Some(TyKind::EUReal),
-                builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
-            ),
+            builder.iverson(builder.not(loop_guard.clone())),
         ),
     );
 
-    let finite = builder.binary(
-        BinOpKind::Lt,
-        Some(TyKind::Bool),
-        inv.clone(),
-        builder.infinity_lit(),
-    );
-    let condition = builder.binary(BinOpKind::And, Some(TyKind::Bool), finite, condition);
-    let condition = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), condition);
+    let finite = builder.lt(inv.clone(), builder.infinity_lit());
+    let condition = builder.and(finite, condition);
+    let condition = builder.embed(TyKind::EUReal, condition);
     let variables = VariableCollector::from_expr(&condition)
         .used_variables
         .into_iter()
@@ -445,7 +427,7 @@ fn encode_decrease(
     let pre = builder.binary(
         BinOpKind::Mul,
         Some(TyKind::EUReal),
-        builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), init_guard),
+        builder.iverson(init_guard),
         builder.binary(BinOpKind::Sub, Some(TyKind::EUReal), init_inv, eps.clone()),
     );
 
@@ -455,7 +437,7 @@ fn encode_decrease(
         outputs: params_from_idents(modified_vars, tcx),
         spec: vec![
             ProcSpec::Requires(pre),
-            ProcSpec::Ensures(builder.cast(TyKind::EUReal, builder.uint(0))),
+            ProcSpec::Ensures(builder.zero_lit(&TyKind::EUReal)),
         ],
         body: Spanned::new(span, body),
         direction: Direction::Up,

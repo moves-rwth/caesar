@@ -1,0 +1,21 @@
+// RUN: @caesar verify @file
+
+@wp
+proc immediate_exit() -> ()
+    pre 1
+    post 1
+{
+    var active: Bool = true
+    @ast_sublevel(true, 0, 0, r, 1, 0)
+    while active {
+        active = false
+    }
+}
+
+proc inactive_loop() -> ()
+    pre 1
+    post 1
+{
+    @ast_sublevel(true, 0, 0, r, 1, 0)
+    while false {}
+}

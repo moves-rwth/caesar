@@ -15,7 +15,6 @@ use z3rro::{
 };
 
 use crate::{
-    ast::{ExprBuilder, Span},
     resource_limits::{LimitError, LimitsRef},
     slicing::{
         model::{SliceMode, SliceModel},
@@ -69,15 +68,13 @@ pub struct SmtSliceStmts<'ctx> {
 
 impl<'ctx> SmtSliceStmts<'ctx> {
     fn new<'smt>(slice_stmts: SliceStmts, translate: &mut TranslateExprs<'smt, 'ctx>) -> Self {
-        let builder = ExprBuilder::new(Span::dummy_span());
-
         // retrieve the Bool SMT variable from the translator for each
         // statement. they were already created when we translated the VC.
         let stmts: Vec<(SliceStmt, Bool<'_>)> = slice_stmts
             .stmts
             .into_iter()
             .map(|stmt| {
-                let z3_var = translate.t_bool(&builder.var(stmt.ident, translate.ctx.tcx()));
+                let z3_var = translate.variable(stmt.ident).into_bool().unwrap();
                 (stmt, z3_var)
             })
             .collect();
@@ -88,7 +85,7 @@ impl<'ctx> SmtSliceStmts<'ctx> {
             &slice_stmts
                 .constraints
                 .iter()
-                .map(|constraint| translate.t_bool(constraint))
+                .map(|constraint| translate.translate_bool(constraint).exists_locals())
                 .collect::<Vec<_>>(),
         );
 
@@ -102,7 +99,8 @@ impl<'ctx> SmtSliceStmts<'ctx> {
         translate: &TranslateExprs<'smt, 'ctx>,
     ) -> Vec<Dynamic<'ctx>> {
         translate
-            .local_scope()
+            .free_variables()
+            .smt_scope(translate.ctx)
             .get_bounds()
             .filter(|bound| {
                 if let Some(bound) = bound.as_bool() {
@@ -226,9 +224,7 @@ impl<'ctx> SliceSolver<'ctx> {
         let selection = SliceSelection::VERIFIED_SELECTION;
         let (active_toggle_values, inactive_formula) = self.translate_selection(&selection);
 
-        if let Some(timeout) = limits_ref.time_left() {
-            self.solver.set_timeout(timeout);
-        }
+        self.solver.set_timeout(limits_ref.time_left());
 
         self.solver.assert(&self.slice_stmts.constraints);
         self.solver.assert(&inactive_formula);
@@ -506,9 +502,7 @@ fn slice_sat_binary_search<'ctx>(
         .entered();
 
         set_at_most_true(solver, n);
-        if let Some(timeout) = limits_ref.time_left() {
-            solver.set_timeout(timeout);
-        }
+        solver.set_timeout(limits_ref.time_left());
         let res = check_sat_interruptibly(solver, limits_ref)?;
 
         entered.record("res", tracing::field::debug(res));
@@ -566,14 +560,12 @@ fn slice_sat_binary_search<'ctx>(
         // only reset if the solver isn't already in the correct state
         if cur_solver_n != enabled {
             set_at_most_true(solver, enabled);
-            if let Some(timeout) = limits_ref.time_left() {
-                solver.set_timeout(timeout);
-            }
+            solver.set_timeout(limits_ref.time_left());
             let res = check_sat_interruptibly(solver, limits_ref)?;
             if minimize.min_accept().is_some() {
                 assert!(res == SatResult::Sat || res == SatResult::Unknown);
             } else if minimize.max_reject().is_some() {
-                assert_eq!(res, SatResult::Unsat);
+                assert!(matches!(res, SatResult::Unsat | SatResult::Unknown));
             } else if !active_slice_vars.is_empty() {
                 assert_eq!(res, SatResult::Unknown);
             }
@@ -657,12 +649,7 @@ fn check_seed<'ctx>(
     limits_ref: &LimitsRef,
     seed: &IndexSet<Bool<'ctx>>,
 ) -> Result<SatResult, LimitError> {
-    let mut timeout = Duration::from_millis(100);
-    if let Some(time_left) = limits_ref.time_left() {
-        timeout = timeout.min(time_left);
-    }
-
-    solver.set_timeout(timeout);
+    solver.set_timeout(limits_ref.time_left_with_cap(Some(Duration::from_millis(100))));
 
     let (all_on, all_off): (IndexSet<_>, IndexSet<_>) = all_variables
         .iter()

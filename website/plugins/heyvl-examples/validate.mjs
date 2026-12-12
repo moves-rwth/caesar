@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export function validateCatalog({examples, categories, groups, topics, techniques, papers}, siteDir) {
+export function validateCatalog({examples, ruleExamples, categories, groups, topics, techniques, papers}, siteDir) {
   const repoDir = path.resolve(siteDir, '..');
   const detailDir = path.join(siteDir, 'docs/getting-started/zoo');
   const errors = [];
@@ -31,35 +31,10 @@ export function validateCatalog({examples, categories, groups, topics, technique
     if (!paper.url?.startsWith('https://')) errors.push(`${paper.id}: paper requires an HTTPS reference`);
   }
 
-  for (const entry of examples) {
+  for (const entry of [...examples, ...ruleExamples]) {
     if (!slug.test(entry.id) || entryIds.has(entry.id)) errors.push(`Invalid or duplicate example ID: ${entry.id}`);
     entryIds.add(entry.id);
-    if (!categoryIds.has(entry.category)) errors.push(`${entry.id}: unknown or missing category`);
-    if (!groupIds.has(entry.group)) errors.push(`${entry.id}: unknown or missing group`);
-    if (entry.papers?.some((id) => !paperIds.has(id))) errors.push(`${entry.id}: unknown paper reference`);
-    if (!entry.title || !entry.summary) errors.push(`${entry.id}: title and summary are required`);
-    if (!entry.topics?.length || entry.topics.some((id) => !topicIds.has(id))) errors.push(`${entry.id}: unknown or missing topic`);
     if (!entry.variants?.length) errors.push(`${entry.id}: at least one variant is required`);
-
-    if (entry.detailSlug) {
-      if (!slug.test(entry.detailSlug) || detailSlugs.has(entry.detailSlug)) errors.push(`${entry.id}: invalid or duplicate explanation slug`);
-      detailSlugs.add(entry.detailSlug);
-      const detailPath = path.join(detailDir, `${entry.detailSlug}.mdx`);
-      if (!fs.existsSync(detailPath)) {
-        errors.push(`${entry.id}: missing explanation page ${entry.detailSlug}.mdx`);
-      } else {
-        const page = fs.readFileSync(detailPath, 'utf8');
-        const frontmatter = page.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
-        const title = frontmatter?.match(/^title:[ \t]*(.+?)[ \t]*$/m)?.[1];
-        if (title !== entry.title) errors.push(`${entry.id}: explanation title must match catalog title ${JSON.stringify(entry.title)}`);
-        if (!new RegExp(`exampleId=["']${entry.id}["']`).test(page)) errors.push(`${entry.id}: explanation page must reference its catalog entry`);
-        for (const variant of entry.variants) {
-          if (!page.includes(`${variant.sourcePath}?raw`) || !page.includes(`${variant.sourcePath}?download`)) {
-            errors.push(`${entry.id}/${variant.id}: explanation must provide the cataloged source and download`);
-          }
-        }
-      }
-    }
 
     const variantIds = new Set();
     for (const variant of entry.variants ?? []) {
@@ -78,6 +53,56 @@ export function validateCatalog({examples, categories, groups, topics, technique
         const source = fs.readFileSync(sourcePath, 'utf8');
         if (!/^\/\/\s*RUN:/m.test(source) || /^\/\/\s*IGNORE:/m.test(source)) errors.push(`${name}: source must be an active integration test`);
         if (variant.outcome === 'refutation' && !source.includes('Counter-example to property found')) errors.push(`${name}: test must assert a property refutation`);
+      }
+    }
+  }
+
+  for (const entry of examples) {
+    if (!categoryIds.has(entry.category)) errors.push(`${entry.id}: unknown or missing category`);
+    if (!groupIds.has(entry.group)) errors.push(`${entry.id}: unknown or missing group`);
+    if (entry.papers?.some((id) => !paperIds.has(id))) errors.push(`${entry.id}: unknown paper reference`);
+    if (!entry.title || !entry.summary) errors.push(`${entry.id}: title and summary are required`);
+    if (!entry.topics?.length || entry.topics.some((id) => !topicIds.has(id))) errors.push(`${entry.id}: unknown or missing topic`);
+
+    if ([entry.detailSlug, entry.docSection, entry.sourceOnly].filter(Boolean).length !== 1) {
+      errors.push(`${entry.id}: select exactly one of detailSlug, docSection, or sourceOnly`);
+      continue;
+    }
+    if (entry.sourceOnly) {
+      if (entry.variants?.length !== 1) errors.push(`${entry.id}: source-only cards link to a single HeyVL file`);
+      continue;
+    }
+    let detailPath;
+    let anchor;
+    if (entry.detailSlug) {
+      if (!slug.test(entry.detailSlug) || detailSlugs.has(entry.detailSlug)) errors.push(`${entry.id}: invalid or duplicate explanation slug`);
+      detailSlugs.add(entry.detailSlug);
+      detailPath = path.join(detailDir, `${entry.detailSlug}.mdx`);
+    } else {
+      const [doc, section, ...rest] = entry.docSection.split('#');
+      if (!doc.split('/').every((part) => slug.test(part)) || !section || !slug.test(section) || rest.length) {
+        errors.push(`${entry.id}: invalid documentation section ${entry.docSection}`);
+        continue;
+      }
+      detailPath = path.join(siteDir, 'docs', `${doc}.md`);
+      anchor = section;
+    }
+    if (!fs.existsSync(detailPath)) {
+      errors.push(`${entry.id}: missing explanation page ${detailPath}`);
+      continue;
+    }
+    const page = fs.readFileSync(detailPath, 'utf8');
+    if (anchor) {
+      if (!page.includes(`{#${anchor}}`)) errors.push(`${entry.id}: missing section #${anchor}`);
+    } else {
+      const frontmatter = page.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
+      const title = frontmatter?.match(/^title:[ \t]*(.+?)[ \t]*$/m)?.[1];
+      if (title !== entry.title) errors.push(`${entry.id}: explanation title must match catalog title ${JSON.stringify(entry.title)}`);
+    }
+    if (!new RegExp(`exampleId=["']${entry.id}["']`).test(page)) errors.push(`${entry.id}: explanation page must reference its catalog entry`);
+    for (const variant of entry.variants) {
+      if (!page.includes(`${variant.sourcePath}?raw`) || !page.includes(`${variant.sourcePath}?download`)) {
+        errors.push(`${entry.id}/${variant.id}: explanation must provide the cataloged source and download`);
       }
     }
   }

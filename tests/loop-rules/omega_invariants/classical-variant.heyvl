@@ -1,0 +1,33 @@
+// RUN: @caesar verify @file --werr
+
+@wp
+proc countdown(start: UInt, stop: UInt) -> (x: UInt)
+    pre [start >= stop]
+    post [x == stop]
+{
+    x = start
+    @omega_invariant(n, [x >= stop && x <= n])
+    while x > stop {
+        x = x - 1
+    }
+}
+
+@wp
+proc countdown_by_hand(start: UInt, stop: UInt) -> (x: UInt)
+    pre [start >= stop]
+    post [x == stop]
+{
+    x = start
+    // sup n: UInt. [x >= stop && x <= n]
+    // = [exists n: UInt. x >= stop && x <= n]
+    assert [x >= stop]                  // Take n = x.
+    havoc x
+    validate
+    assume [x >= stop]                  // I(x) = [x >= stop]
+    if x > stop {
+        var n: UInt = x                 // Save the variant before the body.
+        x = x - 1
+        assert [x >= stop && x < n]     // n > 0 && x <= n - 1 reduces to x < n.
+        assume 0
+    } else {}
+}

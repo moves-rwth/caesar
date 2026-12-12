@@ -22,15 +22,14 @@ use lsp_types::NumberOrString;
 
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprData, ExprKind, Ident,
-        Label, LitKind, ProcDecl, Span, Stmt, StmtKind, TyKind, UnOpKind,
+        BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprKind, Ident, Label, LitKind,
+        ProcDecl, Span, Stmt, StmtKind, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_stmt},
     },
     driver::commands::options::ModelCheckingOptions,
     procs::proc_verify::encode_proc_verify,
     tyctx::TyCtx,
-    util::Shared,
     version::caesar_detailed_version,
 };
 
@@ -555,6 +554,7 @@ impl<'a> ExprTranslator<'a> {
 /// handles the `!?(expr)` idiom, returning `?(!expr)`, as well as top and
 /// bottom literals.
 fn extract_embed(expr: &Expr) -> Option<Expr> {
+    let builder = ExprBuilder::new(expr.span);
     if let ExprKind::Unary(op, operand) = &expr.kind {
         match op.node {
             UnOpKind::Embed => return Some(operand.clone()),
@@ -562,30 +562,17 @@ fn extract_embed(expr: &Expr) -> Option<Expr> {
                 if let ExprKind::Unary(op, inner_operand) = &operand.kind
                     && op.node == UnOpKind::Embed
                 {
-                    let builder = ExprBuilder::new(expr.span);
-                    return Some(builder.unary(
-                        UnOpKind::Not,
-                        Some(TyKind::Bool),
-                        inner_operand.clone(),
-                    ));
+                    return Some(builder.not(inner_operand.clone()));
                 }
             }
             _ => {}
         }
     }
     if is_bot_lit(expr) {
-        return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(LitKind::Bool(false)),
-            ty: Some(TyKind::Bool),
-            span: expr.span,
-        }));
+        return Some(builder.bool_lit(false));
     }
     if is_top_lit(expr) {
-        return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(LitKind::Bool(true)),
-            ty: Some(TyKind::Bool),
-            span: expr.span,
-        }));
+        return Some(builder.bool_lit(true));
     }
     None
 }

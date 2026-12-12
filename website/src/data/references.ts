@@ -136,6 +136,14 @@ export const references = {
     year: 2018,
     venue: "POPL",
   },
+  probabilisticTermination2025: {
+    href: "https://doi.org/10.1145/3704899",
+    title: "Sound and Complete Proof Rules for Probabilistic Termination",
+    authors: "Rupak Majumdar and V. R. Sathiyanarayana",
+    label: "Majumdar and Sathiyanarayana",
+    year: 2025,
+    venue: "POPL",
+  },
   expectedRuntime2016: {
     href: "https://users.dcc.uchile.cl/~folmedo/pubs/2016.ESOP.pdf",
     title: "Weakest Precondition Reasoning for Expected Run-Times of Probabilistic Programs",

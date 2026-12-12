@@ -37,7 +37,26 @@ pub struct ExprExplanation {
     pub span: Span,
     pub is_block_itself: bool,
     pub block: Option<Span>,
-    steps: Vec<Expr>,
+    steps: Vec<Result<Expr, ExpressionTooLarge>>,
+}
+
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+#[error("[Expression too large to display]")]
+struct ExpressionTooLarge;
+
+/// Count shared subexpressions once per occurrence, as the pretty printer does.
+fn displayable_expr(expr: Expr) -> Result<Expr, ExpressionTooLarge> {
+    const MAX_NODES: usize = 1_000;
+    let mut pending = vec![&expr];
+    let mut visited = 0;
+    while let Some(expr) = pending.pop() {
+        visited += 1;
+        if visited > MAX_NODES {
+            return Err(ExpressionTooLarge);
+        }
+        pending.extend(expr.children());
+    }
+    Ok(expr)
 }
 
 impl ExprExplanation {
@@ -55,11 +74,9 @@ impl ExprExplanation {
             files.get_human_span_start(self.span).unwrap();
 
         if span_start_line < block_start_line {
-            let expl = self.to_strings().map(|p| p.0).collect_vec();
             tracing::debug!(
                 ?span_start_line,
                 ?block_start_line,
-                ?expl,
                 "Not printing explanation because its span starts before its surrounding block"
             );
         }
@@ -71,18 +88,24 @@ impl ExprExplanation {
 
     /// Get the expression explanation steps as strings in the order they were added.
     ///
-    /// Consecutive duplicate elements will be removed.
+    /// Consecutive duplicate expressions are displayed once.
     pub fn to_strings(&self) -> impl Iterator<Item = (String, String)> + '_ {
         self.steps
             .iter()
-            .map(|expr| {
-                let expr = remove_casts(expr);
-                let pretty = expr.pretty();
+            .map(|step| {
+                const MAX_TEXT_LEN: usize = 16 * 1024;
+                let expr = step.as_ref().map_err(|&err| err)?;
+                let pretty = remove_casts(expr).pretty();
                 let one_line = format!("{}", pretty::Doc::pretty(&pretty, usize::MAX));
                 let hover = format!("{}", pretty::Doc::pretty(&pretty, 80));
-                (one_line, hover)
+                if one_line.len().max(hover.len()) > MAX_TEXT_LEN {
+                    return Err(ExpressionTooLarge);
+                }
+                Ok((one_line, hover))
             })
-            .dedup()
+            // keep each placeholder because it may represent a different oversized expression.
+            .dedup_by(|a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b))
+            .map(|step| step.unwrap_or_else(|err| (err.to_string(), err.to_string())))
     }
 }
 
@@ -113,21 +136,30 @@ impl VcExplanation {
         }
     }
 
-    /// Adds an explanation step to the explanations. If multiple explanation
-    /// steps are added for the same span, this must be done consecutively.
+    /// Adds an explanation step.
+    /// Steps for the same span must be added consecutively.
     pub fn add_expr(&mut self, span: Span, expr: Expr, is_block_itself: bool) {
+        self.add_step(span, displayable_expr(expr), is_block_itself);
+    }
+
+    fn add_step(
+        &mut self,
+        span: Span,
+        step: Result<Expr, ExpressionTooLarge>,
+        is_block_itself: bool,
+    ) {
         if let Some(last) = self.exprs.last_mut()
             && last.span == span
         {
             assert_eq!(last.block, self.current_block);
-            last.steps.push(expr);
+            last.steps.push(step);
             return;
         }
         self.exprs.push(ExprExplanation {
             span,
             is_block_itself,
             block: self.current_block,
-            steps: vec![expr],
+            steps: vec![step],
         });
     }
 
@@ -155,12 +187,22 @@ pub(super) fn explain_subst(
     expr: &mut Expr,
 ) -> Result<(), CaesarError> {
     if let Some(explanation) = &mut vcgen.explanation {
-        // first add the original expression with substitutions
-        explanation.add_expr(span, expr.clone(), false);
+        let original = displayable_expr(expr.clone());
+        explanation.add_step(span, original.clone(), false);
 
-        // now the simple substitutions
-        apply_subst(vcgen.tcx, expr, &vcgen.limits_ref)?;
-        explanation.add_expr(span, expr.clone(), false);
+        // skip eager substitution if the original is too large to display.
+        // the unfolder can still simplify it below.
+        let substituted = match original {
+            Ok(mut original) => {
+                apply_subst(vcgen.tcx, &mut original, &vcgen.limits_ref)?;
+                displayable_expr(original)
+            }
+            Err(err) => Err(err),
+        };
+        if let Ok(substituted) = &substituted {
+            *expr = substituted.clone();
+        }
+        explanation.add_step(span, substituted, false);
 
         // almost done!
         // - run the unfolder for SMT-based simplifications
@@ -172,7 +214,7 @@ pub(super) fn explain_subst(
             DepConfig::SpecsOnly,
         );
         let mut unfolder = Unfolder::new(vcgen.limits_ref.clone(), &smt_ctx);
-        let _ = unfolder.visit_expr(expr); // ignore potential errors
+        unfolder.visit_expr(expr)?;
 
         // - run our const folder for further simplifications
         let mut constfold = ConstFold;

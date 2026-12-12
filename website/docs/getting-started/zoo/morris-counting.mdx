@@ -34,14 +34,14 @@ We verify that after `n` events, the expected estimate is at most `n`.
 
 ## The Program
 
-The function `exp2(c)` represents $2^c$ using the domain axioms explained below.
+The recursive function `exp2(c)` computes $2^c$.
 The variable `remaining` counts the events still to process.
 Each iteration processes one event and increments `c` with probability `1/exp2(c)`.
 
 <ExampleSources exampleId="morris-counting" sources={[{
   variantId: 'main', code: source, downloadUrl: download,
   title: 'Morris counting and its expected-value upper bound',
-  start: '@wp coproc morris(', end: '\n\n// The estimate', highlight: '2-3,8',
+  start: '@wp coproc morris(', end: '\n\n// The estimate', highlight: '2-3,9',
 }]} />
 
 The `@wp coproc` specification bounds the expected final value of `exp2(c)` by `n + 1`.
@@ -56,7 +56,7 @@ The proof covers every unsigned input `n`, including zero.
 
 ## Why the Invariant Works
 
-The [`@invariant`](../../proof-rules/induction.md) annotation uses `exp2(c) + remaining`.
+The [`@invariant`](../../proof-rules/induction.md) annotation bounds the expected result by `exp2(c) + remaining` when `exp2(c) >= 1`.
 The first term is the current estimate plus one, and the second allows an expected increase of one for each remaining event.
 
 Suppose the current value of `exp2(c)` is $z=2^c$.
@@ -71,15 +71,14 @@ At the same time, `remaining` decreases by one, preserving the invariant in expe
 Initially `exp2(0) == 1`, giving `n + 1`.
 At exit, `remaining == 0`, leaving the postexpectation `exp2(c)`.
 
-## Axioms for Exponentiation
+## Recursive Definition of Exponentiation
 
-The [domain declaration](../../heyvl/domains.md) supplies the equations needed to relate the state-dependent probability to the change in the estimate.
+The [domain declaration](../../heyvl/domains.md) defines powers of two by recursion on the unsigned exponent.
 
-<ExampleSourceExcerpt source={source} start="domain Exponentials {" end={'\n\n@wp'} title="Exponentiation axioms" />
+<ExampleSourceExcerpt source={source} start="domain Exponentials {" end={'\n\n@wp'} title="Powers of two" />
 
-The base and recurrence equations describe powers of two on natural exponents.
-The additional axiom `exp2(c) >= 1` lets the solver establish that `1/exp2(c)` lies between zero and one.
-These axioms hold for the intended interpretation `exp2(c) = 2^c`.
+One unfolding gives `exp2(0) = 1` initially and `exp2(c + 1) = 2 * exp2(c)` on an increment.
+Both branches preserve `exp2(c) >= 1`, so the probability `1/exp2(c)` stays in the interval $[0,1]$.
 
 The verified specification establishes an upper bound on the expected estimate.
 For the algorithm's exact mean, variance, and space analysis, see the literature <Citation {...references.analysis} />.

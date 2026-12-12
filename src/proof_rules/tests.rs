@@ -201,7 +201,7 @@ fn test_explicit_terminator_expressions_are_preserved() {
         );
         let (result, mut server) = single_desugar_test_with_werr(&source, false);
         let result = result.unwrap();
-        assert!(result.contains("assert (x + cast(EUReal, 2))"), "{result}");
+        assert!(result.contains("(x + cast(EUReal, 2))"), "{result}");
         assert_eq!(server.diagnostics.len(), 1);
         let diagnostic = server.diagnostics.pop().unwrap();
         assert_eq!(diagnostic.kind(), ReportKind::Warning);
@@ -307,10 +307,7 @@ fn test_omega_terminator_uses_outer_scope() {
     let (result, server) = single_desugar_test_with_werr(source, false);
     let result = result.unwrap();
     assert_eq!(server.diagnostics.len(), 1);
-    assert!(
-        result.contains("assert cast(EUReal, ite(n, 2, 3))"),
-        "{result}"
-    );
+    assert!(result.contains("cast(EUReal, ite(n, 2, 3))"), "{result}");
 }
 
 #[test]
@@ -320,29 +317,20 @@ fn test_omega_transform() {
             proc main() -> () {
                 var x: UInt
                 {
+                    @error_msg("pre might not entail the loop-entry bound (pre ≰ sup n. I(n))")
                     assert sup n. [(n > x)]
-                    havoc x
-                    if ⊓ {
-                        validate
-                        assume ([(n > x)])[n -> 0]
-                        if (1 <= x) {
-                            x = (x - 1)
-                            assert cast(EUReal, 0)
-                            assume cast(EUReal, 0)
-                        } else {
-
-                        }
+                    havoc x, n
+                    validate
+                    @success_msg("ω-invariant not necessary for inductivity")
+                    assume [(n > x)]
+                    if (1 <= x) {
+                        x = (x - 1)
+                        @error_msg("ω-invariant might not be inductive (I(n) ≰ 𝚽(I(n - 1)))")
+                        assert ite((n == 0), cast(EUReal, 0), ([(n > x)])[n -> (n - 1)])
+                        @success_msg("while could be an if statement")
+                        assume cast(EUReal, 0)
                     } else {
-                        havoc n
-                        validate
-                        assume ([(n > x)])[n -> (n + 1)]
-                        if (1 <= x) {
-                            x = (x - 1)
-                            assert [(n > x)]
-                            assume cast(EUReal, 0)
-                        } else {
 
-                        }
                     }
                 }
             }
@@ -412,16 +400,20 @@ fn test_omega_preserves_assumptions_about_unmodified_parameters() {
     assert!(verify_test(source).0.unwrap());
 }
 
-fn assert_omega_counterexample(source: &str) -> String {
-    let (result, mut server) = verify_test(source);
-    assert!(!result.unwrap());
-    let diagnostics = std::mem::take(&mut server.diagnostics);
+fn diagnostic_text(server: crate::servers::TestServer) -> String {
     let files = server.files.lock().unwrap();
-    let diagnostics = diagnostics
+    server
+        .diagnostics
         .into_iter()
-        .map(|diagnostic| diagnostic.into_string(&files))
+        .map(|diag| diag.into_string(&files))
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+}
+
+fn assert_counterexample(source: &str) -> String {
+    let (result, server) = verify_test(source);
+    assert!(!result.unwrap(), "{source}");
+    let diagnostics = diagnostic_text(server);
     assert!(diagnostics.contains("Counter-example to"), "{diagnostics}");
     assert!(
         diagnostics.contains("pre-quantity evaluated to"),
@@ -431,8 +423,35 @@ fn assert_omega_counterexample(source: &str) -> String {
 }
 
 #[test]
+fn test_omega_error_slice_identifies_the_failed_obligation() {
+    let inductivity_message = "ω-invariant might not be inductive (I(k) ≰ 𝚽(I(k - 1)))";
+    for (invariant, message, witness) in [
+        (
+            "0",
+            "pre might not entail the loop-entry bound (pre ≰ sup k. I(k))",
+            None,
+        ),
+        ("1", inductivity_message, Some("bound variable k is 0")),
+        (
+            "[k > 0]",
+            inductivity_message,
+            Some("bound variable k is 1"),
+        ),
+    ] {
+        let source = format!(
+            "@wp proc main() -> () pre 1 post 0 {{ @omega_invariant(k, {invariant}) while true {{}} }}"
+        );
+        let diagnostics = assert_counterexample(&source);
+        assert!(diagnostics.contains(message), "{diagnostics}");
+        if let Some(witness) = witness {
+            assert!(diagnostics.contains(witness), "{diagnostics}");
+        }
+    }
+}
+
+#[test]
 fn test_omega_wlp_refutation_uses_greatest_fixed_point() {
-    let diagnostics = assert_omega_counterexample(
+    let diagnostics = assert_counterexample(
         r#"
             @wlp
             proc main() -> ()
@@ -449,7 +468,7 @@ fn test_omega_wlp_refutation_uses_greatest_fixed_point() {
 
 #[test]
 fn test_omega_wp_refutation_uses_least_fixed_point() {
-    let diagnostics = assert_omega_counterexample(
+    let diagnostics = assert_counterexample(
         r#"
             @wp
             coproc main() -> ()
@@ -466,7 +485,7 @@ fn test_omega_wp_refutation_uses_least_fixed_point() {
 
 #[test]
 fn test_omega_unbounded_upper_bound_starts_at_top() {
-    assert_omega_counterexample(
+    let diagnostics = assert_counterexample(
         r#"
             coproc main() -> ()
                 pre 1
@@ -476,6 +495,10 @@ fn test_omega_unbounded_upper_bound_starts_at_top() {
                 while true {}
             }
         "#,
+    );
+    assert!(
+        diagnostics.contains("ω-invariant might not be inductive (I(n) ≱ 𝚽(I(n - 1)))"),
+        "{diagnostics}"
     );
 }
 
@@ -494,7 +517,7 @@ fn test_omega_uwlp_starts_at_infinity_instead_of_one() {
     let (result, server) = verify_test(source);
     assert!(result.unwrap());
     assert!(server.diagnostics.is_empty());
-    let diagnostics = assert_omega_counterexample(&source.replace("@wlp", "@uwlp"));
+    let diagnostics = assert_counterexample(&source.replace("@wlp", "@uwlp"));
     assert!(diagnostics.contains("Counter-example to verification found"));
 }
 
@@ -520,7 +543,7 @@ fn test_omega_uwlp_finite_upper_bound_on_terminating_loop() {
 
 #[test]
 fn test_omega_collects_variables_modified_by_cohavoc() {
-    assert_omega_counterexample(
+    assert_counterexample(
         r#"
             proc main() -> ()
                 pre 1
@@ -1335,6 +1358,119 @@ fn test_ast_accepts_pure_functions_and_distributions() {
         }
     "#;
     assert!(verify_test(source).0.unwrap());
+}
+
+#[test]
+fn test_ast_sublevel_rejects_invalid_rank_bounds_and_demonic_witnesses() {
+    for (certificate, body) in [
+        // the entire unbounded countdown belongs to one sublevel.
+        ("true, 1, x, r, 1, r", "x = x - 1"),
+        // progress has probability 1/2, but the second branch increases the expected potential.
+        (
+            "true, x, x, r, 0.5, r",
+            r"if \cap { x = 0 } else { var b: Bool = flip(0.5); if b { x = x - 1 } else { x = x + 10 } }",
+        ),
+        // the second demonic branch can avoid progress forever.
+        ("true, x, x, r, 1, r", r"if \cap { x = x - 1 } else {}"),
+        // the probability range also applies at a threshold which the initial state never attains.
+        ("true, x, x, r, ite(r == 0, 0, 1), r", "x = x - 1"),
+        // the initial state violates the invariant.
+        ("x < 2, x, x, r, 1, r", "x = 0"),
+        // the final state of an exiting iteration must still satisfy I.
+        ("x > 0, x, x, r, 1, r", "x = 0"),
+    ] {
+        let source = format!(
+            r#"
+            @wp proc main() -> () pre 1 post 1 {{
+                var x: UInt = 2
+                @ast_sublevel({certificate}) while x > 0 {{ {body} }}
+            }}
+        "#
+        );
+        assert_counterexample(&source);
+    }
+}
+
+#[test]
+fn test_ast_sublevel_scopes_the_threshold_and_preserves_a_fractional_exit_bound() {
+    let source = r#"
+        @wp proc main(n: UInt) -> (x: UInt)
+            pre 0.5
+            post 0.5 * [x == 0]
+        {
+            var r: Bool = true
+            x = n
+            @ast_sublevel(x <= n && r, 1, x, r, ite(r < 1, 0.5, 1), n)
+            while x > 0 {
+                var extra: UInt = 0
+                havoc extra
+                x = x - (1 + extra)
+            }
+            assert [r]
+        }
+    "#;
+    let (result, server) = verify_test(source);
+    assert!(result.unwrap());
+    assert!(!diagnostic_text(server).contains("Unsound verification"));
+}
+
+#[test]
+fn test_ast_sublevel_checks_certificate_scope_and_source_before_desugaring() {
+    for (certificate, body, expected) in [
+        ("true, x, x, r, 1, x", "x = 0", "loop-modified variable"),
+        ("true, x, x, r, x, r", "x = 0", "loop-modified variable"),
+        ("r > 0, x, x, r, 1, r", "x = 0", "is not declared"),
+        ("true, x, x, r, 1, r", "x = r", "is not declared"),
+        ("true, x, x, r, 1", "x = 0", "argument"),
+        (
+            "true, x, x, r, 1, r",
+            "@unroll(0) while true { assume 0 }",
+            "annotations inside",
+        ),
+        (
+            "true, x, x, r, 1, r",
+            "var y: UInt = helper()",
+            "Procedure calls",
+        ),
+        (
+            "true, x, x, r, 1, r",
+            "if true { while false {} } else {}",
+            "loop-free",
+        ),
+        ("true, x, x, r, 1, r", "tick 1", "Rewards and weights"),
+        ("true, x, x, r, 1, r", "assume 1", "Proof commands"),
+    ] {
+        let source = format!(
+            r#"
+            proc helper() -> (y: UInt) {{ y = 0 }}
+            proc main() -> () {{
+                var x: UInt = 1
+                @ast_sublevel({certificate}) while x > 0 {{ {body} }}
+            }}
+        "#
+        );
+        let (result, server) = verify_test(&source);
+        let Err(CaesarError::Diagnostic(diagnostic)) = result else {
+            panic!("expected a diagnostic for {source}");
+        };
+        let message = diagnostic.into_string(&server.files.lock().unwrap());
+        assert!(message.contains(expected), "{source}\n{message}");
+    }
+}
+
+#[test]
+fn test_ast_sublevel_reports_incompatible_calculi() {
+    for calculus in ["@wlp", "@uwlp", "@ert"] {
+        let source = format!(
+            "{calculus} proc main() -> () pre 1 post 1 {{ @ast_sublevel(true, 0, 0, r, 1, 0) while false {{}} }}"
+        );
+        let (result, server) = verify_test(&source);
+        assert!(result.unwrap());
+        assert!(
+            diagnostic_text(server).contains("Unsound verification"),
+            "{source}"
+        );
+    }
 }
 
 /// Test if the fresh identifier generation works correctly

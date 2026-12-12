@@ -22,25 +22,48 @@
 //! unreachability. However, we must *never* falsely eliminate reachable
 //! parts of the expression.
 
-use std::ops::DerefMut;
+use std::{ops::DerefMut, time::Duration};
 
-use z3::SatResult;
+use z3::{SatResult, ast::Bool};
 use z3rro::solver::{IncrementalMode, SolverSession};
 
 use crate::{
     ast::{
-        BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, Span, SpanVariant, Spanned, TyKind,
-        UnOpKind,
+        BinOpKind, Expr, ExprBuilder, ExprKind, QuantVar, Span, SpanVariant, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
         visit::{VisitorMut, walk_expr},
     },
     resource_limits::{LimitError, LimitsRef},
     smt::SmtCtx,
-    util::Shared,
     vc::subst::Subst,
 };
 
 use crate::smt::translate_exprs::TranslateExprs;
+
+/// Reachability checks are optional optimizations and should stay cheap.
+const REACHABILITY_TIMEOUT: Duration = Duration::from_millis(10);
+
+/// An assumed predicate on an expression's lattice value.
+enum Guard<'a> {
+    /// The expression differs from bottom.
+    NonBot(&'a Expr),
+    /// The expression differs from top.
+    NonTop(&'a Expr),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum UnfoldResult {
+    /// Traversal completed, including when reachability was inconclusive.
+    Done,
+    /// The guard was proved impossible, so the expression was not visited.
+    Unreachable,
+}
+
+impl UnfoldResult {
+    fn is_unreachable(&self) -> bool {
+        matches!(self, Self::Unreachable)
+    }
+}
 
 pub struct Unfolder<'smt, 'ctx> {
     /// The expressions may contain substitutions. We keep track of those.
@@ -76,66 +99,79 @@ impl<'smt, 'ctx> Unfolder<'smt, 'ctx> {
         res
     }
 
-    /// Check whether `expr` is currently satisfiable. If `expr` is
-    /// unsatisfiable, return `None`. If it is satisfiable, then call `callback`
-    /// assuming `expr` is true.
-    fn with_sat<T>(&mut self, expr: &Expr, callback: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let expr_z3 = self.translate.t_bool(expr);
+    /// Check satisfiability within the remaining time and the per-query cap.
+    fn check_sat(&mut self) -> Result<SatResult, LimitError> {
+        let limits = &self.subst.limits_ref;
+        limits.check_limits()?;
+        self.solver
+            .set_timeout(limits.time_left_with_cap(Some(REACHABILITY_TIMEOUT)));
+        let result = self.solver.check();
+        limits.check_limits()?;
+        if result == SatResult::Unknown {
+            tracing::trace!("inconclusive reachability check");
+        }
+        Ok(result)
+    }
 
-        // first add potential new assumptions obtained from `expr`'s
-        // translation to the solver.
+    /// Unfold `expr` using cheap facts implied by `guard`.
+    /// Return `Unreachable` without visiting `expr` only when the guard is proved impossible.
+    fn unfold_under(
+        &mut self,
+        expr: &mut Expr,
+        guard: Guard<'_>,
+    ) -> Result<UnfoldResult, LimitError> {
+        // extract a cheap Boolean condition, or rule out a contradictory literal guard.
+        let condition = match guard {
+            Guard::NonBot(value) => {
+                if is_bot_lit(value) {
+                    return Ok(UnfoldResult::Unreachable);
+                }
+                match &value.kind {
+                    // [b] is nonzero exactly when b holds.
+                    ExprKind::Unary(op, operand) if op.node == UnOpKind::Iverson => {
+                        Some(operand.clone())
+                    }
+                    _ => match_embedding(value),
+                }
+            }
+            Guard::NonTop(value) => {
+                if is_top_lit(value) {
+                    return Ok(UnfoldResult::Unreachable);
+                }
+                match_embedding(value).map(|b| ExprBuilder::new(Span::dummy_span()).not(b))
+            }
+        };
 
-        // TODO: the local scope is unnecessarily repeatedly added to the
-        // solver.
-        self.translate.local_scope().assert_into(&mut self.solver);
+        let Some(condition) = condition else {
+            self.visit_expr(expr)?;
+            return Ok(UnfoldResult::Done);
+        };
+        let guard = self.translate_guard(&condition);
+        self.unfold_under_smt(expr, &guard)
+    }
 
+    /// Translate a guard and assert the assumptions that give its SMT term meaning.
+    fn translate_guard(&mut self, condition: &Expr) -> Bool<'ctx> {
+        let term = self.translate.translate_bool(condition).exists_locals();
+        // TODO: avoid reasserting assumptions already in the solver.
+        self.solver.assert_all(self.translate.assumptions());
+        term
+    }
+
+    fn unfold_under_smt(
+        &mut self,
+        expr: &mut Expr,
+        guard: &Bool<'ctx>,
+    ) -> Result<UnfoldResult, LimitError> {
         self.with_solver_scope(|this| {
-            this.solver.assert(&expr_z3);
-            tracing::trace!(expr_z3=%expr_z3, "added expr to unfolder solver");
-            if this.solver.check() == SatResult::Unsat {
-                tracing::trace!(solver=?this.solver, "eliminated zero expr");
-                None
+            this.solver.assert(guard);
+            if this.check_sat()? == SatResult::Unsat {
+                Ok(UnfoldResult::Unreachable)
             } else {
-                Some(callback(this))
+                this.visit_expr(expr)?;
+                Ok(UnfoldResult::Done)
             }
         })
-    }
-
-    /// With the knowledge that `expr` is not bottom, evaluate `callback`.
-    /// However, if `expr` can not be bottom, then return `None` and don't
-    /// evaluate the `callback`.
-    fn with_nonbot<T>(&mut self, expr: &Expr, callback: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        match &expr.kind {
-            ExprKind::Unary(un_op, operand) => match un_op.node {
-                UnOpKind::Embed | UnOpKind::Iverson => {
-                    // If an embed or Iverson expression are nonzero, we know
-                    // the Boolean expression must be true.
-                    return self.with_sat(operand, callback);
-                }
-                _ => {}
-            },
-            _ if is_bot_lit(expr) => return None,
-            _ => {}
-        }
-        Some(callback(self))
-    }
-
-    /// With the knowledge that `expr` is not top, evaluate `callback`. However,
-    /// if `expr` can not be top, then return `None` and don't evaluate the
-    /// `callback`.
-    fn with_nontop<T>(&mut self, expr: &Expr, callback: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        match &expr.kind {
-            ExprKind::Unary(un_op, operand) => {
-                if let UnOpKind::Embed = un_op.node {
-                    // If an embed expression is not top, then its Boolean
-                    // condition must be false.
-                    return self.with_sat(&negate_expr(operand.clone()), callback);
-                }
-            }
-            _ if is_top_lit(expr) => return None,
-            _ => {}
-        }
-        Some(callback(self))
     }
 }
 
@@ -159,43 +195,35 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     self.visit_expr(value)?;
                 }
                 self.subst.push_subst(substs);
-                self.visit_expr(expr)?;
+                let result = self.visit_expr(expr);
                 self.subst.pop();
+                result?;
                 *e = expr.clone();
                 Ok(())
             }
             ExprKind::Ite(cond, lhs, rhs) => {
                 self.visit_expr(cond)?;
-                let notfalse_res = self.with_sat(cond, |this| this.visit_expr(lhs));
-                if let Some(res) = notfalse_res {
-                    res?;
-                    let neg_cond = negate_expr(cond.clone());
-                    let notfalse_res = self.with_sat(&neg_cond, |this| this.visit_expr(rhs));
-                    if let Some(res) = notfalse_res {
-                        res
-                    } else {
-                        *e = lhs.clone();
-                        Ok(())
-                    }
-                } else {
+                // both branches use the same guard and the same definitions for its fresh symbols
+                let guard = self.translate_guard(cond);
+                if self.unfold_under_smt(lhs, &guard)?.is_unreachable() {
                     *e = rhs.clone();
-                    self.visit_expr(e)
+                    return self.visit_expr(e);
                 }
+                if self.unfold_under_smt(rhs, &guard.not())?.is_unreachable() {
+                    *e = lhs.clone();
+                }
+                Ok(())
             }
             ExprKind::Binary(bin_op, lhs, rhs) => match bin_op.node {
                 BinOpKind::Mul if matches!(ty, TyKind::Bool | TyKind::UReal | TyKind::EUReal) => {
                     // visit lhs normally first
                     self.visit_expr(lhs)?;
                     // visit the rhs with the knowledge that lhs will be nonzero
-                    let nonzero_res = self.with_nonbot(lhs, |this| this.visit_expr(rhs));
-                    // evaluate the res or set to constant bottom
-                    if let Some(res) = nonzero_res {
-                        res
-                    } else {
+                    if self.unfold_under(rhs, Guard::NonBot(lhs))?.is_unreachable() {
                         let builder = ExprBuilder::new(Span::dummy_span());
                         *e = builder.bot_lit(&ty);
-                        Ok(())
                     }
+                    Ok(())
                 }
                 BinOpKind::Impl | BinOpKind::Compare
                     if matches!(ty, TyKind::Bool | TyKind::EUReal) =>
@@ -203,15 +231,11 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     // visit lhs normally first
                     self.visit_expr(lhs)?;
                     // visit the rhs with the knowledge that lhs will be not bottom
-                    let nonbot_res = self.with_nonbot(lhs, |this| this.visit_expr(rhs));
-                    // evaluate the res or set to constant top
-                    if let Some(res) = nonbot_res {
-                        res
-                    } else {
+                    if self.unfold_under(rhs, Guard::NonBot(lhs))?.is_unreachable() {
                         let builder = ExprBuilder::new(Span::dummy_span());
                         *e = builder.top_lit(&ty);
-                        Ok(())
                     }
+                    Ok(())
                 }
                 BinOpKind::CoImpl | BinOpKind::CoCompare
                     if matches!(ty, TyKind::Bool | TyKind::EUReal) =>
@@ -219,15 +243,11 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     // visit lhs normally first
                     self.visit_expr(lhs)?;
                     // visit the rhs with the knowledge that lhs will be not top
-                    let nontop_res = self.with_nontop(lhs, |this| this.visit_expr(rhs));
-                    // evaluate the res or set to constant bot
-                    if let Some(res) = nontop_res {
-                        res
-                    } else {
+                    if self.unfold_under(rhs, Guard::NonTop(lhs))?.is_unreachable() {
                         let builder = ExprBuilder::new(Span::dummy_span());
                         *e = builder.bot_lit(&ty);
-                        Ok(())
                     }
+                    Ok(())
                 }
                 _ => walk_expr(self, e),
             },
@@ -237,34 +257,34 @@ impl<'smt, 'ctx> VisitorMut for Unfolder<'smt, 'ctx> {
                     quant_vars,
                     self.translate.ctx.tcx(),
                 );
-                let scope = self.translate.push();
-
+                // guards checked in this body can assert the binder's type constraints until this solver scope is popped.
                 self.solver.push();
-                // Add constraints inside the scope so they are removed when it is popped.
-                scope.assert_into(&mut self.solver);
-
-                for quant_var in quant_vars {
-                    self.translate.fresh(quant_var.name());
-                }
-
-                self.visit_expr(expr)?;
-
-                self.translate.pop();
+                self.translate
+                    .enter_quantifier(quant_vars.iter().map(QuantVar::name));
+                let result = self.visit_expr(expr);
+                self.translate.leave_quantifier();
                 self.solver.pop();
                 self.subst.pop();
-                Ok(())
+                result
             }
             _ => walk_expr(self, e),
         }
     }
 }
 
-fn negate_expr(expr: Expr) -> Expr {
-    Shared::new(ExprData {
-        kind: ExprKind::Unary(Spanned::with_dummy_span(UnOpKind::Not), expr),
-        ty: Some(TyKind::Bool),
-        span: Span::dummy_span(),
-    })
+/// Extract `b` from an expression equivalent to `?(b)`.
+fn match_embedding(expr: &Expr) -> Option<Expr> {
+    let ExprKind::Unary(op, operand) = &expr.kind else {
+        return None;
+    };
+    match op.node {
+        UnOpKind::Parens => match_embedding(operand),
+        UnOpKind::Embed => Some(operand.clone()),
+        UnOpKind::Not | UnOpKind::Non => {
+            match_embedding(operand).map(|b| ExprBuilder::new(Span::dummy_span()).not(b))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

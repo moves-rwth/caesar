@@ -1,0 +1,20 @@
+// RUN: @caesar verify @file
+
+@wp
+proc demonic_countdown(n: UInt) -> (x: UInt)
+    pre 1
+    post [x == 0]
+{
+    x = n
+    @ast_sublevel(true, x, x, r, 0.5, r)
+    while x > 0 {
+        if \cap {
+            x = x - 1
+        } else {
+            var down: Bool = flip((x + 1) / (x + 2))
+            if down {
+                x = x - 1
+            }
+        }
+    }
+}

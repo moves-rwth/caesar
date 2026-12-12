@@ -1,0 +1,7 @@
+// RUN: bash -c '"@caesar" verify "@file" --no-slice-error --timeout 5 --print-smt 2>&1 | awk "/declare-fun extremum!/ {extremum = 1} /Counter-example to property found/ {refuted = 1} {print} END{exit extremum || !refuted}"'
+
+// For each x the supremum can choose y = x, making the implication infinite.
+coproc dependent_choices() -> ()
+    pre 0
+    post inf x: Bool. [true] ==> (sup y: Bool. [x == y])
+{}

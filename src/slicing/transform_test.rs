@@ -2,7 +2,6 @@
 
 use itertools::Itertools;
 use z3rro::{
-    model::SmtEval,
     prover::{ProveResult, Prover},
     solver::IncrementalMode,
 };
@@ -13,13 +12,14 @@ use super::{
 };
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Ident, Span, Spanned,
-        Stmt, StmtKind, Symbol, TyKind, UnOpKind, VarDecl, VarKind, visit::VisitorMut,
+        Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Ident, Span, Spanned, Stmt,
+        StmtKind, Symbol, TyKind, VarDecl, VarKind, visit::VisitorMut,
     },
     resource_limits::LimitsRef,
     smt::{
         DepConfig, SmtCtx,
         funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
+        pretty_model::eval_expr_for_display,
         translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
@@ -118,12 +118,7 @@ fn prove_equiv(
         .vcgen_stmts(stmt2, transform_tcx.post.clone())
         .unwrap();
 
-    let eq_expr = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        stmt1_vc.clone(),
-        stmt2_vc.clone(),
-    );
+    let eq_expr = builder.eq(stmt1_vc.clone(), stmt2_vc.clone());
     let ctx = z3::Context::new(&z3::Config::new());
     let smt_ctx = SmtCtx::new(
         &ctx,
@@ -132,15 +127,13 @@ fn prove_equiv(
         DepConfig::All,
     );
     let mut translate = TranslateExprs::new(&smt_ctx);
-    let eq_expr_z3 = translate.t_bool(&eq_expr);
+    let eq_expr_z3 = translate.translate_bool(&eq_expr).forall_locals();
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
-    translate
-        .local_scope()
-        .add_assumptions_to_prover(&mut prover);
     for assumption in assumptions {
-        let assumption_z3 = translate.t_bool(assumption);
+        let assumption_z3 = translate.translate_bool(assumption).exists_locals();
         prover.add_assumption(&assumption_z3);
     }
+    prover.add_assumptions(translate.assumptions());
     prover.add_provable(&eq_expr_z3);
     let x = match prover.check_proof() {
         ProveResult::Proof => Ok(()),
@@ -152,8 +145,8 @@ fn prove_equiv(
                 stmt2,
                 assumptions,
                 &model,
-                translate.t_eureal(&stmt1_vc).eval(&model).unwrap(),
-                translate.t_eureal(&stmt2_vc).eval(&model).unwrap()
+                eval_expr_for_display(&mut translate, &stmt1_vc, &model).unwrap(),
+                eval_expr_for_display(&mut translate, &stmt2_vc, &model).unwrap()
             ))
         }
         ProveResult::Unknown(reason) => Err(format!("unknown result ({reason})")),
@@ -162,11 +155,12 @@ fn prove_equiv(
 }
 
 fn prove_slice_skip(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result<(), String> {
+    let builder = ExprBuilder::new(Span::dummy_span());
     for direction in [Direction::Down, Direction::Up] {
         let (stmt_sliced, slice_stmts) = transform_stmt(transform_tcx, stmt, direction);
         assert_eq!(slice_stmts.stmts.len(), 1);
         let slice_variable = slice_variable_to_expr(&slice_stmts.stmts[0]);
-        let negated_slice_variable = negate(slice_variable.clone());
+        let negated_slice_variable = builder.not(slice_variable.clone());
 
         prove_equiv(
             transform_tcx,
@@ -187,13 +181,14 @@ fn prove_slice_skip(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result
 }
 
 fn prove_slice_branch(transform_tcx: &mut TransformTestCtx, stmt: &Stmt) -> Result<(), String> {
+    let builder = ExprBuilder::new(Span::dummy_span());
     for direction in [Direction::Down, Direction::Up] {
         let (stmt_sliced, slice_stmts) = transform_stmt(transform_tcx, stmt, direction);
         assert_eq!(slice_stmts.stmts.len(), 6);
         let slice_lhs = slice_variable_to_expr(&slice_stmts.stmts[4]);
-        let not_slice_lhs = negate(slice_lhs.clone());
+        let not_slice_lhs = builder.not(slice_lhs.clone());
         let slice_rhs = slice_variable_to_expr(&slice_stmts.stmts[5]);
-        let not_slice_rhs = negate(slice_rhs.clone());
+        let not_slice_rhs = builder.not(slice_rhs.clone());
 
         let with_context = |vars: Vec<Expr>| -> Vec<Expr> {
             slice_stmts
@@ -248,11 +243,6 @@ fn transform_stmt(
 fn slice_variable_to_expr(slice_stmt: &SliceStmt) -> Expr {
     let builder = ExprBuilder::new(Span::dummy_span());
     builder.var_ty(slice_stmt.ident, TyKind::Bool)
-}
-
-fn negate(expr: Expr) -> Expr {
-    let builder = ExprBuilder::new(Span::dummy_span());
-    builder.unary(UnOpKind::Not, Some(TyKind::Bool), expr)
 }
 
 fn hey_const(expr: &Expr, tcx: &TyCtx) -> Vec<Stmt> {

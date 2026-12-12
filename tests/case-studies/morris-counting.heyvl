@@ -1,13 +1,10 @@
-// RUN: @caesar @file
+// RUN: @caesar @file --max-fuel 1 --quantifier-instantiation e-matching --werr
 
 // Morris counting records each event with a probability that decreases as the counter grows.
 // Adapted from the Caesar ROCKS 2026 tutorial's Morris showcase and SSFT 2025 exercise solution.
 
 domain Exponentials {
-    func exp2(c: UInt): UReal
-    axiom exp2_base exp2(0) == 1
-    axiom exp2_step forall c: UInt. exp2(c + 1) == 2 * exp2(c)
-    axiom exp2_at_least_one forall c: UInt. exp2(c) >= 1
+    func exp2(c: UInt): UInt = ite(c == 0, 1, 2 * exp2(c - 1))
 }
 
 @wp coproc morris(n: UInt) -> (c: UInt)
@@ -17,7 +14,8 @@ domain Exponentials {
     c = 0
     var remaining: UInt = n
 
-    @invariant(exp2(c) + remaining)
+    // The base case gives exp2(0) = 1, and doubling preserves positivity on increment.
+    @invariant(ite(exp2(c) >= 1, exp2(c) + remaining, ∞))
     while remaining > 0 {
         var increment: Bool = flip(1/exp2(c))
         if increment { c = c + 1 } else {}

@@ -59,6 +59,13 @@ impl<'ctx> QuantifierMeta<'ctx> {
         }
     }
 
+    /// Enable MBQI for generated local definitions.
+    pub fn local_definitions() -> Self {
+        let mut meta = Self::new("local_definitions");
+        meta.mbqi = true;
+        meta
+    }
+
     /// Generate the quantifier ID based on the metadata.
     pub fn qid(&self) -> String {
         let mut qid = String::new();
@@ -82,6 +89,14 @@ impl<'ctx> QuantifierMeta<'ctx> {
             variant: Some(variant),
             ..self.clone()
         }
+    }
+
+    /// Create a variant that lets Z3 infer patterns for its own bound variables.
+    pub fn variant_without_patterns(&self, variant: Cow<'static, str>) -> Self {
+        let mut meta = self.variant(variant);
+        meta.patterns.clear();
+        meta.no_patterns.clear();
+        meta
     }
 }
 
