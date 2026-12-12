@@ -1,24 +1,42 @@
-name: Publish artifacts to external repositories when tagged version is released
+name: Publish stable release to registries
 
 on:
   release:
-    # Only do the release on proper releases (with semantic versioning tags).
     types: [released]
+
+permissions:
+  contents: read
 
 jobs:
   publish-docker-image:
+    if: startsWith(github.ref_name, 'v')
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-docker-registry.yml
-    with:
-      git_ref: ${{ github.ref_name }}
-      # Creation of semver tag also causes creation of 'latest' tag
-      image_tags: |
-        type=semver,pattern={{version}}
-  
+
   publish-vsix:
-    uses: ./.github/workflows/build-vsix-marketplaces.yml
-    with:
-      git_ref: ${{ github.ref_name }}
-      version: ${{ github.ref_name }}
-    secrets:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
-      OPEN_VSX_PAT: ${{ secrets.OPEN_VSX_PAT }}
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - registry: https://marketplace.visualstudio.com
+            token: VSCE_PAT
+          - registry: https://open-vsx.org
+            token: OPEN_VSX_PAT
+    steps:
+      - name: Download the published VSIX and check its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern "caesar-$GITHUB_REF_NAME.vsix" --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+
+      - uses: HaaLeo/publish-vscode-extension@v2
+        with:
+          registryUrl: ${{ matrix.registry }}
+          pat: ${{ secrets[matrix.token] }}
+          extensionFile: caesar-${{ github.ref_name }}.vsix

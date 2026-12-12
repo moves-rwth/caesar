@@ -1,156 +1,105 @@
-# Build binaries for a given Git ref.
 # Based on:
 # - https://github.com/BurntSushi/ripgrep/blob/d922b7ac114c24d6800ae5f79d2967481f380c83/.github/workflows/release.yml
 # - https://github.com/dafny-lang/dafny/blob/beab582113744ea72e2727d934f5a03d42c4ba17/.github/workflows/publish-release-reusable.yml
-name: Build Binaries
+name: Build binaries
 
 on:
   workflow_call:
     inputs:
-      git_ref:
-        required: true
-        type: string
       version:
         required: true
         type: string
-      is_prerelease:
-        required: true
-        type: boolean
+
+permissions:
+  contents: read
 
 jobs:
   build-release:
-    name: build-release
     runs-on: ${{ matrix.os }}
-    env:
-      # For some builds, we use cross to test on 32-bit and big-endian
-      # systems.
-      CARGO: cargo
-      # When CARGO is set to CROSS, this is set to `--target matrix.target`.
-      TARGET_FLAGS:
-      # When CARGO is set to CROSS, TARGET_DIR includes matrix.target.
-      TARGET_DIR: ./target
-      # Emit backtraces on panics.
-      RUST_BACKTRACE: 1
     strategy:
       fail-fast: false
       matrix:
         include:
-
-        - build: linux-x86
-          os: ubuntu-latest
-          rust: stable
-          target: x86_64-unknown-linux-gnu
-
-        - build: macos-apple-silicon
-          os: macos-latest
-          rust: stable
-          target: aarch64-apple-darwin
-
-        - build: macos-intel
-          os: macos-15-intel # newest available Github runner on Intel
-          rust: stable
-          target: x86_64-apple-darwin
-
-        - build: windows-msvc
-          os: windows-latest
-          rust: stable
-          target: x86_64-pc-windows-msvc
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUST_BACKTRACE: 1
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: caesar-${{ inputs.version }}-${{ matrix.target }}
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v6
-      with:
-          ref: ${{ inputs.git_ref }}
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        toolchain: ${{ matrix.rust }}
-        target: ${{ matrix.target }}
+      - name: Install packages (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake llvm-dev libclang-dev clang lld
 
-    - name: Install packages (Ubuntu)
-      if: contains(matrix.os, 'ubuntu')
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y cmake llvm-dev libclang-dev clang lld
+      - name: Install CMake (macOS)
+        if: runner.os == 'macOS'
+        run: command -v cmake || brew install cmake
 
-    - name: Install packages (MacOS)
-      if: contains(matrix.os, 'macos')
-      shell: bash
-      run: |
-        brew update
-        brew list cmake || brew install cmake # see https://github.com/actions/runner-images/issues/12912#issuecomment-3240845829
+      - name: Install packages (Windows)
+        if: runner.os == 'Windows'
+        run: choco install -y cmake llvm
 
-    - name: Install packages (Windows)
-      if: contains(matrix.os, 'windows')
-      shell: bash
-      run: |
-        choco install -y cmake llvm
+      - name: Build release binary
+        run: cargo build --release --locked --target "$TARGET" --bin caesar
 
-    - name: Set target variables
-      shell: bash
-      run: |
-        echo "TARGET_FLAGS=--target ${{ matrix.target }}" >> $GITHUB_ENV
-        echo "TARGET_DIR=./target/${{ matrix.target }}" >> $GITHUB_ENV
+      - name: Package release binary
+        id: package
+        run: |
+          bin=caesar
+          if [[ "$RUNNER_OS" == Windows ]]; then bin=caesar.exe; fi
+          mkdir "$ARCHIVE"
+          cp "target/$TARGET/release/$bin" README.md "$ARCHIVE/"
+          if [[ "$RUNNER_OS" == macOS ]]; then strip "$ARCHIVE/$bin"; fi
 
-    - name: Show command used for Cargo
-      shell: bash
-      run: |
-        echo "cargo command is: ${{ env.CARGO }}"
-        echo "target flag is: ${{ env.TARGET_FLAGS }}"
-        echo "target dir is: ${{ env.TARGET_DIR }}"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            asset="$ARCHIVE.zip"
+            7z a "$asset" "$ARCHIVE"
+            7z x "$asset" -osmoke
+          else
+            asset="$ARCHIVE.tar.gz"
+            tar czf "$asset" "$ARCHIVE"
+            mkdir smoke
+            tar xzf "$asset" -C smoke
+          fi
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+          echo "bin=smoke/$ARCHIVE/$bin" >> "$GITHUB_OUTPUT"
 
-    - name: Build release binary
-      shell: bash
-      run: |
-        ${{ env.CARGO }} build --verbose --release ${{ env.TARGET_FLAGS }}
-        if [ "${{ matrix.os }}" = "windows-latest" ]; then
-          bin="target/${{ matrix.target }}/release/caesar.exe"
-        else
-          bin="target/${{ matrix.target }}/release/caesar"
-        fi
-        echo "BIN=$bin" >> $GITHUB_ENV
+      - name: Smoke-test extracted binary
+        env:
+          BIN: ${{ steps.package.outputs.bin }}
+        run: |
+          "$BIN" --version
+          "$BIN" verify tests/boolean/procs/proc-smoke.heyvl | grep -F '1 verified, 0 failed'
+          status=0
+          "$BIN" verify tests/core/refute-local-extremum.heyvl > refutation.log 2>&1 || status=$?
+          cat refutation.log
+          test "$status" = 1
+          grep -F 'Counter-example to property found' refutation.log
 
-    - name: Strip release binary (macos)
-      if: contains(matrix.os, 'macos')
-      shell: bash
-      run: strip "$BIN"
-
-    - name: Determine archive name
-      shell: bash
-      run: |
-        version="${{ inputs.version }}"
-        echo "ARCHIVE=caesar-$version-${{ matrix.target }}" >> $GITHUB_ENV
-
-    - name: Creating directory for archive
-      shell: bash
-      run: |
-        mkdir -p "$ARCHIVE"
-        cp "$BIN" "$ARCHIVE"/
-        cp README.md "$ARCHIVE"/
-      #  cp {CHANGELOG.md,FAQ.md,GUIDE.md} "$ARCHIVE"/doc/
-      #  cp {README.md,COPYING,UNLICENSE,LICENSE-MIT} "$ARCHIVE"/
-
-    - name: Build archive
-      id: build-archive
-      shell: bash
-      run: |
-        if [ "${{ matrix.os }}" = "windows-latest" ]; then
-          asset="$ARCHIVE.zip"
-          7z a "$asset" "./$ARCHIVE/*"
-        else
-          asset="$ARCHIVE.tar.gz"
-          tar czf "$asset" "$ARCHIVE"
-        fi
-
-        echo "asset=$asset" >> "$GITHUB_OUTPUT"
-
-    - name: Upload Release Files
-      uses: softprops/action-gh-release@v3
-      with:
-        tag_name: ${{ inputs.git_ref }}
-        # Also need to specify 'draft' again, so that the action finds the correct existing (draft) release
-        draft: ${{ !inputs.is_prerelease }}
-        files: |
-          ${{ steps.build-archive.outputs.asset }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: ${{ steps.package.outputs.asset }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true

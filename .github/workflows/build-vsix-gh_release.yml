@@ -1,58 +1,42 @@
-# Build a VSIX bundle for the VScode extension and add it to GitHub release
 name: Build VSIX
 
 on:
   workflow_call:
     inputs:
-      git_ref:
-        required: true
-        type: string
       version:
         required: true
         type: string
-      is_prerelease:
-        required: true
-        type: boolean
 
-env:
-  EXTENSION_DIRECTORY: ./vscode-ext
+permissions:
+  contents: read
 
 jobs:
   build-vsix:
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        working-directory: vscode-ext
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.git_ref }}
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
           cache-dependency-path: vscode-ext/yarn.lock
 
-      - name: Install Yarn dependencies
-        working-directory: ${{ env.EXTENSION_DIRECTORY }}
-        run: yarn install --frozen-lockfile
-
-      - name: Set package flags (for pre-release)
-        if: ${{ inputs.is_prerelease }}
-        shell: bash
-        run: |
-          echo "PACKAGE_EXTRA_FLAGS=--pre-release" >> $GITHUB_ENV
-
+      - run: yarn install --frozen-lockfile
       - name: Package the extension
-        working-directory: ${{ env.EXTENSION_DIRECTORY }}
-        run: yarn package --out caesar-${{ inputs.version }}.vsix $PACKAGE_EXTRA_FLAGS
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          flags=()
+          if [[ "$VERSION" == nightly ]]; then flags+=(--pre-release); fi
+          yarn package --out "caesar-$VERSION.vsix" "${flags[@]}"
 
-      - name: Upload Release Files
-        uses: softprops/action-gh-release@v3
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ inputs.git_ref }}
-          # Also need to specify 'draft' again, so that the action finds the correct existing (draft) release
-          draft: ${{ !inputs.is_prerelease }}
-          files: |
-            ${{env.EXTENSION_DIRECTORY}}/caesar-${{ inputs.version }}.vsix
+          name: release-vsix
+          path: vscode-ext/caesar-${{ inputs.version }}.vsix
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true

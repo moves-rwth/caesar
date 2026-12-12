@@ -41,7 +41,7 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 # ---- Perform build using target-specific builder image ----
 FROM --platform=$BUILDPLATFORM builder-$TARGETOS-$TARGETARCH as builder
 
-RUN cargo build --verbose --release --target ${CAESAR_ARCH}
+RUN cargo build --locked --release --target ${CAESAR_ARCH} --bin caesar
 
 RUN cp target/${CAESAR_ARCH}/release/caesar target/release/caesar
 

@@ -1,0 +1,138 @@
+name: Build release
+
+on:
+  # Rust CI calls this workflow for a successful push to main.
+  workflow_call:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check release version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            echo "version=nightly" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version=$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "caesar") | .version')
+          extension_version=$(jq -r .version vscode-ext/package.json)
+          if [[ "$version" != "$cargo_version" || "$version" != "$extension_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME disagrees with Caesar $cargo_version or VS Code extension $extension_version"
+            exit 1
+          fi
+          echo "version=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+  build-binaries:
+    needs: prepare
+    uses: ./.github/workflows/build-binaries-gh_release.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+
+  build-vsix:
+    needs: prepare
+    uses: ./.github/workflows/build-vsix-gh_release.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+
+  build-nightly-image:
+    if: github.ref == 'refs/heads/main'
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-docker-registry.yml
+
+  publish:
+    needs: [prepare, build-binaries, build-vsix, build-nightly-image]
+    # Stable images are built separately when the draft is published.
+    if: >-
+      !cancelled() &&
+      needs.build-binaries.result == 'success' &&
+      needs.build-vsix.result == 'success' &&
+      (github.ref_type == 'tag' || needs.build-nightly-image.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: assets
+
+      - name: Check release files and generate checksums
+        working-directory: assets
+        run: |
+          sha256sum \
+            "caesar-$VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+            "caesar-$VERSION-aarch64-apple-darwin.tar.gz" \
+            "caesar-$VERSION-x86_64-apple-darwin.tar.gz" \
+            "caesar-$VERSION-x86_64-pc-windows-msvc.zip" \
+            "caesar-$VERSION.vsix" > SHA256SUMS
+
+      - name: Create or refresh the release draft
+        if: env.VERSION != 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if draft=$(gh release view "$VERSION" --json isDraft --jq .isDraft); then
+            if [[ "$draft" != true ]]; then
+              echo "::error::Refusing to overwrite published release $VERSION"
+              exit 1
+            fi
+            gh release upload "$VERSION" assets/* --clobber
+          else
+            gh release create "$VERSION" assets/* --draft --verify-tag --title "$VERSION" --notes ""
+          fi
+
+      - name: Log in to the container registry
+        if: env.VERSION == 'nightly'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Publish the complete nightly
+        if: env.VERSION == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ needs.build-nightly-image.outputs.digest }}
+        run: |
+          # A delayed build or rerun must not move nightly back to an older commit.
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "Skipping nightly because main has advanced to $main."
+            exit 0
+          fi
+
+          docker buildx imagetools inspect "$IMAGE@$DIGEST"
+          notes="Nightly build of Caesar at $GITHUB_SHA."
+          if latest=$(gh release view --json tagName --jq .tagName); then
+            notes+=$'\n\n'"[Full changelog]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$latest...nightly)"
+          fi
+
+          if gh release view nightly >/dev/null; then
+            gh release upload nightly assets/* --clobber
+            git push --force origin "$GITHUB_SHA:refs/tags/nightly"
+            gh release edit nightly --prerelease --notes "$notes"
+          else
+            gh release create nightly assets/* --target "$GITHUB_SHA" --prerelease --title nightly --notes "$notes"
+          fi
+          docker buildx imagetools create --tag "$IMAGE:nightly" "$IMAGE@$DIGEST"
