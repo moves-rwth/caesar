@@ -129,7 +129,7 @@ The proof rule does not allow nested loops, procedure calls, proof commands or a
 
 ### Planar Random Walk
 
-The planar walk chooses one of four neighboring points uniformly and stops at the origin <Citation {...references.probabilisticTermination2025} locator="Example 3.5" />.
+The [planar walk](../getting-started/zoo/planar-random-walk.mdx) chooses one of four neighboring points uniformly and stops at the origin <Citation {...references.probabilisticTermination2025} locator="Example 3.5" />.
 We prove that it reaches the origin almost surely.
 
 ```mdx-code-block
@@ -140,9 +140,10 @@ We prove that it reaches the origin almost surely.
 ```
 
 At least one move decreases the rank $U=|x|+|y|$, so $p(r)=1/4$ suffices.
-The full file defines `weight` so that $V=\ln\bigl(64 \cdot (2 \cdot (x^2+y^2)-1)\bigr)$ away from the origin and $V=0$ at the origin.
-The invariant `log_arguments(x, y)` ensures that the logarithm arguments at the current point and its four neighbors are positive.
-Using the logarithm laws assumed in the file, Caesar checks that the four neighboring potentials average at most $V$ and that $V \leq r$ implies $U \leq \lceil e^r\rceil$.
+The potential is $V=\ln(\mathtt{weight}(x,y))+\ln 7+2\cdot\ln 3$.
+The invariant `log_arguments(x, y)` ensures that the weights at the current point and its four neighbors are positive.
+Using the arithmetic axioms in the file, Caesar checks that the expected potential after one step is at most $V$, counting zero on exit, and that $V \leq r$ implies $U \leq \lceil e^r\rceil$.
+The [walkthrough](../getting-started/zoo/planar-random-walk.mdx#a-logarithmic-potential) explains why these inequalities hold.
 
 ## Soundness
 

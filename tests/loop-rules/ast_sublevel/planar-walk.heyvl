@@ -1,7 +1,7 @@
 // RUN: @caesar verify @file --quantifier-instantiation e-matching --timeout 10
 
-// The signed planar walk stops at the origin (Majumdar and Sathiyanarayana, Example 3.5).
-// This certificate uses ln(64 (2 (x² + y²) − 1)) off the origin and zero at the origin.
+// We allow any starting point in the planar walk of Majumdar and Sathiyanarayana (Examples 2.5 and 3.5).
+// We keep the Manhattan distance rank and use a different potential.
 domain Arithmetic {
     func abs_int(x: Int): UInt
     axiom absolute_value forall x: Int @trigger(abs_int(x)).
@@ -10,33 +10,32 @@ domain Arithmetic {
     // On positive integers ln is the natural logarithm, and exp_ceiling(r) = ⌈exp(r)⌉.
     func ln(u: Int): UReal
     func exp_ceiling(r: UReal): UInt
-    axiom log_one ln(1) == 0
     axiom inverse_bound forall u: Int, r: UReal @trigger(ln(u), exp_ceiling(r)).
         (1 <= u && ln(u) <= r) ==> (u <= exp_ceiling(r))
 
-    func positive(a: Int, b: Int, c: Int, d: Int, z: Int, k: Int): Bool =
-        a >= 1 && b >= 1 && c >= 1 && d >= 1 && z >= 1 && k >= 1
+    func positive(a: Int, b: Int, c: Int, d: Int, z: Int): Bool =
+        a >= 1 && b >= 1 && c >= 1 && d >= 1 && z >= 1
 
-    // Each sufficient condition gives (ab)(cd) ≤ z⁴, the first by the arithmetic-geometric mean inequality.
-    // Taking logarithms then bounds the sum of the four logarithms.
-    axiom log_mean forall a: Int, b: Int, c: Int, d: Int, z: Int, k: Int
-        @trigger(positive(a, b, c, d, z, k)).
-        (positive(a, b, c, d, z, k) && (
-            a * b + c * d <= 2 * z * z ||
-            (k * a * b <= z * z && c * d <= k * z * z) ||
-            (k * c * d <= z * z && a * b <= k * z * z)
-        )) ==> (ln(a) + ln(b) + ln(c) + ln(d) <= 4 * ln(z))
+    // By AM-GM, the premise gives (a · b) · (c · d) ≤ z⁴.
+    axiom log_mean forall a: Int, b: Int, c: Int, d: Int, z: Int
+        @trigger(positive(a, b, c, d, z)).
+        (positive(a, b, c, d, z) && a * b + c * d <= 2 * z * z)
+            ==> (ln(a) + ln(b) + ln(c) + ln(d) <= 4 * ln(z))
 }
 
 domain PlanarWalk {
     func weight(x: Int, y: Int): Int =
-        ite(x == 0 && y == 0, 1, 64 * (2 * (x * x + y * y) - 1))
+        ite(x == 0 && y == 0, 1, 2 * (x * x + y * y) - 1)
 
-    // At active states outside the four neighbors of the origin, the two opposite-step products sum to twice the squared central weight.
-    // At a neighbor the products are 448 and 192², with 9·448 ≤ 64² and 192² = 9·64².
+    // At (1,0), the three moves that continue have weights 7, 3, and 3.
+    // The move to the origin contributes zero, saving one copy of the constant.
+    func potential(x: Int, y: Int): UReal =
+        ln(weight(x, y)) + ln(7) + 2 * ln(3)
+
     func log_arguments(x: Int, y: Int): Bool =
-        positive(weight(x + 1, y), weight(x - 1, y), weight(x, y + 1), weight(x, y - 1),
-                 weight(x, y), 9)
+        positive(weight(x + 1, y), weight(x - 1, y),
+                 weight(x, y + 1), weight(x, y - 1),
+                 weight(x, y))
 }
 
 @wp
@@ -47,7 +46,7 @@ proc planar_random_walk(ix: Int, iy: Int) -> (x: Int, y: Int)
     x = ix
     y = iy
     @ast_sublevel(
-        log_arguments(x, y), ln(weight(x, y)), abs_int(x) + abs_int(y),
+        log_arguments(x, y), potential(x, y), abs_int(x) + abs_int(y),
         r, 0.25, exp_ceiling(r)
     )
     while x != 0 || y != 0 {

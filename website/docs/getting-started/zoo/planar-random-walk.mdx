@@ -1,0 +1,193 @@
+---
+title: Planar Random Walk
+description: Prove that a random walk on the integer lattice reaches the origin almost surely using a logarithmic potential and Manhattan distance.
+displayed_sidebar: docsSidebar
+pagination_prev: getting-started/zoo
+pagination_next: null
+---
+
+import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
+import ExampleSourceExcerpt from '@site/src/heyvl-examples/ExampleSourceExcerpt';
+import ExampleMetadata from '@site/src/heyvl-examples/ExampleMetadata';
+import Citation from '@site/src/components/Citation';
+import {references} from '@site/src/data/references';
+import source from '@site/../tests/loop-rules/ast_sublevel/planar-walk.heyvl?raw';
+import download from '@site/../tests/loop-rules/ast_sublevel/planar-walk.heyvl?download';
+
+<ExampleMetadata exampleId="planar-random-walk" />
+
+In the planar random walk from <Citation {...references.probabilisticTermination2025} href="https://arxiv.org/pdf/2404.19724v2#page=8" locator="Example 2.5" />, a walker starts at $(1,1)$ and stops at the origin.
+Each step takes the walker $1$ unit north, south, east, or west with equal probability.
+Does the walk reach the origin with probability $1$ from every point on the integer lattice?
+
+Our HeyVL example allows any starting point and uses a different potential.
+
+## The Program
+
+The coordinates are signed integers, so the walk can cross either axis.
+Each step uses $2$ independent fair coin flips to select the axis and the direction.
+
+<ExampleSources exampleId="planar-random-walk" sources={[{
+  variantId: 'ast-sublevel', code: source, downloadUrl: download,
+  title: 'Reaching the origin from any starting point',
+  start: '@wp\nproc planar_random_walk', highlight: '3-4,8-11',
+}]} />
+
+With [`@wp`](../../proof-rules/approximations.md#calculus-annotations), `pre 1` and `post [x == 0 && y == 0]` require the walk to terminate at $(0,0)$ with probability $1$.
+
+:::note[What Caesar Checks]
+
+Caesar checks the procedure specification and the loop obligations under three arithmetic axioms.
+We [justify the axioms](#arithmetic-axioms) separately by showing that the intended functions satisfy them.
+
+:::
+
+## Measuring Progress
+
+Following <Citation {...references.probabilisticTermination2025} href="https://arxiv.org/pdf/2404.19724v2#page=15" locator="Example 3.5" />, we take the Manhattan distance $U(x,y)=|x|+|y|$ as the rank.
+It counts the fewest steps needed to reach the origin.
+While the walk is running, moving a nonzero coordinate toward $0$ decreases $U$.
+As in the paper, the probability of progress is therefore at least $1/4$.
+
+Yet from $(1,0)$ the next distance is $0$ with probability $1/4$ and $2$ with probability $3/4$.
+The expected distance increases from $1$ to $3/2$.
+This rules out using $U$ as the variant for [`@ast`](../../proof-rules/ast.md).
+
+Caesar's [`@ast_sublevel` rule](../../proof-rules/ast-sublevel.md#formal-theorem) adapts Rule 3.2 of the paper to whole loop iterations.
+It lets us keep $U$ as the rank and use a separate potential $V$.
+We must show that $V$ does not increase in expectation and that each bound $V\le r$ also gives a bound on $U$.
+
+## A Logarithmic Potential
+
+[Example 3.5 in the preprint](https://arxiv.org/pdf/2404.19724v2#page=15) uses the potential $\sqrt{\ln(1+\sqrt{x^2+y^2})}$.
+We use a logarithm of an integer weight so Caesar can check how the weight changes using integer arithmetic.
+
+### Expected Potential After One Step
+
+At $(1,1)$ a step changes the squared distance $s=x^2+y^2$ from $2$ to $1$ or $5$ with equal probability.
+The increase $\ln(5/2)$ outweighs the decrease $\ln 2$, so $\ln s$ increases in expectation.
+
+To balance the changes, we use $w=2\cdot s-1$ away from the origin.
+Now the weight changes from $3$ to $1$ or $9$ with equal probability.
+The changes $-\ln 3$ and $+\ln 3$ in $\ln w$ cancel in expectation.
+
+Wherever all $4$ moves continue the walk, Caesar checks that the weights satisfy the premise of [`log_mean`](#log-mean).
+This ensures that $\ln w$ does not increase in expectation.
+
+<details>
+<summary>How to choose the weight by pairing opposite moves</summary>
+
+Write $z$ for the current weight, $a,b$ for the weights to the east and west, and $c,d$ for those to the north and south.
+The axiom requires positive weights with
+
+$$
+a\cdot b+c\cdot d\le2\cdot z^2.
+$$
+
+Try $z=2\cdot s-k$ for an integer $k$.
+The east and west weights are $z+2\pm4\cdot x$, and the north and south weights are $z+2\pm4\cdot y$.
+Pairing opposite moves gives
+
+$$
+\begin{aligned}
+a\cdot b&=(z+2)^2-16\cdot x^2,\\
+c\cdot d&=(z+2)^2-16\cdot y^2.
+\end{aligned}
+$$
+
+Subtracting $2\cdot z^2$ from their sum leaves $8\cdot z+8-16\cdot s=8\cdot(1-k)$.
+We need $k\ge1$ for this difference to be nonpositive and $k<2$ for the weight to stay positive at $s=1$.
+This gives $k=1$.
+
+</details>
+
+### One Step from the Origin
+
+At $(1,0)$ we have $\ln w=\ln 1=0$.
+The $3$ moves to weights $7$, $3$, and $3$ all increase the logarithm.
+
+Adding a constant $C$ to $\ln w$ changes both sides of the bound equally when every move continues the walk.
+Here the rule counts $0$ on exit, so only $3$ moves contribute $C$.
+For $V=\ln w+C$ the expected potential must be at most $V(1,0)=C$, giving
+
+$$
+\frac{0+(\ln 7+C)+2\cdot(\ln 3+C)}{4}\le C.
+$$
+
+The smallest solution is $C=\ln 7+2\cdot\ln 3$.
+By symmetry it works at all $4$ neighbors of the origin.
+
+<ExampleSources exampleId="planar-random-walk" sources={[{
+  variantId: 'ast-sublevel', code: source, downloadUrl: download,
+  title: 'The weight and the potential',
+  start: '    func weight(', end: '\n\n    func log_arguments', highlight: '1-2,6-7',
+}]} />
+
+We set $w(0,0)=1$ to keep the logarithm defined even on exit.
+Caesar checks that `log_arguments` holds throughout the walk, so the current weight and all neighboring weights are positive.
+
+### Bounding the Rank
+
+For integer coordinates, $U=|x|+|y|\le x^2+y^2\le w$.
+Since $\ln w\le V$, Caesar can use [`inverse_bound`](#arithmetic-axioms) to check that for every $r\ge0$,
+
+$$
+V(x,y)\le r\quad\Longrightarrow\quad U(x,y)\le\lceil e^r\rceil.
+$$
+
+Together with the progress and potential bounds, this lets `@ast_sublevel` establish that the walk reaches the origin almost surely.
+
+## Why the Arithmetic Axioms Are Sound {#arithmetic-axioms}
+
+Caesar verifies the obligations for every interpretation of the functions that satisfies the [axioms](../../heyvl/domains.md#axiomatizing-uninterpreted-functions).
+To see that the result applies to ordinary arithmetic, we give one interpretation that satisfies all three axioms simultaneously.
+The [`@trigger` annotations](../../heyvl/expressions.md#triggers) guide quantifier instantiation and add no assumptions.
+
+### Absolute Value and the Inverse of the Logarithm
+
+<ExampleSourceExcerpt source={source.replace(/^ {4}/gm, '')} title="Absolute value and the bound on the inverse"
+  start="func abs_int" end={'\n\nfunc positive'} highlight="2-3,8-9" />
+
+- **`absolute_value`** holds when `abs_int(x)` denotes $|x|$, which is $x$ for $x\ge0$ and $-x$ otherwise.
+- **`inverse_bound`** holds when `exp_ceiling(r)` denotes $\lceil e^r\rceil$ and `ln(u)` denotes the natural logarithm for $u\ge1$.
+  For $u\ge1$ and $r\ge0$, monotonicity of the exponential gives
+
+  $$
+  \ln u\le r\quad\Longrightarrow\quad
+  u=e^{\ln u}\le e^r\le\lceil e^r\rceil.
+  $$
+
+For nonpositive integers we set `ln(u)` to $0$, giving a nonnegative real for every integer input.
+
+### The Logarithm Axiom {#log-mean}
+
+The third axiom applies to arbitrary positive integers $a,b,c,d,z$.
+Its validity is independent of the particular weights in the walk.
+
+<ExampleSourceExcerpt source={source.replace(/^ {4}/gm, '')} title="A sufficient condition for the bound on four logarithms"
+  start="func positive" end={'\n}\n\ndomain PlanarWalk'} highlight="1-2,7-8" />
+
+By the arithmetic–geometric mean inequality, the premise gives
+
+$$
+\sqrt{(a\cdot b)\cdot(c\cdot d)}
+\le\frac{a\cdot b+c\cdot d}{2}\le z^2.
+$$
+
+Squaring and taking logarithms yields the conclusion
+
+$$
+\ln a+\ln b+\ln c+\ln d\le4\cdot\ln z.
+$$
+
+## See Also
+
+- [Two-Sided Random Walks](./two-sided-random-walks.mdx) uses a single variant to prove almost-sure termination even when an adversary chooses some steps.
+- [Almost-Sure Termination via Sublevel Sets](../../proof-rules/ast-sublevel.md#usage) shows how the rank and potential differ for a walk in one dimension.
+
+## References
+
+- <Citation {...references.probabilisticTermination2025} variant="full">
+  Example 2.5 defines the walk and Example 3.5 applies Rule 3.2 to it.
+  The example and rule numbers refer to [arXiv v2](https://arxiv.org/html/2404.19724v2#S3.SS2).
+  </Citation>

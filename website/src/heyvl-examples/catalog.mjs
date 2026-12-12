@@ -64,6 +64,7 @@ export const papers = [
   {id: 'vitter-1985', label: 'Vitter 1985', title: 'Random Sampling with a Reservoir', url: 'https://doi.org/10.1145/3147.3165'},
   {id: 'lumbroso-2013', label: 'Lumbroso 2013', title: 'Optimal Discrete Uniform Generation from Coin Flips, and Applications', url: 'https://arxiv.org/abs/1304.1916'},
   {id: 'batz-2021', label: 'Batz et al. 2021', title: 'Latticed k-Induction with an Application to Probabilistic Programs', url: 'https://arxiv.org/abs/2105.14100'},
+  {id: 'majumdar-2025', label: 'Majumdar and Sathiyanarayana 2025', title: 'Sound and Complete Proof Rules for Probabilistic Termination', url: 'https://doi.org/10.1145/3704899'},
   {id: 'mciver-2018', label: 'McIver et al. 2018', title: 'A New Proof Rule for Almost-Sure Termination', url: 'https://arxiv.org/abs/1711.03588'},
   {id: 'hurd-2004', label: 'Hurd et al. 2004', title: 'Probabilistic Guarded Commands Mechanized in HOL', url: 'https://doi.org/10.1016/j.entcs.2004.01.021'},
   {id: 'hark-2020', label: 'Hark et al. 2020', title: 'Aiming Low Is Harder: Induction for Lower Bounds in Probabilistic Program Verification', url: 'https://arxiv.org/abs/1904.01117'},
@@ -112,15 +113,6 @@ export const examples = [
     summary: 'Prove that a fair walk reaches the origin using its distance as the potential and its squared distance as the rank.',
     topics: ['ast'],
     variants: [variant('square-rank', 'One-dimensional random walk', 'tests/loop-rules/ast_sublevel/random-walk-square-rank.heyvl', ['ast-sublevel'], ['--werr'])],
-  },
-  {
-    id: 'planar-random-walk',
-    group: 'random-walks',
-    category: 'probabilistic',
-    title: 'Planar Random Walk',
-    summary: 'Prove that a symmetric walk on the integer lattice reaches the origin with probability one.',
-    topics: ['ast', 'axioms'],
-    variants: [variant('ast-sublevel', 'Planar random walk', 'tests/loop-rules/ast_sublevel/planar-walk.heyvl', ['ast-sublevel'], [...eMatching, '--timeout', '10'])],
   },
   {
     id: 'geometric-loop',
@@ -323,6 +315,19 @@ export const examples = [
     topics: ['termination', 'probability'],
     detailSlug: 'escaping-spline',
     variants: [variant('main', 'Almost-sure termination', 'tests/loop-rules/ast2018/escaping_spline.heyvl', ['ast'], [], 'proof', ['ast'])],
+  },
+  {
+    id: 'planar-random-walk',
+    group: 'random-walks',
+    papers: ['majumdar-2025'],
+    category: 'probabilistic',
+    title: 'Planar Random Walk',
+    summary:
+      "A walker moves north, south, east, or west with equal probability. " +
+      "Why does the walk reach the origin almost surely even though the expected Manhattan distance can increase?",
+    topics: ['termination', 'ast', 'axioms', 'functions'],
+    detailSlug: 'planar-random-walk',
+    variants: [variant('ast-sublevel', 'Planar random walk', 'tests/loop-rules/ast_sublevel/planar-walk.heyvl', ['ast-sublevel'], [...eMatching, '--timeout', '10'])],
   },
   {
     id: 'zeroconf',
