@@ -49,10 +49,6 @@ pub enum AnnotationError {
         arg: Expr,
         message: String,
     },
-    UnknownAnnotation {
-        span: Span,
-        annotation_name: Ident,
-    },
     UnsupportedStatement {
         span: Span,
         annotation_name: Ident,
@@ -117,15 +113,6 @@ impl AnnotationError {
                     .with_message(message)
                     .with_label(Label::new(arg.span).with_message("here"))
             }
-            AnnotationError::UnknownAnnotation {
-                span,
-                annotation_name,
-            } => Diagnostic::new(ReportKind::Error, span)
-                .with_message(format!(
-                    "The `{}` annotation is unknown.",
-                    annotation_name.name
-                ))
-                .with_label(Label::new(span).with_message("This annotation is not defined.")),
             AnnotationError::UnsupportedStatement {
                 span,
                 annotation_name,

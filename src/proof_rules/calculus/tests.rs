@@ -175,6 +175,15 @@ fn test_k_induction_failed_proofs() {
 }
 
 #[test]
+fn test_procedure_calculus_resolution() {
+    let source = "@wp proc p(wp: UInt) -> () pre 1 post 1 { @invariant(1) while true {} }";
+    let (result, mut server) = verify_test(source);
+    assert!(!result.unwrap());
+    assert!(diagnostics_text(&mut server).contains("Unsound verification"));
+    assert!(verify_test("@invariant proc p() -> () {}").0.is_err());
+}
+
+#[test]
 fn test_wrong_annotation_usage() {
     // this should produce an error
     let source = r#"

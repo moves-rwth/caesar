@@ -344,7 +344,7 @@ fn track_approximation_in_statement(
 pub fn soundness_blame_of_proc(decl: &ProcDecl, tcx: &mut TyCtx) -> Option<ProcSoundness> {
     let body = decl.body.borrow();
     let block = body.as_ref()?;
-    let calculus = get_proc_calculus(decl, tcx).ok().flatten();
+    let calculus = get_proc_calculus(decl, tcx);
     let direction = decl.direction;
     let approx_list = track_approximation_in_block(block, direction, calculus, tcx);
     Some(ProcSoundness::new(direction, approx_list, calculus))

@@ -233,8 +233,7 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
         let proc_ref = proc_ref.clone(); // lose the reference to &mut self
         let proc = proc_ref.borrow();
 
-        let curr_calculus =
-            get_proc_calculus(&proc, self.tcx).map_err(EncodingVisitorError::Annotation)?;
+        let curr_calculus = get_proc_calculus(&proc, self.tcx);
 
         // Store the current procedure context
         self.proc_context = Some(ProcContext {
@@ -402,30 +401,13 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
     }
 }
 
-/// Get the calculus from a procedure declaration if it exists.
-///
-/// Returns an error if the annotation is not valid.
-pub fn get_proc_calculus(
-    proc: &ProcDecl,
-    tcx: &TyCtx,
-) -> Result<Option<Calculus>, AnnotationError> {
-    // If the procedure has a calculus annotation, try to extract it
-    if let Some(ident) = proc.calculus.as_ref() {
-        match tcx.get(*ident) {
-            Some(decl) => {
-                if let DeclKind::AnnotationDecl(AnnotationKind::Calculus(calculus)) = decl.as_ref()
-                {
-                    return Ok(Some(*calculus));
-                }
-            }
-            None => {
-                // If there isn't any calculus declaration that matches the annotation, throw an error
-                return Err(AnnotationError::UnknownAnnotation {
-                    span: proc.span,
-                    annotation_name: *ident,
-                });
-            }
-        }
-    }
-    Ok(None)
+/// Look up a procedure's calculus after name resolution.
+pub fn get_proc_calculus(proc: &ProcDecl, tcx: &TyCtx) -> Option<Calculus> {
+    let decl = tcx
+        .get(proc.calculus?)
+        .expect("resolved procedure annotation");
+    let DeclKind::AnnotationDecl(AnnotationKind::Calculus(calculus)) = decl.as_ref() else {
+        unreachable!("procedure annotations resolve to calculi")
+    };
+    Some(*calculus)
 }

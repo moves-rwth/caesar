@@ -273,7 +273,7 @@ pub fn explain_decl_vc(
         let body = proc.body.borrow();
         if let Some(ref body) = *body {
             let post = fold_spec(&proc, proc.ensures());
-            let calculus = get_proc_calculus(&proc, tcx).map_err(|err| err.diagnostic())?;
+            let calculus = get_proc_calculus(&proc, tcx);
             let res =
                 explain_vc_with_calculus(tcx, body, post, proc.direction, calculus, limits_ref)?;
             return Ok(Some(res));

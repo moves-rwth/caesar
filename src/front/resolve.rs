@@ -11,6 +11,7 @@ use crate::{
         Label, ProcDecl, Span, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
         visit::{VisitorMut, walk_domain, walk_expr, walk_proc_spec, walk_stmt},
     },
+    intrinsic::annotations::AnnotationKind,
     tyctx::TyCtx,
     util::ScopeMap,
 };
@@ -59,6 +60,16 @@ impl<'tcx> Resolve<'tcx> {
         Ok(())
     }
 
+    /// Annotations have their own namespace, even when a parameter has the same name.
+    fn annotation(&self, ident: Ident) -> Result<AnnotationKind, ResolveError> {
+        self.scope_map
+            .find_map(&ident.name, |name| match self.tcx.get(*name).as_deref() {
+                Some(DeclKind::AnnotationDecl(annotation)) => Some(annotation.clone()),
+                _ => None,
+            })
+            .ok_or(ResolveError::NotFound(ident))
+    }
+
     fn assert_declared(&self, ident: Ident) {
         assert_eq!(self.scope_map.get(&ident.name), Some(&ident));
     }
@@ -69,6 +80,7 @@ pub enum ResolveError {
     AlreadyDefined(Span, Ident),
     NotFound(Ident),
     NotIdent(Span),
+    ExpectedCalculus(Ident),
     InvalidCast(Span),
 }
 
@@ -81,6 +93,11 @@ impl ResolveError {
             ResolveError::NotFound(ident) => Diagnostic::new(ReportKind::Error, ident.span)
                 .with_message(format!("Name `{ident}` is not declared"))
                 .with_label(Label::new(ident.span).with_message("not declared")),
+            ResolveError::ExpectedCalculus(ident) => Diagnostic::new(ReportKind::Error, ident.span)
+                .with_message(format!(
+                    "Expected a calculus annotation on the procedure, found `@{ident}`"
+                ))
+                .with_label(Label::new(ident.span).with_message("expected a calculus annotation")),
             ResolveError::NotIdent(span) => Diagnostic::new(ReportKind::Error, span)
                 .with_message("Expression must be an identifier")
                 .with_label(Label::new(span).with_message("found expression instead")),
@@ -133,7 +150,10 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             }
 
             if let Some(ref mut calculus) = proc.calculus {
-                this.visit_ident(calculus)?;
+                let AnnotationKind::Calculus(annotation) = this.annotation(*calculus)? else {
+                    return Err(ResolveError::ExpectedCalculus(*calculus));
+                };
+                *calculus = annotation.name;
             }
 
             let mut body = proc.body.borrow_mut();
@@ -215,23 +235,10 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
                 self.with_subscope(|this| this.visit_block(block))
             }
             StmtKind::Annotation(_, ident, args, inner_stmt) => {
-                // Resolve the annotation ident to the declaration
-                // Here we only look through annotation declarations therefore other declarations do not shadow annotations
-                let intrin = self.scope_map.find_map(&ident.name, |name| {
-                    self.tcx.get(*name).and_then(|decl| match decl.as_ref() {
-                        DeclKind::AnnotationDecl(intrin) => Some(intrin.clone()),
-                        _ => None,
-                    })
-                });
-
-                match intrin {
-                    Some(intrin) => {
-                        *ident = intrin.name(); // Resolve to the declaration ident
-                        intrin.resolve(self, s.span, args)?;
-                        self.with_subscope(|this| this.visit_stmt(inner_stmt))
-                    }
-                    _ => Err(ResolveError::NotFound(*ident)),
-                }
+                let annotation = self.annotation(*ident)?;
+                *ident = annotation.name();
+                annotation.resolve(self, s.span, args)?;
+                self.with_subscope(|this| this.visit_stmt(inner_stmt))
             }
             StmtKind::Label(ident) => self.declare(DeclKind::LabelDecl(*ident)),
             _ => walk_stmt(self, s),
