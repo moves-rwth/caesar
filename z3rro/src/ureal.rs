@@ -30,6 +30,10 @@ impl<'ctx> UReal<'ctx> {
         UReal(Real::from_int(value.as_int()))
     }
 
+    pub fn power(&self, exponent: &Self) -> Self {
+        UReal(self.0.power(&exponent.0))
+    }
+
     pub fn zero(factory: &Factory<'ctx, Self>) -> Self {
         UReal(Real::from_real(factory, 0, 1))
     }

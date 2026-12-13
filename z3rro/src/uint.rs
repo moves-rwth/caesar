@@ -45,6 +45,10 @@ impl<'ctx> UInt<'ctx> {
     pub fn modulo(&self, other: &Self) -> Self {
         UInt(self.0.modulo(&other.0))
     }
+
+    pub fn power(&self, exponent: &Self) -> Self {
+        UInt(self.0.power(&exponent.0))
+    }
 }
 
 impl<'ctx> SmtFactory<'ctx> for UInt<'ctx> {

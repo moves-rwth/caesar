@@ -1,0 +1,33 @@
+// RUN: @caesar @file
+
+proc powers(n: UInt, p: UReal, t: UReal) -> ()
+{
+    var u: UInt = pow(2, 3)
+    var i: Int = pow(cast(Int, 0) - 2, 3)
+    var q: UReal = pow(0.5, 3)
+    var r: Real = pow(cast(Real, 0) - 0.5, 3)
+    var root: UReal = pow(8, 1 / 3)
+
+    assert ?(u == 8 && i + 8 == 0)
+    assert ?(q == 1 / 8 && r + q == 0)
+    assert ?(root == 2 && pow(0.25, 0.5) == 0.5)
+    assert ?(pow(0, 0) == 1 && pow(0.0, 0.0) == 1)
+    assert ?(pow(1, n) == 1 && pow(1.0, t) == 1)
+    assert ?(pow(p, 0) == 1)
+    assert ?(pow(0.5, n) == 1 / pow(2, n))
+    assert ?(pow(0.9, n) == pow(9, n) / pow(10, n))
+    assert ?(pow(2 / 3, n) == pow(2, n) / pow(3, n))
+}
+
+proc roots(x: UReal) -> ()
+{
+    assert ?(pow(x, 0.5) * pow(x, 0.5) == x)
+    assert ?(pow(pow(x, 1 / 3), 3) == x)
+}
+
+proc loss(p: UReal, n: UInt) -> ()
+    pre ?(p <= 1)
+{
+    assert ?(pow(p, n) <= 1)
+    assert ?(pow(p, n + 1) == p * pow(p, n))
+}
