@@ -1,7 +1,7 @@
 // RUN: @caesar @file
 
 domain Exponentials {
-    func ohnine_exp(exponent: UInt): UReal = ite(exponent == 0, 1, 0.9 * ohnine_exp(exponent))
+    func ohnine_exp(exponent: UInt): UReal = ite(exponent == 0, 1, 0.9 * ohnine_exp(exponent - 1))
     axiom ohnine_max forall exponent: UInt @trigger(ohnine_exp(exponent)). exponent < 1 || ohnine_exp(exponent) <= 0.9
 }
 
