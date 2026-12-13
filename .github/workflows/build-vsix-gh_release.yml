@@ -24,11 +24,13 @@ jobs:
           cache: yarn
           cache-dependency-path: vscode-ext/yarn.lock
 
+      - uses: ./.github/actions/setup-wasm
       - run: yarn install --frozen-lockfile
       - name: Package the extension
         env:
           VERSION: ${{ inputs.version }}
         run: |
+          source "$EMSDK_ENV"
           flags=()
           if [[ "$VERSION" == nightly ]]; then flags+=(--pre-release); fi
           yarn package --out "caesar-$VERSION.vsix" "${flags[@]}"

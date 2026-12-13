@@ -134,7 +134,7 @@ export class ServerInstaller {
         await fs.rm(this.installRoot, { recursive: true, force: true, maxRetries: 5 });
         await this.context.globalState.update('lastDependencyCheck', undefined);
         await this.context.globalState.update("installedVersion", undefined);
-        await this.verifier.walkthrough.setBinaryInstalled(false);
+        await this.verifier.walkthrough?.setBinaryInstalled(false);
         if (notifyUninstalled) {
             void window.showInformationMessage("Removed Caesar binary.");
         }

@@ -24,6 +24,7 @@
     "vscode": "^1.87.0"
   },
   "main": "./dist/extension.js",
+  "browser": "./dist/webExtension.js",
   "contributes": {
     "commands": [
       {
@@ -71,6 +72,18 @@
         "title": "Caesar: Show Getting Started"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "caesar.checkUpdate",
+          "when": "!isWeb"
+        },
+        {
+          "command": "caesar.uninstall",
+          "when": "!isWeb"
+        }
+      ]
+    },
     "languages": [
       {
         "id": "heyvl",
@@ -117,26 +130,28 @@
           "enum": [
             "installerBinary",
             "userBinary",
-            "source-code"
+            "source-code",
+            "wasm"
           ],
           "enumDescriptions": [
             "Use the binary from the installer",
             "Use a user-provided binary of Caesar",
-            "Build Caesar from the source code"
+            "Build Caesar from the source code",
+            "Use the bundled WebAssembly verifier without installing a native binary"
           ],
-          "description": "Specifies how caesar will be executed from the extension.",
+          "description": "Choose how the extension starts Caesar on desktop.",
           "order": 2
         },
         "caesar.server.binaryPath": {
           "type": "string",
           "default": "",
-          "description": "Specifies the path to the Caesar binary.",
+          "description": "Path to the Caesar binary on desktop.",
           "order": 3
         },
         "caesar.server.sourcePath": {
           "type": "string",
           "default": "",
-          "description": "Specifies the path to Caesar's source code. The extension will start Caesar using `cargo run`.",
+          "description": "Path to Caesar's source code for desktop builds with `cargo run`.",
           "order": 4
         },
         "caesar.server.explainVc": {
@@ -216,12 +231,12 @@
         "caesar.installer.autoCheck": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically check for updates of Caesar every 24 hours."
+          "description": "Check for desktop Caesar updates every 24 hours."
         },
         "caesar.installer.nightly": {
           "type": "boolean",
           "default": false,
-          "description": "Install nightly releases. Warning: The latest nightly release might not work with your version of the VSCode extension!"
+          "description": "Install nightly releases of desktop Caesar, which may be incompatible with this extension."
         }
       }
     },
@@ -253,6 +268,7 @@
         "steps": [
           {
             "id": "install",
+            "when": "!isWeb",
             "title": "Download Caesar Server",
             "description": "You'll need to install the Caesar server. You can find more information in the [Installation Guide](https://www.caesarverifier.org/docs/getting-started/installation).\n[Automatically Install Caesar](command:caesar.checkUpdate)",
             "media": {
@@ -314,9 +330,11 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "yarn run verify && yarn run bundle:production",
+    "vscode:prepublish": "yarn run verify && yarn run build:wasm && yarn run bundle:production",
     "compile": "tsc -p ./",
     "bundle": "node esbuild.js",
+    "build:wasm": "node ../wasm/build.js",
+    "bundle:web": "node esbuild.js --web",
     "bundle:watch": "node esbuild.js --watch",
     "bundle:production": "node esbuild.js --production",
     "watch": "tsc -watch -p ./",
@@ -324,6 +342,10 @@
     "pretest": "yarn run verify && yarn run bundle",
     "lint": "eslint .",
     "test": "vscode-test",
+    "pretest:web": "yarn verify && yarn build:wasm && yarn bundle:web",
+    "web": "npx --yes @vscode/test-web@0.0.81 --quality stable --extensionDevelopmentPath .",
+    "serve:web": "yarn web --browser none --port 3848 ../website/static/examples",
+    "test:web": "yarn web --headless --port 3847 --extensionTestsPath out/test/web.js out/test",
     "package": "vsce package"
   },
   "devDependencies": {

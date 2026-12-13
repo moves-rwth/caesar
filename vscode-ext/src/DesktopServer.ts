@@ -2,24 +2,37 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as semver from 'semver';
-import { Executable, LanguageClient, LanguageClientOptions } from 'vscode-languageclient/node';
+import { Worker } from 'node:worker_threads';
+import { Executable, LanguageClient, LanguageClientOptions, PortMessageReader, PortMessageWriter } from 'vscode-languageclient/node';
 import type { ServerBackend } from './CaesarClient';
 import { ConfigurationConstants } from './constants';
 import { serverArgs, ServerConfig } from './Config';
 import { ServerInstaller } from './ServerInstaller';
 import type { Verifier } from './Verifier';
+import { WasmServer } from './WasmServer';
 import { getExtensionVersion, isPatchCompatible } from './version';
 
-/** Native process launch, installation and version compatibility. */
+/** Run the selected desktop verifier and manage native installations. */
 export class DesktopServer implements ServerBackend {
     private readonly installer: ServerInstaller;
+    private readonly wasm: WasmServer;
 
-    constructor(private readonly verifier: Verifier) {
-        this.installer = new ServerInstaller(verifier.context, verifier);
-        void this.installer.regularlyCheckForUpdatesIfEnabled();
+    constructor(context: vscode.ExtensionContext, private readonly verifier: Verifier) {
+        this.installer = new ServerInstaller(context, verifier);
+        this.wasm = new WasmServer(verifier.context.extensionUri, startWorker);
+        if (!this.useWasm) {
+            void this.installer.regularlyCheckForUpdatesIfEnabled();
+        }
     }
 
-    async createClient(options: LanguageClientOptions, recommendInstallation: boolean): Promise<LanguageClient | null> {
+    private get useWasm() {
+        return ServerConfig.get(ConfigurationConstants.installationOptions) === ConfigurationConstants.wasmOption;
+    }
+
+    async createClient(options: LanguageClientOptions, recommendInstallation: boolean) {
+        if (this.useWasm) {
+            return this.wasm.createClient(options);
+        }
         const executable = await this.getExecutable('lsp', recommendInstallation);
         if (!executable) {
             return null;
@@ -136,6 +149,9 @@ export class DesktopServer implements ServerBackend {
     }
 
     async copyCommand() {
+        if (this.useWasm) {
+            return this.wasm.copyCommand();
+        }
         const executable = await this.getExecutable('verify', true);
         if (executable === null) {
             void vscode.window.showErrorMessage("No Caesar server available.");
@@ -150,4 +166,14 @@ export class DesktopServer implements ServerBackend {
         }
         await vscode.env.clipboard.writeText(line);
     }
+}
+
+function startWorker(script: vscode.Uri, wasm: Uint8Array) {
+    const worker = new Worker(script.fsPath);
+    worker.postMessage(wasm);
+    return {
+        reader: new PortMessageReader(worker),
+        writer: new PortMessageWriter(worker),
+        terminate: () => { void worker.terminate(); },
+    };
 }

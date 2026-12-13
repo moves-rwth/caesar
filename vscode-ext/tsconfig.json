@@ -7,7 +7,7 @@
         "types": ["node", "mocha"],
         "lib": [
             "ES2022",
-            "DOM" // WebAssembly types used by vscode-oniguruma.
+            "WebWorker"
         ],
         "sourceMap": true,
         "rootDir": "src",

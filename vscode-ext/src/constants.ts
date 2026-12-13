@@ -18,6 +18,7 @@ export const enum ConfigurationConstants {
     installerBinaryOption = "installerBinary",
     userBinaryOption = "userBinary",
     sourceCodeOption = "source-code",
+    wasmOption = "wasm",
     args = "args",
     automaticVerification = "automaticVerification",
     sliceVerify = "sliceVerify",

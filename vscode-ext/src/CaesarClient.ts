@@ -5,13 +5,13 @@ import {
     ResponseError,
     VersionedTextDocumentIdentifier,
 } from "vscode-languageclient";
-import { ExtensionContext, TextDocument } from "vscode";
+import { TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { ConfigurationConstants } from "./constants";
 import { CaesarConfig, ServerConfig, ViewConfig } from "./Config";
 import { getExtensionVersion } from "./version";
 import { WalkthroughComponent } from "./WalkthroughComponent";
-import type { Verifier } from "./Verifier";
+import type { Verifier, VerifierContext } from "./Verifier";
 import Logger from "./Logger";
 
 export enum ServerStatus {
@@ -68,8 +68,8 @@ export interface ServerBackend {
 
 export class CaesarClient {
     private readonly logger: Logger;
-    private readonly walkthrough: WalkthroughComponent;
-    private readonly context: ExtensionContext;
+    private readonly walkthrough?: WalkthroughComponent;
+    private readonly context: VerifierContext;
     private client: ServerConnection | null = null;
     private lifecycle = Promise.resolve();
     private statusListeners = new Array<(status: ServerStatus, document?: TextDocument) => void>();
@@ -219,7 +219,7 @@ export class CaesarClient {
             return false;
         }
         this.notifyStatusUpdate(ServerStatus.Ready);
-        await this.walkthrough.setBinaryInstalled(true);
+        await this.walkthrough?.setBinaryInstalled(true);
         return true;
     }
 
@@ -278,7 +278,7 @@ export class CaesarClient {
             this.notifyStatusUpdate(ServerStatus.Ready);
 
             this.logger.info("Client: completed verification.", document.uri);
-            await this.walkthrough.setVerifiedHeyVL(true);
+            await this.walkthrough?.setVerifiedHeyVL(true);
             return elapsed;
         } catch (error) {
             if (this.progress !== progress) { return; }

@@ -1,4 +1,4 @@
-import { ExtensionContext, ViewColumn, commands, window, workspace } from "vscode";
+import { ExtensionContext, UIKind, ViewColumn, commands, env, window, workspace } from "vscode";
 
 export class WalkthroughComponent {
     private context: ExtensionContext;
@@ -21,7 +21,8 @@ export class WalkthroughComponent {
         }));
 
         const shownWalkthrough: boolean = this.context.globalState.get("shownWalkthrough", false);
-        if (!shownWalkthrough) {
+        // Keep the opened example in focus when the web extension activates.
+        if (env.uiKind === UIKind.Desktop && !shownWalkthrough) {
             void this.showWalkthrough();
         }
     }
@@ -32,7 +33,9 @@ export class WalkthroughComponent {
     }
 
     public async setBinaryInstalled(done: boolean) {
-        await commands.executeCommand('setContext', 'caesarverifier.installedBinary', done);
+        if (env.uiKind === UIKind.Desktop) {
+            await commands.executeCommand('setContext', 'caesarverifier.installedBinary', done);
+        }
     }
 
     public async setOpenedHeyVl(done: boolean) {

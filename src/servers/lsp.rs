@@ -249,8 +249,10 @@ impl LspServer {
             }
         }
 
-        // Add the collected diagnostics to the server
-        for diagnostic in diagnostics {
+        for mut diagnostic in diagnostics {
+            if let Some(note) = super::TIMEOUT_NOTE {
+                diagnostic = diagnostic.with_note(note);
+            }
             self.add_diagnostic(diagnostic)?;
         }
 

@@ -37,38 +37,34 @@ export class DocumentMap<T> {
 
 type CreateBackend = (verifier: Verifier) => ServerBackend;
 
+/** The standalone editor supplies extension assets and owns the lifetime of the subscriptions. */
+export type VerifierContext = Pick<ExtensionContext, "extension" | "extensionUri" | "subscriptions">;
+
 export class Verifier {
+    public readonly logger = new Logger();
+    public readonly client: CaesarClient;
 
-    public context: ExtensionContext;
-    public logger: Logger;
-    public walkthrough: WalkthroughComponent;
-    public client: CaesarClient;
-    private statusBar: StatusBarComponent;
-    private gutterStatus: GutterStatusComponent;
-    private displayComputedPre: ComputedPreComponent;
+    constructor(
+        public readonly context: VerifierContext,
+        createBackend: CreateBackend,
+        public readonly walkthrough?: WalkthroughComponent,
+    ) {
+        context.subscriptions.push(
+            this.logger.outputChannel,
+            registerReferenceHovers(context.extensionUri),
+            commands.registerCommand('caesar.showOutput', () => this.logger.show()),
+        );
 
-    constructor(context: ExtensionContext, createBackend: CreateBackend) {
-        this.context = context;
-
-        this.logger = new Logger();
-        context.subscriptions.push(commands.registerCommand('caesar.showOutput', () => {
-            this.logger.show();
-        }));
-
-        const version = getExtensionVersion(context);
-        this.logger.info(`Starting Caesar for VSCode ${version.toString()}.`);
-
-        this.walkthrough = new WalkthroughComponent(context);
+        this.logger.info(`Starting Caesar for VSCode ${getExtensionVersion(context).toString()}.`);
         this.client = new CaesarClient(this, createBackend(this));
-        this.statusBar = new StatusBarComponent(this);
-        this.gutterStatus = new GutterStatusComponent(this);
-        this.displayComputedPre = new ComputedPreComponent(this);
+        new GutterStatusComponent(this);
+        new ComputedPreComponent(this);
     }
 }
 
 export async function activateVerifier(context: ExtensionContext, createBackend: CreateBackend) {
-    context.subscriptions.push(registerReferenceHovers(context.extensionUri));
-    const verifier = new Verifier(context, createBackend);
+    const verifier = new Verifier(context, createBackend, new WalkthroughComponent(context));
+    new StatusBarComponent(verifier);
     if (ServerConfig.get(ConfigurationConstants.autoStartServer)) {
         await verifier.client.start(false);
     }

@@ -1,0 +1,26 @@
+name: Set up Caesar WebAssembly builds
+description: Install the Rust target and Emscripten SDK shared by Pages and the VS Code extension.
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-emscripten
+
+    - name: Install WebAssembly build tools
+      shell: bash
+      env:
+        EMSDK_VERSION: 7.0.5
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake ninja-build libclang-dev lld
+        git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+        "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+        echo "EMSDK_ENV=$RUNNER_TEMP/emsdk/emsdk_env.sh" >> "$GITHUB_ENV"
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: caesar-wasm
+        key: ${{ hashFiles('.github/actions/setup-wasm/action.yml', 'wasm/build.js') }}
+        cache-directories: target/wasm32-unknown-emscripten/z3

@@ -13,7 +13,11 @@ On the website, you can also download the Caesar command-line binary for more ad
 
 ## Getting Started Walkthrough
 
-The extension will open a walkthrough on first startup to guide you through the installation.
+In VS Code for the Web, open a HeyVL file and run **Caesar: Verify** from the command palette.
+The extension runs Caesar and Z3 locally in a browser worker.
+You can also verify an unsaved document by setting its language mode to HeyVL.
+
+On desktop, the extension opens a walkthrough on first startup to guide you through the installation.
 
 If this does not happen for you after installation, you can open the guide with the command `Caesar: Show Getting Started`.
 The command palette can be opened with Shift + Command + P (Mac) / Ctrl + Shift + P (Windows/Linux).
@@ -27,11 +31,15 @@ The command palette can be opened with Shift + Command + P (Mac) / Ctrl + Shift 
  * Verification errors and successes are shown in the gutter via icons.
  * Diagnostics such as errors or warnings are shown in the code and in the "Problems" menu in VSCode.
  * Inline explanations of computed verification conditions.
- * Automatic installation and updating of Caesar.
+ * Automatic installation and updating of the native Caesar server on desktop.
 
 ## Requirements
 
-You will need to provide the Caesar binary for the extension to run.
+The web extension bundles the verifier and requires a browser with WebAssembly exception handling.
+The browser limits available memory.
+Storm, file exports, and the native memory monitor require the desktop version.
+
+The desktop extension needs a native Caesar binary.
 See [installation instructions](https://www.caesarverifier.org/docs/getting-started/installation) for more information.
 
 We provide binaries for MacOS (ARM and x86-64), Windows (x86-64), and Debian/Linux (x86-64).

@@ -675,15 +675,17 @@ impl<'ctx> SmtVcProveResult<'ctx> {
                     .with_labels(labels);
                 server.add_diagnostic(diagnostic)?;
             }
-            ProveResult::Unknown(_) => {
+            ProveResult::Unknown(reason) => {
+                let note = match (reason, crate::servers::TIMEOUT_NOTE) {
+                    (ReasonUnknown::Timeout, Some(note)) => note,
+                    _ => "For many queries, the query to the SMT solver is inherently undecidable. \
+                          There are various tricks to help the SMT solver, which can be found in the Caesar documentation:
+                             https://www.caesarverifier.org/docs/caesar/debugging",
+                };
                 server.add_diagnostic(
                     Diagnostic::new(ReportKind::Error, span)
                         .with_message(self.result_text(proc_soundness))
-                        .with_note(
-                            "For many queries, the query to the SMT solver is inherently undecidable. \
-                             There are various tricks to help the SMT solver, which can be found in the Caesar documentation:
-                             https://www.caesarverifier.org/docs/caesar/debugging"
-                        ),
+                        .with_note(note),
                 )?;
             }
         }

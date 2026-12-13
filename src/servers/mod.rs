@@ -34,6 +34,15 @@ use z3rro::prover::ProveResult;
 
 pub type ServerError = Box<dyn Error + Send + Sync>;
 
+pub const TIMEOUT_NOTE: Option<&str> = if cfg!(target_os = "emscripten") {
+    Some(
+        "Verification can be much slower in WebAssembly. \
+         Try installing the native version of Caesar locally.",
+    )
+} else {
+    None
+};
+
 type Explanation = (Span, bool, Vec<(String, String)>);
 
 #[derive(Debug, Default)]

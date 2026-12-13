@@ -8,7 +8,7 @@ import { WalkthroughComponent } from "./WalkthroughComponent";
 
 export class ComputedPreComponent {
 
-    private walkthroughComponent: WalkthroughComponent;
+    private walkthroughComponent?: WalkthroughComponent;
 
     private enabled: boolean;
     private computedPres: DocumentMap<[Range, boolean, [string, string][]][]>;
@@ -147,7 +147,7 @@ export class ComputedPreComponent {
         }
 
         if (adddedLines) {
-            void this.walkthroughComponent.setExplainedVc(true);
+            void this.walkthroughComponent?.setExplainedVc(true);
         }
     }
 }

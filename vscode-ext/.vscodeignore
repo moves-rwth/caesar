@@ -1,6 +1,7 @@
 .vscode/**
 .vscode-test/**
 src/**
+.vscode-test-web/**
 .gitignore
 .yarnrc
 DEVELOPMENT.md

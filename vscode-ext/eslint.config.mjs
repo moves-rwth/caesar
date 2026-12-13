@@ -48,6 +48,7 @@ export default tseslint.config(
         "esbuild.js",
         "dist/",
         ".vscode-test.mjs",
+        ".vscode-test-web/",
         "out/"
     ]
 });
