@@ -93,16 +93,14 @@ impl Encoding for PASTAnnotation {
         tcx: &TyCtx,
         call_span: Span,
         _args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
-        if let StmtKind::While(_, body) = &inner_stmt.node {
-            PastBodyValidator {
-                tcx,
-                annotation_name: self.name(),
-                call_span,
-            }
-            .visit_block(&mut body.clone())?;
+        PastBodyValidator {
+            tcx,
+            annotation_name: self.name(),
+            call_span,
         }
+        .visit_block(&mut loop_stmt.body.clone())?;
         Ok(vec![])
     }
 
@@ -132,7 +130,7 @@ impl Encoding for PASTAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
@@ -162,22 +160,12 @@ impl Encoding for PASTAnnotation {
         let eps = builder.cast(TyKind::EUReal, eps.clone());
         let k = builder.cast(TyKind::EUReal, k.clone());
 
-        let loop_guard = if let StmtKind::While(guard, _) = &inner_stmt.node {
-            guard
-        } else {
-            return Err(AnnotationError::NotOnWhile {
-                span: annotation_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        };
-
+        let loop_guard = loop_stmt.guard;
         let bounded_on_exit = encode_exit_bound(tcx, &enc_env, loop_guard, inv, &k);
         let k_bounded_by_invariant = encode_continuation_bound(tcx, &enc_env, loop_guard, inv, &k);
-        let mut variables = VariableCollector::from_stmt(inner_stmt);
+        let mut variables = loop_stmt.variables();
         variables.add_expr(inv);
-        let decreases =
-            encode_decrease(tcx, &enc_env, inner_stmt, loop_guard, inv, &eps, &variables);
+        let decreases = encode_decrease(tcx, &enc_env, loop_stmt, inv, &eps, &variables);
         let summary = encode_summary(
             annotation_span,
             loop_guard,
@@ -391,8 +379,7 @@ fn encode_continuation_bound(
 fn encode_decrease(
     tcx: &TyCtx,
     enc_env: &EncodingEnvironment,
-    loop_stmt: &Stmt,
-    loop_guard: &Expr,
+    loop_stmt: WhileLoop<'_>,
     inv: &Expr,
     eps: &Expr,
     variables: &VariableCollector,
@@ -413,17 +400,13 @@ fn encode_decrease(
     let (mut input_init_vars, mut body) = encode_initial_state(tcx, span, &modified_vars);
     input_init_vars.extend(variables.free_read_only());
     let init_inv = to_init_expr(tcx, span, inv, &inv_variables);
-    body.push(
-        encode_iter(
-            enc_env,
-            loop_stmt,
-            hey_const(span, inv, Direction::Down, tcx).into(),
-        )
-        .unwrap(),
-    );
+    body.push(loop_stmt.iteration(
+        enc_env.stmt_span,
+        hey_const(span, inv, Direction::Down, tcx).into(),
+    ));
 
     // Evaluate the guard in the same initial state as the invariant.
-    let init_guard = to_init_expr(tcx, span, loop_guard, &modified_vars);
+    let init_guard = to_init_expr(tcx, span, loop_stmt.guard, &modified_vars);
     let pre = builder.binary(
         BinOpKind::Mul,
         Some(TyKind::EUReal),

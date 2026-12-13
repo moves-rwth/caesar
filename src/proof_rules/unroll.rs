@@ -9,8 +9,8 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol,
-        TyKind, visit::VisitorMut,
+        Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span, Spanned, Symbol, TyKind,
+        visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -27,7 +27,7 @@ use crate::{
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
-        default_fixpoint_kind_from_terminator, encode_unroll, hey_const, intrinsic_param, lit_u128,
+        WhileLoop, default_fixpoint_kind_from_terminator, hey_const, intrinsic_param, lit_u128,
         select_terminator, terminator_mismatch_diagnostic,
     },
 };
@@ -106,7 +106,7 @@ impl Encoding for UnrollAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let k = lit_u128(&args[0]);
@@ -123,7 +123,7 @@ impl Encoding for UnrollAnnotation {
         let terminator_stmts = vec![wrap_with_error_message(assert, &error_msg), assume];
 
         // Extend the loop k times without intermediate assertions.
-        let buf = encode_unroll(&enc_env, inner_stmt, k, terminator_stmts);
+        let buf = loop_stmt.unroll(enc_env.stmt_span, k, terminator_stmts);
 
         Ok(GeneratedEncoding {
             block: Spanned::new(enc_env.stmt_span, buf),

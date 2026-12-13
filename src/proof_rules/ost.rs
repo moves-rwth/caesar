@@ -118,21 +118,13 @@ impl Encoding for OSTAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        if !matches!(&inner_stmt.node, StmtKind::While(_, _)) {
-            return Err(AnnotationError::NotOnWhile {
-                span: enc_env.call_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        }
-
         let [invariant, iteration_bound, difference_bound, post] = args else {
             unreachable!()
         };
-        let encoding = OstEncoding::new(tcx, &enc_env, inner_stmt, args);
+        let encoding = OstEncoding::new(tcx, &enc_env, loop_stmt, args);
         let invariant_variables: Vec<Ident> = VariableCollector::from_expr(invariant)
             .used_variables
             .into_iter()
@@ -183,7 +175,7 @@ impl Encoding for OSTAnnotation {
 struct OstEncoding<'a> {
     tcx: &'a TyCtx,
     env: &'a EncodingEnvironment,
-    loop_stmt: &'a Stmt,
+    loop_stmt: WhileLoop<'a>,
     modified_variables: Vec<Ident>,
     procedure_inputs: Vec<Ident>,
     call_inputs: Vec<Ident>,
@@ -194,10 +186,10 @@ impl<'a> OstEncoding<'a> {
     fn new(
         tcx: &'a TyCtx,
         env: &'a EncodingEnvironment,
-        loop_stmt: &'a Stmt,
+        loop_stmt: WhileLoop<'a>,
         args: &[Expr],
     ) -> Self {
-        let mut variables = VariableCollector::from_stmt(loop_stmt);
+        let mut variables = loop_stmt.variables();
         for arg in args {
             variables.add_expr(arg);
         }
@@ -238,7 +230,7 @@ impl<'a> OstEncoding<'a> {
 
     fn iteration_body(&self, next_iteration: Vec<Stmt>) -> Block {
         let mut body = self.initialization.clone();
-        body.push(encode_iter(self.env, self.loop_stmt, next_iteration).unwrap());
+        body.push(self.loop_stmt.iteration(self.env.stmt_span, next_iteration));
         Spanned::new(self.env.call_span, body)
     }
 

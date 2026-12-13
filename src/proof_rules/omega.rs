@@ -9,7 +9,7 @@ use crate::{
     ast::{
         BinOpKind, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
         QuantOpKind, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind,
-        util::VariableCollector, visit::VisitorMut,
+        visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -26,8 +26,8 @@ use crate::{
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
-        default_fixpoint_kind_from_terminator, encode_iter, encode_iteration_post,
-        encode_loop_spec, intrinsic_param, select_terminator, terminator_mismatch_diagnostic,
+        WhileLoop, default_fixpoint_kind_from_terminator, encode_iteration_post, encode_loop_spec,
+        intrinsic_param, select_terminator, terminator_mismatch_diagnostic,
     },
 };
 
@@ -130,7 +130,7 @@ impl Encoding for OmegaInvAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         mut enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let span = enc_env.call_span;
@@ -153,13 +153,13 @@ impl Encoding for OmegaInvAnnotation {
         let terminator = select_terminator(semantics, explicit_terminator, builder);
         let diagnostic =
             terminator_mismatch_diagnostic(self.name(), semantics, explicit_terminator, builder);
-        let mut stmts = encode_omega_spec(&enc_env, inner_stmt, index, invariant);
+        let mut stmts = encode_omega_spec(&enc_env, loop_stmt, index, invariant);
         let body_post = omega_body_post(tcx, span, index, invariant, terminator);
         let relation = direction.map("≰", "≱");
         let inductivity_message =
             format!("ω-invariant might not be inductive (I({index}) {relation} 𝚽(I({index} - 1)))");
         let post = encode_iteration_post(span, &body_post, direction, tcx, &inductivity_message);
-        stmts.push(encode_iter(&enc_env, inner_stmt, post).unwrap());
+        stmts.push(loop_stmt.iteration(enc_env.stmt_span, post));
 
         Ok(GeneratedEncoding {
             block: Spanned::new(span, stmts),
@@ -180,7 +180,7 @@ impl Encoding for OmegaInvAnnotation {
 /// Assert the supremum or infimum at loop entry and check the invariant at an arbitrary index.
 fn encode_omega_spec(
     enc_env: &EncodingEnvironment,
-    loop_stmt: &Stmt,
+    loop_stmt: WhileLoop<'_>,
     index: Ident,
     invariant: &Expr,
 ) -> Vec<Stmt> {
@@ -188,7 +188,8 @@ fn encode_omega_spec(
     let direction = enc_env.direction;
     let quantifier = direction.map(QuantOpKind::Sup, QuantOpKind::Inf);
     let bound = ExprBuilder::new(span).quant(quantifier, [index], invariant.clone());
-    let variables = VariableCollector::from_stmt(loop_stmt)
+    let variables = loop_stmt
+        .variables()
         .free_modified()
         .chain([index])
         .collect();

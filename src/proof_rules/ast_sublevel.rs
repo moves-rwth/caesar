@@ -13,8 +13,8 @@ use std::any::Any;
 use crate::{
     ast::{
         Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
-        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
-        util::VariableCollector, visit::VisitorMut,
+        ProcSpec, SourceFilePath, Span, Spanned, StmtKind, Symbol, TyKind, VarDecl, VarKind,
+        visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -104,7 +104,7 @@ impl Encoding for AstSublevelAnnotation {
         tcx: &TyCtx,
         call_span: Span,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
         use super::source_checks::{SourceCheck::*, check_bound_variables, check_loop_source};
         let [_, _, _, threshold, prob, bound] = args else {
@@ -114,7 +114,7 @@ impl Encoding for AstSublevelAnnotation {
             tcx,
             self.name(),
             call_span,
-            inner_stmt,
+            loop_stmt,
             &[
                 DemonicChoiceOnly,
                 InitializedLocals,
@@ -127,7 +127,7 @@ impl Encoding for AstSublevelAnnotation {
         )?;
         check_bound_variables(
             call_span,
-            inner_stmt,
+            loop_stmt,
             threshold,
             &[("prob", prob), ("bound", bound)],
         )?;
@@ -157,7 +157,7 @@ impl Encoding for AstSublevelAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         // a counterexample to the summary cannot refute a coproc before the certificate checks succeed.
@@ -169,20 +169,14 @@ impl Encoding for AstSublevelAnnotation {
             });
         }
 
-        let StmtKind::While(guard, body) = &inner_stmt.node else {
-            return Err(AnnotationError::NotOnWhile {
-                span: env.call_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        };
+        let WhileLoop { guard, body } = loop_stmt;
         let [invariant, potential, rank, threshold, prob, bound] = args else {
             unreachable!("typechecked annotation")
         };
         let ExprKind::Var(binder) = threshold.kind else {
             unreachable!("resolved threshold")
         };
-        let mut variables = VariableCollector::from_stmt(inner_stmt);
+        let mut variables = loop_stmt.variables();
         for expr in args {
             variables.add_expr(expr);
         }

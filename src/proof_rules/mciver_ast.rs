@@ -12,9 +12,9 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
-        Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
-        VarDecl, VarKind, util::VariableCollector, visit::VisitorMut,
+        BinOpKind, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files,
+        Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -125,7 +125,7 @@ impl Encoding for ASTAnnotation {
         tcx: &TyCtx,
         call_span: Span,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
         use super::source_checks::{SourceCheck::*, check_bound_variables, check_loop_source};
         let [_, _, free_var, prob, decrease] = args else {
@@ -135,7 +135,7 @@ impl Encoding for ASTAnnotation {
             tcx,
             self.name(),
             call_span,
-            inner_stmt,
+            loop_stmt,
             &[
                 DemonicChoiceOnly,
                 InitializedLocals,
@@ -145,7 +145,7 @@ impl Encoding for ASTAnnotation {
         )?;
         check_bound_variables(
             call_span,
-            inner_stmt,
+            loop_stmt,
             free_var,
             &[("prob", prob), ("decrease", decrease)],
         )?;
@@ -178,7 +178,7 @@ impl Encoding for ASTAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
@@ -188,24 +188,13 @@ impl Encoding for ASTAnnotation {
         };
         let builder = ExprBuilder::new(annotation_span);
 
-        // Unpack the loop guard and body from the [`Stmt`]
-        let (loop_guard, loop_body) = if let StmtKind::While(guard, body) = &inner_stmt.node {
-            (guard, body)
-        } else {
-            return Err(AnnotationError::NotOnWhile {
-                span: annotation_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        };
-
         let free_var = if let ExprKind::Var(var_ref) = &free_var.kind {
             *var_ref
         } else {
             unreachable!("error should have been caught during resolve")
         };
 
-        let mut variables = VariableCollector::from_stmt(inner_stmt);
+        let mut variables = loop_stmt.variables();
         for expr in [invariant, variant, prob, decrease] {
             variables.add_expr(expr);
         }
@@ -220,7 +209,7 @@ impl Encoding for ASTAnnotation {
         let encoding = AstEncoding {
             tcx,
             env: &enc_env,
-            loop_stmt: inner_stmt,
+            loop_stmt,
             invariant,
             variant,
             free_var,
@@ -232,8 +221,8 @@ impl Encoding for ASTAnnotation {
         };
         let [prob_conditions, decrease_conditions] = encoding.encode_function_conditions();
         let invariant_condition = encoding.encode_invariant();
-        let variant_bound = encoding.encode_variant_bound(loop_guard);
-        let progress_condition = encoding.encode_progress(loop_guard, loop_body);
+        let variant_bound = encoding.encode_variant_bound();
+        let progress_condition = encoding.encode_progress();
         let invariant_expr = builder.iverson(invariant.clone());
 
         Ok(GeneratedEncoding {
@@ -267,7 +256,7 @@ impl Encoding for ASTAnnotation {
 struct AstEncoding<'a> {
     tcx: &'a TyCtx,
     env: &'a EncodingEnvironment,
-    loop_stmt: &'a Stmt,
+    loop_stmt: WhileLoop<'a>,
     invariant: &'a Expr,
     variant: &'a Expr,
     free_var: Ident,
@@ -369,7 +358,7 @@ impl AstEncoding<'_> {
         let invariant_expr = builder.iverson(self.invariant.clone());
 
         let mut body = self.init_assigns.clone();
-        body.push(encode_iter(self.env, self.loop_stmt, vec![]).unwrap());
+        body.push(self.loop_stmt.iteration(self.env.stmt_span, vec![]));
 
         // [I] <= Phi_{[I]}([I])
         let proc_info = ProcInfo {
@@ -392,7 +381,7 @@ impl AstEncoding<'_> {
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
     }
 
-    fn encode_variant_bound(&self, loop_guard: &Expr) -> DeclKind {
+    fn encode_variant_bound(&self) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
@@ -400,7 +389,7 @@ impl AstEncoding<'_> {
         let init_invariant = to_init_expr(self.tcx, span, self.invariant, &self.modified_vars);
 
         let mut body = self.init_assigns.clone();
-        let mut variant_iteration = encode_iter(self.env, self.loop_stmt, vec![]).unwrap();
+        let mut variant_iteration = self.loop_stmt.iteration(self.env.stmt_span, vec![]);
         AwpEncoder.visit_stmt(&mut variant_iteration).unwrap();
         body.push(variant_iteration);
 
@@ -414,7 +403,7 @@ impl AstEncoding<'_> {
                 ProcSpec::Ensures(builder.binary(
                     BinOpKind::Mul,
                     Some(TyKind::EUReal),
-                    builder.iverson(loop_guard.clone()),
+                    builder.iverson(self.loop_stmt.guard.clone()),
                     builder.cast(TyKind::EUReal, self.variant.clone()),
                 )),
             ],
@@ -425,20 +414,20 @@ impl AstEncoding<'_> {
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
     }
 
-    fn encode_progress(&self, loop_guard: &Expr, loop_body: &Block) -> DeclKind {
+    fn encode_progress(&self) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
         let init_variant = to_init_expr(self.tcx, span, self.variant, &self.modified_vars);
         let init_invariant = to_init_expr(self.tcx, span, self.invariant, &self.modified_vars);
-        let init_guard = to_init_expr(self.tcx, span, loop_guard, &self.modified_vars);
+        let init_guard = to_init_expr(self.tcx, span, self.loop_stmt.guard, &self.modified_vars);
         let init_prob = builder.subst(self.prob.clone(), [(self.free_var, init_variant.clone())]);
         let invariant_pre = builder.embed(TyKind::EUReal, init_invariant);
         let guard_pre = builder.embed(TyKind::EUReal, init_guard);
 
         // [!G || V + d(V(init)) <= V(init)]
         let post = builder.iverson(builder.or(
-            builder.not(loop_guard.clone()),
+            builder.not(self.loop_stmt.guard.clone()),
             builder.le(
                 builder.binary(
                     BinOpKind::Add,
@@ -454,7 +443,7 @@ impl AstEncoding<'_> {
         ));
 
         let mut body = self.init_assigns.clone();
-        body.extend(loop_body.node.clone());
+        body.extend(self.loop_stmt.body.node.clone());
 
         let proc_info = ProcInfo {
             name: "progress_condition".to_string(),

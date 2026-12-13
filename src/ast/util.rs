@@ -31,13 +31,6 @@ impl VariableCollector {
         collector
     }
 
-    /// Collect variables in `stmt`.
-    pub fn from_stmt(stmt: &Stmt) -> Self {
-        let mut collector = Self::new();
-        collector.add_stmt(stmt);
-        collector
-    }
-
     /// Add variables from `stmt`.
     pub fn add_stmt(&mut self, stmt: &Stmt) {
         match &stmt.node {
@@ -150,7 +143,7 @@ impl VariableCollector {
             .copied()
     }
 
-    fn add_stmts(&mut self, stmts: &[Stmt]) {
+    pub fn add_stmts(&mut self, stmts: &[Stmt]) {
         for stmt in stmts {
             self.add_stmt(stmt);
         }
@@ -305,7 +298,8 @@ mod test {
             annotated,
         ]));
 
-        let collector = VariableCollector::from_stmt(&program);
+        let mut collector = VariableCollector::new();
+        collector.add_stmt(&program);
         assert_eq!(collector.free_modified().collect::<Vec<_>>(), vec![x, y]);
         assert_eq!(collector.free_read_only().collect::<Vec<_>>(), vec![b, a]);
     }

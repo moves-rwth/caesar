@@ -7,10 +7,10 @@ use num::{BigInt, BigRational, Zero};
 
 use crate::{
     ast::{
-        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, FileId, Ident,
-        Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
+        Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, FileId,
+        Ident, Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
         TyKind, VarDecl, VarKind,
-        util::{is_bot_lit, is_top_lit, remove_casts},
+        util::{VariableCollector, is_bot_lit, is_top_lit, remove_casts},
         visit::{VisitorMut, walk_stmt},
     },
     opt::constfold::is_one_lit,
@@ -18,7 +18,7 @@ use crate::{
     tyctx::TyCtx,
 };
 
-use super::{EncodingEnvironment, ProcInfo, calculus::FixpointKind};
+use super::{ProcInfo, calculus::FixpointKind};
 
 /// Infer fixed-point semantics from an explicit terminator, falling back to the procedure direction.
 pub fn default_fixpoint_kind_from_terminator(
@@ -88,70 +88,36 @@ pub fn terminator_mismatch_diagnostic(
     )
 }
 
-/// Encode the extend step in k-induction and bmc recursively for k times
-/// # Arguments
-/// * `span` - The span of the new generated statement
-/// * `inner_stmt` - A While statement to be encoded
-/// * `k` - How many times the loop will be extended
-/// * `invariant` - The invariant which will be used in assert statements
-/// * `direction` - The direction of the statements in the extend
-/// * `next_iter` - Parameter necessary for the recursion
-pub fn encode_extend(
-    enc_env: &EncodingEnvironment,
-    inner_stmt: &Stmt,
-    k: u128,
-    invariant: &Expr,
-    direction: Direction,
-    next_iter: Vec<Stmt>,
-) -> Vec<Stmt> {
-    if k == 0 {
-        return next_iter;
+/// A loop whose guard and body have been checked by the front end.
+#[derive(Clone, Copy)]
+pub struct WhileLoop<'a> {
+    pub guard: &'a Expr,
+    pub body: &'a Block,
+}
+
+impl WhileLoop<'_> {
+    pub fn variables(self) -> VariableCollector {
+        let mut variables = VariableCollector::from_expr(self.guard);
+        variables.add_stmts(&self.body.node);
+        variables
     }
-    let next_iter = encode_extend(enc_env, inner_stmt, k - 1, invariant, direction, next_iter);
-    vec![
+
+    /// Execute the body and its continuation if the guard holds.
+    pub fn iteration(self, span: Span, continuation: Vec<Stmt>) -> Stmt {
+        let mut body = self.body.clone();
+        body.node.extend(continuation);
         Spanned::new(
-            enc_env.call_span,
-            StmtKind::Assert(direction, invariant.clone()),
-        ),
-        encode_iter(enc_env, inner_stmt, next_iter).unwrap(),
-    ]
-}
-
-/// Encode the extend step in bmc recursively for k times:
-///
-/// # Arguments
-/// * `inner_stmt` - A While statement to be encoded
-/// * `k` - How many times the loop will be extended
-/// * `next_iter` - Parameter necessary for the recursion
-pub fn encode_unroll(
-    enc_env: &EncodingEnvironment,
-    inner_stmt: &Stmt,
-    k: u128,
-    next_iter: Vec<Stmt>,
-) -> Vec<Stmt> {
-    if k == 0 {
-        return next_iter;
+            span,
+            StmtKind::If(self.guard.clone(), body, Spanned::new(span, vec![])),
+        )
     }
-    let next_iter = encode_unroll(enc_env, inner_stmt, k - 1, next_iter);
-    vec![encode_iter(enc_env, inner_stmt, next_iter).unwrap()]
-}
 
-/// Encode one iteration of a while loop with an if then else statement
-pub fn encode_iter(
-    enc_env: &EncodingEnvironment,
-    stmt: &Stmt,
-    next_iter: Vec<Stmt>,
-) -> Option<Stmt> {
-    if let StmtKind::While(expr, body) = &stmt.node {
-        let mut next_body = body.clone();
-        next_body.node.extend(next_iter);
-        let empty_block = Spanned::new(enc_env.stmt_span, vec![]);
-        return Some(Spanned::new(
-            enc_env.stmt_span,
-            StmtKind::If(expr.clone(), next_body, empty_block),
-        ));
-    };
-    None
+    pub fn unroll(self, span: Span, k: u128, mut continuation: Vec<Stmt>) -> Vec<Stmt> {
+        for _ in 0..k {
+            continuation = vec![self.iteration(span, continuation)];
+        }
+        continuation
+    }
 }
 
 /// Assert the loop-entry bound, havoc the given variables, and assume the invariant at the loop head.

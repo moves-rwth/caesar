@@ -109,7 +109,7 @@ pub trait Encoding: fmt::Debug {
         _tcx: &TyCtx,
         _call_span: Span,
         _args: &[Expr],
-        _inner_stmt: &Stmt,
+        _loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
         Ok(vec![])
     }
@@ -120,7 +120,7 @@ pub trait Encoding: fmt::Debug {
         &self,
         tyctx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError>;
 
@@ -260,21 +260,28 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
                 if let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
                     self.tcx.get(*ident).unwrap().as_ref()
                 {
+                    let StmtKind::While(guard, body) = &mut inner_stmt.node else {
+                        return Err(EncodingVisitorError::Annotation(
+                            AnnotationError::NotOnWhile {
+                                span: *annotation_span,
+                                annotation_name: *ident,
+                                annotated: inner_stmt.clone(),
+                            },
+                        ));
+                    };
                     self.diagnostics.extend(
                         anno_ref
-                            .validate(self.tcx, *annotation_span, inputs, inner_stmt)
+                            .validate(
+                                self.tcx,
+                                *annotation_span,
+                                inputs,
+                                WhileLoop { guard, body },
+                            )
                             .map_err(EncodingVisitorError::Annotation)?,
                     );
-                }
-
-                // First visit the statement that is annotated and handle inner annotations
-                self.nesting_level += 1;
-                self.visit_stmt(inner_stmt)?;
-                self.nesting_level -= 1;
-
-                if let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
-                    self.tcx.get(*ident).unwrap().as_ref()
-                {
+                    self.nesting_level += 1;
+                    self.visit_block(body)?;
+                    self.nesting_level -= 1;
                     // Try to get the current procedure context
                     let proc_context = self
                         .proc_context
@@ -291,18 +298,6 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
                     let direction = proc_context.direction;
                     let base_proc_ident = proc_context.name;
                     let annotation_span = *annotation_span;
-
-                    // Check whether the calculus annotation is actually on a while loop (annotations can only be on while loops)
-                    if let StmtKind::While(_, _) = inner_stmt.node {
-                    } else {
-                        return Err(EncodingVisitorError::Annotation(
-                            AnnotationError::NotOnWhile {
-                                span: annotation_span,
-                                annotation_name: *ident,
-                                annotated: Box::new(inner_stmt.as_ref().clone()),
-                            },
-                        ));
-                    }
 
                     // A terminator annotation can't be nested in a block
                     if anno_ref.is_terminator() && self.nesting_level > 0 {
@@ -324,7 +319,7 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
 
                     // Generate new statements (and declarations) from the annotated loop
                     let mut enc_gen = anno_ref
-                        .transform(self.tcx, inputs, inner_stmt, enc_env)
+                        .transform(self.tcx, inputs, WhileLoop { guard, body }, enc_env)
                         .map_err(EncodingVisitorError::Annotation)?;
                     self.diagnostics.append(&mut enc_gen.diagnostics);
 
@@ -361,6 +356,10 @@ impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
                     if anno_ref.is_terminator() {
                         self.terminator_annotation = Some(anno_ref.name());
                     }
+                } else {
+                    self.nesting_level += 1;
+                    self.visit_stmt(inner_stmt)?;
+                    self.nesting_level -= 1;
                 }
             }
 

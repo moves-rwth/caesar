@@ -11,8 +11,8 @@ use std::{any::Any, fmt};
 
 use crate::{
     ast::{
-        Direction, Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind,
-        util::VariableCollector, visit::VisitorMut,
+        Direction, Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
+        TyKind, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -27,8 +27,7 @@ use crate::{
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
-        encode_extend, encode_iter, encode_iteration_post, encode_loop_spec, hey_const,
-        intrinsic_param, lit_u128,
+        WhileLoop, encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, lit_u128,
     },
 };
 
@@ -104,10 +103,10 @@ impl Encoding for InvariantAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(self, tcx, args, inner_stmt, enc_env)
+        transform_k_induction(self, tcx, args, loop_stmt, enc_env)
     }
 
     fn is_terminator(&self) -> bool {
@@ -191,10 +190,10 @@ impl Encoding for KIndAnnotation {
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(self, tcx, args, inner_stmt, enc_env)
+        transform_k_induction(self, tcx, args, loop_stmt, enc_env)
     }
 
     fn is_terminator(&self) -> bool {
@@ -223,7 +222,7 @@ fn transform_k_induction(
     encoding: &dyn Encoding,
     tcx: &TyCtx,
     args: &[Expr],
-    inner_stmt: &Stmt,
+    loop_stmt: WhileLoop<'_>,
     enc_env: EncodingEnvironment,
 ) -> Result<GeneratedEncoding, AnnotationError> {
     let (k, invariant) = match args {
@@ -243,40 +242,31 @@ fn transform_k_induction(
     let semantics = infer_fixpoint_kind(encoding, enc_env.calculus, enc_env.direction, args);
     let direction = semantics.induction_direction();
 
-    let visitor = VariableCollector::from_stmt(inner_stmt);
-    let havoc_vars = visitor.modified_variables.into_iter().collect();
+    let havoc_vars = loop_stmt
+        .variables()
+        .modified_variables
+        .into_iter()
+        .collect();
+    let mut buf = encode_induction_spec(annotation_span, invariant, havoc_vars, direction);
 
-    let mut buf = vec![];
-
-    // Construct the specification of the k-induction encoding
-    buf.extend(encode_induction_spec(
-        annotation_span,
-        invariant,
-        havoc_vars,
-        direction,
-    ));
-
-    // If we do Park induction here, then use the terminator with error and
-    // success messages. If we do k-induction with k > 1, then do not emit
-    // these messages - they're not accurate then.
-    let terminator = if k == 1 {
+    // the messages about a single inductive step apply only to Park induction
+    let mut next = if k == 1 {
         park_iteration_terminator(annotation_span, invariant, direction, tcx)
     } else {
         hey_const(annotation_span, invariant, direction, tcx).into()
     };
 
-    // Extend the loop k-1 times with the opposite direction
-    let next_iter = encode_extend(
-        &enc_env,
-        inner_stmt,
-        k - 1,
-        invariant,
-        direction.toggle(),
-        terminator,
-    );
-
-    // Encode the last iteration in the normal direction
-    buf.push(encode_iter(&enc_env, inner_stmt, next_iter).unwrap());
+    // between iterations, check the invariant in the opposite direction
+    for _ in 1..k {
+        next = vec![
+            Spanned::new(
+                annotation_span,
+                StmtKind::Assert(direction.toggle(), invariant.clone()),
+            ),
+            loop_stmt.iteration(enc_env.stmt_span, next),
+        ];
+    }
+    buf.push(loop_stmt.iteration(enc_env.stmt_span, next));
 
     Ok(GeneratedEncoding {
         block: Spanned::new(enc_env.stmt_span, buf),

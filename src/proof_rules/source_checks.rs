@@ -2,6 +2,8 @@
 
 use ariadne::ReportKind;
 
+use super::WhileLoop;
+
 use crate::{
     ast::{
         DeclKind, Diagnostic, Direction, Expr, ExprKind, Ident, Label, Span, Stmt, StmtKind,
@@ -31,12 +33,10 @@ pub fn check_loop_source(
     tcx: &TyCtx,
     annotation_name: Ident,
     call_span: Span,
-    loop_stmt: &Stmt,
+    loop_stmt: WhileLoop<'_>,
     checks: &[SourceCheck],
 ) -> Result<Vec<Diagnostic>, AnnotationError> {
-    let StmtKind::While(guard, body) = &loop_stmt.node else {
-        return Ok(vec![]);
-    };
+    let WhileLoop { guard, body } = loop_stmt;
     let mut validator = SourceValidator {
         tcx,
         annotation_name,
@@ -52,17 +52,14 @@ pub fn check_loop_source(
 /// Certificate functions may depend on their bound argument and on unmodified program variables.
 pub fn check_bound_variables(
     call_span: Span,
-    loop_stmt: &Stmt,
+    loop_stmt: WhileLoop<'_>,
     binder: &Expr,
     bounds: &[(&str, &Expr)],
 ) -> Result<(), AnnotationError> {
-    if !matches!(loop_stmt.node, StmtKind::While(..)) {
-        return Ok(());
-    }
     let ExprKind::Var(binder) = binder.kind else {
         unreachable!("resolved annotation binder")
     };
-    let variables = VariableCollector::from_stmt(loop_stmt);
+    let variables = loop_stmt.variables();
     for &(name, bound) in bounds {
         for variable in VariableCollector::from_expr(bound).used_variables {
             if variable != binder && variables.modified_variables.contains(&variable) {
