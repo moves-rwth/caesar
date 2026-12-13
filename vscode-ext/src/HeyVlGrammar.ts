@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { Uri, workspace } from 'vscode';
 import { createOnigScanner, createOnigString, loadWASM } from 'vscode-oniguruma';
 import { IGrammar, INITIAL, parseRawGrammar, Registry } from 'vscode-textmate';
 import { HEYVL_REFERENCE } from './HeyVlReference';
@@ -9,20 +8,20 @@ export class HeyVlGrammar {
     private registry?: Registry;
     private loading?: Promise<IGrammar>;
 
-    constructor(private readonly extensionPath: string) { }
+    constructor(private readonly extensionUri: Uri) { }
 
     getGrammar(): Promise<IGrammar> {
         return this.loading ??= this.load();
     }
 
     private async load(): Promise<IGrammar> {
-        const wasm = await readFile(join(this.extensionPath, 'dist/onig.wasm'));
+        const wasm = await workspace.fs.readFile(Uri.joinPath(this.extensionUri, 'dist/onig.wasm'));
         await loadWASM(new Uint8Array(wasm).buffer);
-        const grammarPath = join(this.extensionPath, 'heyvl/heyvl.tmLanguage.json');
+        const grammarPath = Uri.joinPath(this.extensionUri, 'heyvl/heyvl.tmLanguage.json');
         this.registry = new Registry({
             onigLib: Promise.resolve({ createOnigScanner, createOnigString }),
             loadGrammar: async scope => scope === 'source.heyvl'
-                ? parseRawGrammar(await readFile(grammarPath, 'utf8'), grammarPath)
+                ? parseRawGrammar(new TextDecoder().decode(await workspace.fs.readFile(grammarPath)), grammarPath.path)
                 : null,
         });
         const grammar = await this.registry.loadGrammar('source.heyvl');

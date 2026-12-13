@@ -1,10 +1,12 @@
 import { TextDocumentIdentifier } from "vscode-languageclient";
 import { ExtensionContext, commands } from "vscode";
-import { CaesarClient } from "./CaesarClient";
+import { CaesarClient, ServerBackend } from "./CaesarClient";
 import { StatusBarComponent } from "./StatusBarComponent";
 import { GutterStatusComponent } from "./GutterStatusComponent";
 import { ComputedPreComponent } from "./ComputedPreComponent";
-import { ServerInstaller } from "./ServerInstaller";
+import { registerReferenceHovers } from "./ReferenceHoverProvider";
+import { ServerConfig } from "./Config";
+import { ConfigurationConstants } from "./constants";
 import { WalkthroughComponent } from "./WalkthroughComponent";
 import Logger from "./Logger";
 import { getExtensionVersion } from "./version";
@@ -33,18 +35,19 @@ export class DocumentMap<T> {
     }
 }
 
+type CreateBackend = (verifier: Verifier) => ServerBackend;
+
 export class Verifier {
 
     public context: ExtensionContext;
     public logger: Logger;
     public walkthrough: WalkthroughComponent;
-    public installer: ServerInstaller;
     public client: CaesarClient;
     private statusBar: StatusBarComponent;
     private gutterStatus: GutterStatusComponent;
     private displayComputedPre: ComputedPreComponent;
 
-    constructor(context: ExtensionContext) {
+    constructor(context: ExtensionContext, createBackend: CreateBackend) {
         this.context = context;
 
         this.logger = new Logger();
@@ -56,15 +59,17 @@ export class Verifier {
         this.logger.info(`Starting Caesar for VSCode ${version.toString()}.`);
 
         this.walkthrough = new WalkthroughComponent(context);
-        this.installer = new ServerInstaller(context, this);
-        this.client = new CaesarClient(context, this.logger, this.walkthrough, this.installer);
+        this.client = new CaesarClient(this, createBackend(this));
         this.statusBar = new StatusBarComponent(this);
         this.gutterStatus = new GutterStatusComponent(this);
         this.displayComputedPre = new ComputedPreComponent(this);
     }
+}
 
-    async start(recommendInstallation: boolean) {
-        await this.client.start(recommendInstallation);
+export async function activateVerifier(context: ExtensionContext, createBackend: CreateBackend) {
+    context.subscriptions.push(registerReferenceHovers(context.extensionUri));
+    const verifier = new Verifier(context, createBackend);
+    if (ServerConfig.get(ConfigurationConstants.autoStartServer)) {
+        await verifier.client.start(false);
     }
-
 }

@@ -6,7 +6,9 @@ import AdmZip from "adm-zip";
 import { InstallerConfig } from './Config';
 import { Verifier } from './Verifier';
 import * as semver from 'semver';
-import { getExtensionVersion, getPlatformAssetExecutableName, getPlatformAssetFilter, isPatchCompatible } from './version';
+import { getExtensionVersion, isPatchCompatible } from './version';
+import * as os from 'os';
+import Logger from './Logger';
 
 export class ServerInstaller {
     readonly CAESAR_GITHUB_USER = "moves-rwth";
@@ -23,9 +25,9 @@ export class ServerInstaller {
         this.verifier = verifier;
         this.installRoot = path.join(context.globalStorageUri.fsPath, this.GLOBAL_STORAGE_DIR);
 
-        commands.registerCommand('caesar.checkUpdate', async () => {
+        this.context.subscriptions.push(commands.registerCommand('caesar.checkUpdate', async () => {
             try {
-                await this.checkForUpdateOrInstall(true);
+                await this.checkForUpdateOrInstall('command');
             } catch (err) {
                 this.verifier.logger.error("Installer: failed to check for updates.", err);
                 if (!(err instanceof Error)) { throw err; }
@@ -34,11 +36,11 @@ export class ServerInstaller {
                 // to the user. so we need to do it manually.
                 void window.showErrorMessage(`Failed to check for Caesar updates: ${err.message}`);
             }
-        });
+        }));
 
-        commands.registerCommand('caesar.uninstall', async () => {
+        this.context.subscriptions.push(commands.registerCommand('caesar.uninstall', async () => {
             await this.uninstall(true);
-        });
+        }));
     }
 
     public async regularlyCheckForUpdatesIfEnabled(): Promise<boolean> {
@@ -51,7 +53,7 @@ export class ServerInstaller {
                 return false;
             }
             try {
-                await this.checkForUpdateOrInstall(false);
+                await this.checkForUpdateOrInstall('automatic');
             } catch (error) {
                 this.verifier.logger.error("Installer: Error while regularly checking for updates", error);
                 return true;
@@ -78,7 +80,8 @@ export class ServerInstaller {
         }
     }
 
-    public async checkForUpdateOrInstall(notifyNoNewVersion: boolean) {
+    public async checkForUpdateOrInstall(reason: 'command' | 'automatic' | 'startup') {
+        const notifyNoNewVersion = reason !== 'automatic';
         this.verifier.logger.info(`Installer: checking for updates (silent: ${!notifyNoNewVersion}).`);
 
         const assetFilter = getPlatformAssetFilter(this.verifier.logger);
@@ -120,7 +123,8 @@ export class ServerInstaller {
         const button = isInstalled ? "Update" : "Install";
         const selected = await window.showInformationMessage(message, button);
         if (selected === button) {
-            await this.installAsset(release);
+            // During startup the caller will launch the newly installed executable.
+            await this.installAsset(release, reason !== 'startup');
         }
     }
 
@@ -136,14 +140,14 @@ export class ServerInstaller {
         }
     }
 
-    private async installAsset(release: ReleaseAsset) {
+    private async installAsset(release: ReleaseAsset, restart: boolean) {
         await window.withProgress({
             location: ProgressLocation.Notification,
             title: "Installing Caesar",
             cancellable: false
         }, async (progress) => {
             try {
-                await this.installAssetWithProgress(release, progress);
+                await this.installAssetWithProgress(release, restart, progress);
             } catch (err) {
                 this.verifier.logger.error("Installer: error during asset installation.", err);
                 // make the progress disappear on error
@@ -153,7 +157,7 @@ export class ServerInstaller {
         });
     }
 
-    private async installAssetWithProgress(release: ReleaseAsset, progress: Progress<{ increment: number, message?: string }>) {
+    private async installAssetWithProgress(release: ReleaseAsset, restart: boolean, progress: Progress<{ increment: number, message?: string }>) {
         this.verifier.logger.info(`Installer: downloading ${release.releaseName} (${release.url})`);
         progress.report({ increment: 25, message: "Downloading..." });
 
@@ -197,7 +201,9 @@ export class ServerInstaller {
             await fs.access(stagedBinary, fs.constants.X_OK);
 
             // Keep the old binary until its replacement is ready, then publish it in one rename.
-            await this.verifier.client.stop();
+            if (restart) {
+                await this.verifier.client.stop();
+            }
             await fs.mkdir(this.installRoot, { recursive: true });
             await fs.rename(stagedBinary, path.join(this.installRoot, binaryName));
             await this.context.globalState.update("installedVersion", hashRelease(release));
@@ -207,6 +213,11 @@ export class ServerInstaller {
             } catch (err) {
                 this.verifier.logger.error(`Installer: failed to remove temporary directory ${stagingRoot}.`, err);
             }
+        }
+
+        if (!restart) {
+            progress.report({ increment: 100, message: `Successfully installed ${release.releaseName}` });
+            return;
         }
 
         this.verifier.logger.info(`Installer: extraction done, starting server.`);
@@ -292,4 +303,48 @@ interface ReleaseAsset {
 
 function hashRelease(asset: ReleaseAsset): string {
     return `${asset.releaseName}-${asset.date}`;
+}
+
+function getPlatformAssetFilter(logger: Logger): string | null {
+    const platform = os.platform();
+    const arch = os.arch();
+    switch (platform) {
+        case "linux":
+            if (arch === "x64") {
+                return "x86_64-unknown-linux";
+            } else {
+                return null;
+            }
+        case "win32":
+            if (arch === "x64") {
+                return "x86_64-pc-windows";
+            } else {
+                return null;
+            }
+        case "darwin":
+            if (arch === "x64") {
+                return "x86_64-apple-darwin";
+            } else if (arch === "arm64") {
+                return "aarch64-apple-darwin";
+            } else {
+                return null;
+            }
+        default:
+            logger.error(`Unsupported platform: ${platform}`);
+            return null;
+    }
+}
+
+function getPlatformAssetExecutableName(): string | null {
+    const platform = os.platform();
+    switch (platform) {
+        case "linux":
+        case "darwin":
+            return "caesar";
+        case "win32":
+            return "caesar.exe";
+        default:
+            console.log(`Unsupported platform: ${platform}`);
+            return null;
+    }
 }

@@ -37,8 +37,8 @@ export class ReferenceHoverProvider implements vscode.HoverProvider {
     }
 }
 
-export function registerReferenceHovers(extensionPath: string): vscode.Disposable {
-    const grammar = new HeyVlGrammar(extensionPath);
+export function registerReferenceHovers(extensionUri: vscode.Uri): vscode.Disposable {
+    const grammar = new HeyVlGrammar(extensionUri);
     return vscode.Disposable.from(
         grammar,
         vscode.languages.registerHoverProvider({ language: 'heyvl' }, new ReferenceHoverProvider(grammar)),

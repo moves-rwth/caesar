@@ -83,6 +83,9 @@ export class StatusBarComponent {
         // listen to verifier updates
         verifier.client.onStatusUpdate((status) => {
             this.serverStatus = status;
+            if (status === ServerStatus.Stopped || status === ServerStatus.Error) {
+                this.documentStatuses = new DocumentMap();
+            }
             this.render();
         });
 

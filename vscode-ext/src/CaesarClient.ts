@@ -1,20 +1,17 @@
 import {
+    BaseLanguageClient,
     LanguageClientOptions,
     LSPErrorCodes,
     ResponseError,
     VersionedTextDocumentIdentifier,
 } from "vscode-languageclient";
-import { Executable, LanguageClient, ServerOptions } from "vscode-languageclient/node";
 import { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { ConfigurationConstants } from "./constants";
 import { CaesarConfig, ServerConfig } from "./Config";
-import * as path from "path";
-import * as fs from 'fs/promises';
-import { ServerInstaller } from "./ServerInstaller";
-import * as semver from 'semver';
-import { getExtensionVersion, isPatchCompatible } from "./version";
+import { getExtensionVersion } from "./version";
 import { WalkthroughComponent } from "./WalkthroughComponent";
+import type { Verifier } from "./Verifier";
 import Logger from "./Logger";
 
 export enum ServerStatus {
@@ -46,7 +43,6 @@ export enum VerifyResult {
 }
 
 export interface DocumentStatusNotification {
-    update: Map<VerifyResult, number>;
     document: VersionedTextDocumentIdentifier;
     status_type: DocumentStatusType;
     verify_statuses: [vscode.Range, VerifyResult][];
@@ -60,51 +56,47 @@ export interface ComputedPreNotification {
     pres: [vscode.Range, boolean, [string, string][]][];
 }
 
+/** A single-threaded server may need a fresh connection to interrupt a running verification. */
+interface ServerConnection extends BaseLanguageClient {
+    readonly restartBeforeVerify?: boolean;
+}
+
+export interface ServerBackend {
+    createClient(options: LanguageClientOptions, recommendInstallation: boolean): Promise<ServerConnection | null>;
+    copyCommand(): Promise<void>;
+}
 
 export class CaesarClient {
-    private logger: Logger;
-    private walkthrough: WalkthroughComponent;
-    private installer: ServerInstaller;
-    private client: LanguageClient | null = null;
-    private context: ExtensionContext;
+    private readonly logger: Logger;
+    private readonly walkthrough: WalkthroughComponent;
+    private readonly context: ExtensionContext;
+    private client: ServerConnection | null = null;
+    private lifecycle = Promise.resolve();
     private statusListeners = new Array<(status: ServerStatus) => void>();
     private updateListeners = new Array<(update: DocumentStatusNotification) => void>();
     private computedPreListeners = new Array<(update: ComputedPreNotification) => void>();
     private needsRestart = false;
 
-    constructor(context: ExtensionContext, logger: Logger, walkthrough: WalkthroughComponent, installer: ServerInstaller) {
-        this.context = context;
-        this.walkthrough = walkthrough;
-        this.installer = installer;
-        this.logger = logger;
+    constructor(verifier: Verifier, private readonly backend: ServerBackend) {
+        this.context = verifier.context;
+        this.walkthrough = verifier.walkthrough;
+        this.logger = verifier.logger;
+        this.context.subscriptions.push({ dispose: () => this.stop() });
 
-        // listen to commands
-        vscode.commands.registerCommand('caesar.restartServer', async () => {
-            await this.restart();
-        });
-
-        vscode.commands.registerCommand('caesar.startServer', async () => {
-            await this.start(true);
-        });
-
-        vscode.commands.registerCommand('caesar.stopServer', async () => {
-            await this.stop();
-        });
-
-        vscode.commands.registerCommand('caesar.verify', async () => {
-            await this.start(true);
-            const openEditor = vscode.window.activeTextEditor;
-            if (openEditor) {
-                await this.verify(openEditor.document);
-            } else {
-                this.logger.error("Client: verify requested, but there is no active text editor");
-                void vscode.window.showErrorMessage("There is no active text editor");
-            }
-        });
-
-        vscode.commands.registerCommand('caesar.copyCommand', async () => {
-            await this.copyCommand();
-        });
+        this.context.subscriptions.push(
+            vscode.commands.registerCommand('caesar.restartServer', () => this.restart()),
+            vscode.commands.registerCommand('caesar.startServer', () => this.start(true)),
+            vscode.commands.registerCommand('caesar.stopServer', () => this.stop()),
+            vscode.commands.registerCommand('caesar.copyCommand', () => this.backend.copyCommand()),
+            vscode.commands.registerCommand('caesar.verify', async () => {
+                const editor = vscode.window.activeTextEditor;
+                if (!editor) {
+                    void vscode.window.showErrorMessage("There is no active text editor");
+                    return;
+                }
+                await this.verify(editor.document, true);
+            }),
+        );
 
         const explainToggleCommandHandler = (setting: string) => {
             return async () => {
@@ -125,8 +117,10 @@ export class CaesarClient {
             };
         };
 
-        vscode.commands.registerCommand('caesar.explainVc', explainToggleCommandHandler("explain"));
-        vscode.commands.registerCommand('caesar.explainCoreVc', explainToggleCommandHandler("core"));
+        this.context.subscriptions.push(
+            vscode.commands.registerCommand('caesar.explainVc', explainToggleCommandHandler("explain")),
+            vscode.commands.registerCommand('caesar.explainCoreVc', explainToggleCommandHandler("core")),
+        );
 
         this.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e: vscode.ConfigurationChangeEvent) => {
             if (ServerConfig.isAffected(e)) {
@@ -141,237 +135,76 @@ export class CaesarClient {
             }
             void this.verify(document);
         }));
-
     }
 
-    private async createClient(recommendInstallation: boolean): Promise<LanguageClient | null> {
-        const context = this.context;
+    private registerNotifications(client: BaseLanguageClient) {
+        // Only render results for the document version the server verified.
+        const isCurrent = (id: VersionedTextDocumentIdentifier) => this.client === client
+            && vscode.workspace.textDocuments.some(doc => doc.uri.toString() === id.uri && doc.version === id.version);
 
-        // Get the source code / binary path from the configurations
-        const executable = await this.getExecutable(recommendInstallation);
-        if (executable === null) {
-            return null;
-        }
-        const serverOptions: ServerOptions = {
-            run: executable,
-            debug: executable,
-        };
-
-        const clientSemver = getExtensionVersion(this.context);
-        const initializationOptions = {
-            "vscodeExtensionVersion": clientSemver.toString(),
-        };
-        // Options to control the language client
-        const clientOptions: LanguageClientOptions = {
-            diagnosticCollectionName: 'caesar',
-            // Register the server for heyvl documents
-            documentSelector: [{ scheme: 'file', language: 'heyvl' }],
-            synchronize: {
-                // Notify the server about file changes to '.heyvl' files contained in the workspace
-                fileEvents: vscode.workspace.createFileSystemWatcher('**/*.heyvl')
-            },
-            initializationOptions,
-            outputChannel: this.logger.outputChannel,
-        };
-
-        const client = new LanguageClient(
-            'caesar',
-            'Caesar',
-            serverOptions,
-            clientOptions
-        );
-
-        context.subscriptions.push(client);
-
-
-        // set up listeners for our custom events
-        context.subscriptions.push(client.onNotification("custom/documentStatus", (params: DocumentStatusNotification) => {
+        client.onNotification("custom/documentStatus", (params: DocumentStatusNotification) => {
+            if (!isCurrent(params.document)) { return; }
             for (const listener of this.updateListeners) {
                 listener(params);
             }
-        }));
+        });
 
-        context.subscriptions.push(client.onNotification("custom/computedPre", (params: ComputedPreNotification) => {
+        client.onNotification("custom/computedPre", (params: ComputedPreNotification) => {
+            if (!isCurrent(params.document)) { return; }
             for (const listener of this.computedPreListeners) {
                 listener(params);
             }
-        }));
-
-        // check server version
-        context.subscriptions.push(client.onNotification("custom/caesarReady", (event) => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-            const serverVersion: string = event["version"];
-            const serverSemver = semver.parse(serverVersion);
-            if (!serverSemver || !clientSemver) {
-                return;
-            }
-            if (!isPatchCompatible(serverSemver, clientSemver)) {
-                void vscode.window.showWarningMessage(`Caesar for VSCode (${clientSemver.toString()}) and Caesar server (${serverVersion}) have incompatible versions. You might see bugs. Consider updating both the extension and the server.`, "Update server").then(async (button) => {
-                    if (button === "Update server") {
-                        await this.installer.checkForUpdateOrInstall(true);
-                    }
-                });
-            }
-        }));
-
-        client.info(`Client: created language client and registered callbacks.`);
-
-        return client;
+        });
     }
 
-    private async getExecutable(recommendInstallation: boolean): Promise<Executable | null> {
-        let serverDirectory: string | undefined;
-        let serverExecutable;
-        const args: string[] = [];
-        const installationChoice: string | undefined = ServerConfig.get(ConfigurationConstants.installationOptions);
-        switch (installationChoice) {
-            case ConfigurationConstants.installerBinaryOption: {
-                let pathRes = await this.installer.getServerExecutable();
-                if (pathRes) {
-                    serverExecutable = pathRes;
-                } else {
-                    if (recommendInstallation) {
-                        this.logger.error("Client: server binary is not installed, recommending installation.");
-                        await this.installer.checkForUpdateOrInstall(true);
-                        pathRes = await this.installer.getServerExecutable();
-                    }
-                    if (!pathRes) {
-                        if (recommendInstallation) {
-                            this.logger.error("Client: server binary is not installed, recommending installation again.");
-                            void vscode.window.showErrorMessage("The Caesar server binary is required. Either re-try the download, or change the settings to use another installation method.", "Re-try installation", "Open settings").then(async (command) => {
-                                if (command === "Open settings") {
-                                    await vscode.commands.executeCommand('workbench.action.openSettings', 'caesar.server');
-                                } else if (command === "Re-try installation") {
-                                    void this.installer.checkForUpdateOrInstall(true);
-                                }
-                            });
-                        }
-                        this.logger.error("Client: server binary not installed, can not get executable.");
-                        return null;
-                    } else {
-                        serverExecutable = pathRes;
-                    }
-                }
-                args.push('lsp');
-            }
-                break;
-            case ConfigurationConstants.userBinaryOption:
-                serverExecutable = ServerConfig.get(ConfigurationConstants.binaryPath);
-                if (serverExecutable === "") {
-                    this.logger.error("Client: binary path is not set.");
-                    void vscode.window.showErrorMessage("Caesar: Binary path is not set. Please set the path in the settings.", "Open settings").then(async () => {
-                        await vscode.commands.executeCommand('workbench.action.openSettings', 'caesar.server');
-                    });
-                    throw new Error("Installation path is not set");
-                }
-                args.push('lsp');
-                break;
-            case ConfigurationConstants.sourceCodeOption:
-                serverDirectory = ServerConfig.get(ConfigurationConstants.sourcePath);
-                if (serverDirectory === "" || serverDirectory === undefined) {
-                    this.logger.error("Client: source path is not set.");
-                    void vscode.window.showErrorMessage("Caesar: Source path is not set. Please set the path in the settings.", "Open settings").then(async () => {
-                        await vscode.commands.executeCommand('workbench.action.openSettings', 'caesar.server');
-                    });
-                    throw new Error("Installation path is not set");
-                }
-                try {
-                    const cargoTomlPath = path.join(serverDirectory, "Cargo.toml");
-                    await fs.access(cargoTomlPath, fs.constants.R_OK);
-                } catch (error) {
-                    this.logger.error("Client: source path does not have a Cargo.toml.");
-                    void vscode.window.showErrorMessage("Caesar: Cargo.toml file is not found in the path. Please check the path in the settings.");
-                    throw new Error("Cargo.toml file is not found in the path", { cause: error });
-                }
-                serverExecutable = "cargo";
-                args.push('run', '--', 'lsp');
-                break;
-            default:
-                this.logger.error("Client: unknown installation choice config setting", installationChoice);
-                throw new Error(`Unknown config setting`);
-        }
-
-        args.push("--debug"); // print debug information
-
-        let userArgs: string = ServerConfig.get(ConfigurationConstants.args);
-        userArgs = userArgs.trim();
-        if (userArgs.length > 0) {
-            args.push(...userArgs.split(" "));
-        }
-
-        const timeout: string = ServerConfig.get(ConfigurationConstants.timeout);
-        // The timeout in args configuration overwrites the timeout configuration.
-        if (!userArgs.includes("--timeout")) {
-            args.push("--timeout", timeout);
-        }
-
-        const sliceVerify: boolean = ServerConfig.get(ConfigurationConstants.sliceVerify);
-        if (sliceVerify) {
-            args.push("--slice-verify");
-        }
-
-        const explainVc: string = ServerConfig.get(ConfigurationConstants.explainVc);
-        if (explainVc) {
-            switch (explainVc) {
-                case "explain":
-                    args.push("--explain-vc");
-                    break;
-                case "core":
-                    args.push("--explain-core-vc");
-                    break;
-            }
-        }
-
-        return {
-            command: serverExecutable,
-            args: args,
-            options: {
-                cwd: serverDirectory,
-                env: {
-                    ...process.env,
-                    "NO_COLOR": "1",
-                    "RUST_LOG": "caesar=info",
-                    "RUST_BACKTRACE": "1"
-                },
-            }
-        };
+    // Serialize connection changes, leaving verification itself interruptible.
+    private changeServer<T>(change: () => Promise<T>): Promise<T> {
+        const result = this.lifecycle.then(change);
+        this.lifecycle = result.then(() => undefined, () => undefined);
+        return result;
     }
 
-    async start(recommendInstallation: boolean): Promise<boolean> {
-        if (this.client?.isRunning()) {
-            if (this.needsRestart) {
-                this.logger.info("Client: Caesar server start requested, restarting first.");
-                await this.stop();
-            } else {
-                return true;
-            }
-        }
+    start(recommendInstallation: boolean): Promise<boolean> {
+        return this.changeServer(() => this.connect(recommendInstallation));
+    }
 
+    stop() {
+        return this.changeServer(() => this.disconnect());
+    }
+
+    private restart() {
+        return this.changeServer(async () => {
+            await this.disconnect();
+            return this.connect(true);
+        });
+    }
+
+    private async connect(recommendInstallation: boolean): Promise<boolean> {
+        if (this.client?.isRunning() && !this.needsRestart) {
+            return true;
+        }
+        await this.disconnect();
+        this.needsRestart = false;
         this.logger.info("Client: starting Caesar server.");
         this.notifyStatusUpdate(ServerStatus.Starting);
-
         try {
-            this.client = await this.createClient(recommendInstallation);
-            if (this.client === null) {
+            this.client = await this.backend.createClient({
+                diagnosticCollectionName: 'caesar',
+                initializationOptions: { vscodeExtensionVersion: getExtensionVersion(this.context).toString() },
+                outputChannel: this.logger.outputChannel,
+                documentSelector: [{ language: 'heyvl' }],
+            }, recommendInstallation);
+            if (!this.client) {
                 this.notifyStatusUpdate(ServerStatus.FailedToStart);
                 return false;
             }
-        } catch (error) {
-            this.logger.error("Client: failed to initialize Caesar server:", error);
-            if (!(error instanceof Error)) { throw error; }
-            this.notifyStatusUpdate(ServerStatus.FailedToStart);
-            void this.logger.showErrorMessage(`Failed to initialize Caesar server: ${error.message})`);
-            this.client = null;
-            return false;
-        }
-
-        try {
+            this.registerNotifications(this.client);
             await this.client.start();
         } catch (error) {
+            await this.disconnect();
             this.logger.error("Client: failed to start Caesar server:", error);
-            if (!(error instanceof Error)) { throw error; }
-            void this.logger.showErrorMessage(`Failed to start Caesar server: ${error.message})`);
             this.notifyStatusUpdate(ServerStatus.FailedToStart);
+            void this.logger.showErrorMessage(`Failed to start Caesar server: ${String(error)}`);
             return false;
         }
         this.notifyStatusUpdate(ServerStatus.Ready);
@@ -379,84 +212,61 @@ export class CaesarClient {
         return true;
     }
 
-    async restart() {
-        this.logger.info("Client: restarting.");
-        await this.stop();
-        await this.start(true);
-    }
-
-    async stop() {
-        this.needsRestart = false;
-        if (!this.client?.isRunning()) {
+    private async disconnect() {
+        const client = this.client;
+        if (!client) {
             return;
         }
+        this.client = null;
         this.logger.info("Client: stopping Caesar server.");
         try {
-            await this.client.stop();
-            await this.client.dispose();
-            this.client = null;
+            await client.dispose();
         } catch (error) {
             this.logger.error("Client: failed to stop Caesar server:", error);
-        };
+        }
         this.notifyStatusUpdate(ServerStatus.Stopped);
     }
 
-    async verify(document: TextDocument) {
-        if (!this.client?.isRunning()) {
-            this.logger.error("Client: requested to verify document, but server is not running.", document.uri);
-            return;
-        }
+    private async verify(document: TextDocument, manual = false) {
         if (document.languageId !== 'heyvl') {
-            this.logger.info("Client: requested to verify document, but it is not a HeyVL file:", document.languageId);
             void vscode.window.showErrorMessage("Caesar can only verify HeyVL files");
             return;
         }
-        const documentItem = {
-            uri: document.uri.toString(),
-            languageId: document.languageId,
-            version: document.version,
-            text: document.getText()
-        };
+        const client = await this.changeServer(async () => {
+            // Saving a document should respect an explicit stop.
+            if (!manual && !this.client?.isRunning()) {
+                return null;
+            }
+            if (this.client?.restartBeforeVerify) {
+                await this.disconnect();
+            }
+            return await this.connect(manual) ? this.client : null;
+        });
+        if (!client || document.isClosed) {
+            return;
+        }
+        const documentItem = client.code2ProtocolConverter.asVersionedTextDocumentIdentifier(document);
 
         this.logger.info("Client: verifying document.", document.uri);
         this.notifyStatusUpdate(ServerStatus.Verifying);
         try {
-            await this.client.sendRequest('custom/verify', { text_document: documentItem });
+            await client.sendRequest('custom/verify', { text_document: documentItem });
+            if (client !== this.client) { return; }
             this.notifyStatusUpdate(ServerStatus.Ready);
 
             this.logger.info("Client: completed verification.", document.uri);
             await this.walkthrough.setVerifiedHeyVL(true);
         } catch (error) {
+            if (client !== this.client) { return; }
             this.logger.error("Client: verification had an error:", document.uri, error);
-            if (!(error instanceof ResponseError)) { throw error; }
-            if (error.code === LSPErrorCodes.RequestCancelled) {
+            if (error instanceof ResponseError && error.code === LSPErrorCodes.RequestCancelled) {
                 return;
             }
             this.notifyStatusUpdate(ServerStatus.Error);
-        }
-    }
-
-    private async copyCommand() {
-        const executable = await this.getExecutable(true);
-        if (executable === null) {
-            void vscode.window.showErrorMessage("No Caesar server available.");
-            return;
-        }
-        const command = '"' + executable.command.replace(/(["'$`\\])/g, '\\$1') + '"';
-        const args = executable.args!.filter(arg => !["--debug"].includes(arg));
-        { // replace lsp by verify
-            const index = args.indexOf('lsp');
-            if (index !== -1) {
-                args[index] = 'verify';
+            if (client.isRunning()) {
+                void this.logger.showErrorMessage(`Caesar verification failed. ${String(error)}`);
             }
         }
-        let line = `${command} ${args.join(" ")}`;
-        let cwd = executable.options && executable.options.cwd;
-        if (cwd !== undefined) {
-            cwd = '"' + cwd.replace(/(["'$`\\])/g, '\\$1') + '"';
-            line = `cd ${cwd}; ${line}`;
-        }
-        await vscode.env.clipboard.writeText(line);
     }
 
     public onStatusUpdate(callback: (status: ServerStatus) => void) {

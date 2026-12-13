@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ConfigurationTarget } from 'vscode';
+import { ConfigurationConstants } from './constants';
 
 const CAESAR_CONFIG_SECTION = 'caesar';
 
@@ -73,3 +74,26 @@ export const InstallerConfig = new ConfigCategory("installer");
 export const GutterInformationViewConfig = ViewConfig.child('gutterIcons');
 export const StatusBarViewConfig = ViewConfig.child('statusBar');
 export const InlineGhostTextViewConfig = ViewConfig.child('inlineGhostText');
+
+/** Verification options shared by the language server and the copied CLI command. */
+export function serverArgs(): string[] {
+    const userArgs = String(ServerConfig.get(ConfigurationConstants.args)).trim();
+    const args = userArgs ? userArgs.split(/\s+/) : [];
+
+    // An explicit timeout in the user's arguments takes precedence.
+    if (!args.some(arg => arg === "--timeout" || arg.startsWith("--timeout="))) {
+        args.push("--timeout", String(ServerConfig.get(ConfigurationConstants.timeout)));
+    }
+    if (ServerConfig.get(ConfigurationConstants.sliceVerify)) {
+        args.push("--slice-verify");
+    }
+    switch (ServerConfig.get(ConfigurationConstants.explainVc)) {
+        case "explain":
+            args.push("--explain-vc");
+            break;
+        case "core":
+            args.push("--explain-core-vc");
+            break;
+    }
+    return args;
+}
