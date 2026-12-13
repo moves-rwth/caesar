@@ -94,63 +94,165 @@ impl Expr {
 
 impl SimplePretty for Expr {
     fn pretty(&self) -> Doc {
+        self.pretty_in(ExprFormat::Explicit)
+    }
+}
+
+/// AST dumps and parser diagnostics keep grouping and casts explicit.
+/// In HeyVL, a surrounding type annotation or the other operand can supply a type.
+#[derive(Clone, Copy)]
+enum ExprFormat<'a> {
+    Explicit,
+    HeyVL(&'a TyCtx),
+    Inferred(&'a TyCtx),
+}
+
+impl Expr {
+    /// Print an expectation in HeyVL syntax.
+    pub fn pretty_heyvl(&self, tcx: &TyCtx) -> Doc {
+        self.pretty_in(ExprFormat::Inferred(tcx))
+    }
+
+    fn pretty_in(&self, format: ExprFormat) -> Doc {
+        use ExprFormat::*;
+        let compact = !matches!(format, Explicit);
+        let (typed, inferred) = match format {
+            Explicit => (Explicit, Explicit),
+            HeyVL(tcx) | Inferred(tcx) => (HeyVL(tcx), Inferred(tcx)),
+        };
+        let print = |expr: &Expr| expr.pretty_in(typed);
+        let operand = |expr: &Expr, style, parent: Option<BinOpKind>| {
+            let doc = expr.pretty_in(style);
+            if expr.needs_parens(style, parent) {
+                parens_group(doc)
+            } else {
+                doc
+            }
+        };
+        // one operand fixes the common type, e.g. cast(Int, 0) - 1
+        let unified = |rhs: &Expr| {
+            if matches!(format, Inferred(_)) && self.ty == Some(TyKind::EUReal) {
+                (inferred, inferred)
+            } else if matches!(rhs.kind, ExprKind::Cast(_))
+                || (rhs.ty == Some(TyKind::EUReal)
+                    && matches!(rhs.kind, ExprKind::Lit(LitKind::Frac(_))))
+            {
+                (typed, inferred)
+            } else {
+                (inferred, typed)
+            }
+        };
         let res = match &self.kind {
             ExprKind::Var(ident) => Doc::as_string(ident.name),
-            ExprKind::Call(ident, args) => {
-                Doc::as_string(ident.name).append(parens_group(pretty_list(args)))
-            }
-            ExprKind::Ite(cond, branch1, branch2) => {
-                Doc::text("ite").append(parens_group(pretty_list([cond, branch1, branch2])))
-            }
-            ExprKind::Binary(bin_op, lhs, rhs) => parens_group(
-                lhs.pretty()
-                    .append(Doc::space())
-                    .append(Doc::text(bin_op.node.as_str()))
-                    .append(Doc::space())
-                    .append(rhs.pretty()),
-            ),
-            ExprKind::Unary(un_op, operand) => match &un_op.node {
-                UnOpKind::Not | UnOpKind::Non => Doc::as_string(un_op.node.as_str())
-                    .append(Doc::space())
-                    .append(parens_group(operand.pretty())),
-                UnOpKind::Embed => Doc::text("?(")
-                    .append(Doc::group(operand.pretty()))
-                    .append(Doc::text(")")),
-                UnOpKind::Iverson => Doc::text("[")
-                    .append(Doc::group(operand.pretty()))
-                    .append(Doc::text("]")),
-                UnOpKind::Parens => parens_group(operand.pretty()),
-            },
-            ExprKind::Cast(operand) => Doc::text("cast").append(parens_group(
-                self.ty
-                    .as_ref()
-                    .unwrap()
-                    .pretty()
-                    .append(Doc::text(", "))
-                    .append(Doc::line_())
-                    .append(operand.pretty()),
+            ExprKind::Call(ident, args) => Doc::as_string(ident.name).append(parens_group(
+                pretty_list(args.iter().map(|arg| arg.pretty_in(inferred))),
             )),
-            ExprKind::Quant(quant_op, quant_vars, ann, expr) => Doc::text(quant_op.node.as_str())
-                .append(Doc::space())
-                .append(pretty_list(quant_vars))
-                .append(ann.pretty())
-                .append(Doc::text(". "))
-                .append(expr.pretty()),
+            ExprKind::Ite(cond, a, b) => {
+                let (left, right) = unified(b);
+                Doc::text("ite").append(parens_group(pretty_list([
+                    print(cond),
+                    a.pretty_in(left),
+                    b.pretty_in(right),
+                ])))
+            }
+            ExprKind::Binary(op, lhs, rhs) => {
+                let (left, right) = match op.node {
+                    BinOpKind::Impl
+                    | BinOpKind::CoImpl
+                    | BinOpKind::Compare
+                    | BinOpKind::CoCompare => (typed, typed),
+                    BinOpKind::Div if self.ty == Some(TyKind::UReal) => (inferred, inferred),
+                    _ => unified(rhs),
+                };
+                let symbol = if compact {
+                    op.node.as_ascii()
+                } else {
+                    op.node.as_str()
+                };
+                let doc = operand(lhs, left, Some(op.node))
+                    .append(if compact { Doc::line() } else { Doc::space() })
+                    .append(symbol)
+                    .append(Doc::space())
+                    .append(operand(rhs, right, Some(op.node)));
+                if compact { doc } else { parens_group(doc) }
+            }
+            ExprKind::Unary(op, expr) => match op.node {
+                UnOpKind::Not | UnOpKind::Non => Doc::text(op.node.as_str())
+                    .append(if compact { "" } else { " " })
+                    .append(operand(expr, typed, None)),
+                UnOpKind::Embed => Doc::text("?(").append(print(expr)).append(")"),
+                UnOpKind::Iverson => Doc::text("[").append(print(expr)).append("]"),
+                UnOpKind::Parens if compact => expr.pretty_in(format),
+                UnOpKind::Parens => parens_group(print(expr)),
+            },
+            ExprKind::Cast(expr) if matches!(format, Inferred(_)) => expr.pretty_in(inferred),
+            ExprKind::Cast(expr) => Doc::text("cast").append(parens_group(pretty_list([
+                self.ty.as_ref().unwrap().pretty(),
+                expr.pretty_in(inferred),
+            ]))),
+            ExprKind::Quant(op, vars, ann, body) => {
+                let vars = pretty_list(vars.iter().map(|var| {
+                    match (typed, var) {
+                        (HeyVL(tcx), QuantVar::Shadow(name)) => Doc::as_string(name.name)
+                            .append(": ")
+                            .append(tcx.var_ty(*name).pretty()),
+                        _ => var.pretty(),
+                    }
+                }));
+                Doc::text(op.node.as_str())
+                    .append(" ")
+                    .append(vars)
+                    .append(ann.pretty())
+                    .append(". ")
+                    .append(print(body))
+            }
             ExprKind::Subst(substs, expr) => {
                 let substs = substs.iter().map(|(var, value)| {
-                    Doc::as_string(var.name)
-                        .append(" -> ")
-                        .append(value.pretty())
+                    Doc::as_string(var.name).append(" -> ").append(print(value))
                 });
-                let substs = Doc::intersperse(substs, Doc::text(",").append(Doc::line()));
-                parens_group(expr.pretty())
+                operand(expr, format, None)
                     .append("[")
-                    .append(substs.nest(4))
+                    .append(pretty_list(substs).nest(4))
                     .append("]")
+            }
+            ExprKind::Lit(LitKind::Infinity) if compact => Doc::text("\\infty"),
+            ExprKind::Lit(LitKind::Frac(value)) if compact => {
+                let doc = Doc::as_string(value.reduced());
+                if matches!(format, HeyVL(_)) && self.ty == Some(TyKind::EUReal) {
+                    Doc::text("cast(EUReal, ").append(doc).append(")")
+                } else {
+                    doc
+                }
             }
             ExprKind::Lit(lit) => lit.pretty(),
         };
-        Doc::group(res)
+        res.group()
+    }
+
+    fn needs_parens(&self, format: ExprFormat, parent: Option<BinOpKind>) -> bool {
+        if matches!(format, ExprFormat::Explicit) {
+            return parent.is_none();
+        }
+        match &self.kind {
+            ExprKind::Cast(inner) if matches!(format, ExprFormat::Inferred(_)) => {
+                inner.needs_parens(format, parent)
+            }
+            ExprKind::Quant(..) => true,
+            ExprKind::Binary(op, ..) => parent.is_none_or(|outer| op.node.needs_parens_in(outer)),
+            // fractions are parsed as divisions
+            ExprKind::Lit(LitKind::Frac(value)) => {
+                !value.is_integer()
+                    && parent.is_none_or(|outer| BinOpKind::Div.needs_parens_in(outer))
+            }
+            ExprKind::Unary(op, inner) if op.node == UnOpKind::Parens => {
+                inner.needs_parens(format, parent)
+            }
+            ExprKind::Unary(op, _) => {
+                parent.is_none()
+                    && matches!(op.node, UnOpKind::Not | UnOpKind::Non | UnOpKind::Embed)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -199,6 +301,35 @@ pub enum BinOpKind {
 }
 
 impl BinOpKind {
+    pub fn is_associative(self) -> bool {
+        use BinOpKind::*;
+        matches!(self, Add | Mul | And | Or | Inf | Sup)
+    }
+
+    fn as_ascii(self) -> &'static str {
+        match self {
+            Self::Inf => "\\cap",
+            Self::Sup => "\\cup",
+            Self::Impl => "==>",
+            Self::CoImpl => "<==",
+            _ => self.as_str(),
+        }
+    }
+
+    fn needs_parens_in(self, outer: Self) -> bool {
+        use BinOpKind::*;
+        // omit parentheses only when both grammars agree on the grouping
+        match (self, outer) {
+            _ if self == outer && self.is_associative() => false,
+            (Mul | Div | Mod, _) => matches!(outer, Mul | Div | Mod),
+            (Add | Sub, _) => matches!(outer, Mul | Div | Mod | Add | Sub),
+            (Inf | Sup, Eq | Ne | Lt | Le | Gt | Ge | And | Or)
+            | (Eq | Ne | Lt | Le | Gt | Ge, And | Or)
+            | (And, Or) => false,
+            _ => true,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Add => "+",
@@ -366,7 +497,7 @@ impl Trigger {
 
 impl SimplePretty for Trigger {
     fn pretty(&self) -> Doc {
-        pretty_list(self.terms.iter())
+        pretty_list(self.terms.iter().map(SimplePretty::pretty))
     }
 }
 

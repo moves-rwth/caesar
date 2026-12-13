@@ -83,6 +83,11 @@ impl VisitorMut for ConstFold {
             }
             ExprKind::Unary(op, expr) => {
                 match op.node {
+                    UnOpKind::Not | UnOpKind::Non if *ty == TyKind::Bool => {
+                        if let ExprKind::Lit(LitKind::Bool(value)) = expr.kind {
+                            *e = builder.bool_lit(!value);
+                        }
+                    }
                     UnOpKind::Not => {
                         if is_zero_lit(expr) {
                             *e = builder.top_lit(ty);
@@ -103,9 +108,9 @@ impl VisitorMut for ConstFold {
                         }
                     }
                     UnOpKind::Iverson => {
-                        if is_zero_lit(expr) {
+                        if is_bot_lit(expr) {
                             *e = builder.zero_lit(ty);
-                        } else if is_one_lit(expr) {
+                        } else if is_top_lit(expr) {
                             *e = builder.one_lit(ty);
                         }
                     }

@@ -34,16 +34,8 @@ pub fn pretty_block(stmts: Doc) -> Doc {
 }
 
 /// Render a list, separated by commas.
-pub fn pretty_list<I>(iter: I) -> Doc
-where
-    I: IntoIterator,
-    I::Item: SimplePretty,
-{
-    Doc::intersperse(
-        iter.into_iter().map(|arg| arg.pretty()),
-        Doc::text(",").append(Doc::line()),
-    )
-    .group()
+pub fn pretty_list(docs: impl IntoIterator<Item = Doc>) -> Doc {
+    Doc::intersperse(docs, Doc::text(",").append(Doc::line())).group()
 }
 
 /// Render a document to a String.

@@ -316,7 +316,7 @@ fn check_expr_mismatch(new_expr: &Expr, old_expr: &Expr) -> Result<(), SubexprMi
                 return Err(mismatch());
             }
 
-            if is_associative_binop(new_op.node) {
+            if new_op.node.is_associative() {
                 let mut new_terms = Vec::new();
                 let mut old_terms = Vec::new();
                 collect_associative_terms(new_expr, new_op.node, &mut new_terms);
@@ -417,7 +417,7 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
             write_expr_fingerprint(rhs, out);
             out.push(')');
         }
-        ExprKind::Binary(op, _, _) if is_associative_binop(op.node) => {
+        ExprKind::Binary(op, _, _) if op.node.is_associative() => {
             let _ = write!(out, "assoc({:?})[", op.node);
             let mut terms = Vec::new();
             collect_associative_terms(expr, op.node, &mut terms);
@@ -494,18 +494,6 @@ fn collect_associative_terms<'a>(expr: &'a Expr, op: BinOpKind, out: &mut Vec<&'
         }
         _ => out.push(expr),
     }
-}
-
-fn is_associative_binop(op: BinOpKind) -> bool {
-    matches!(
-        op,
-        BinOpKind::Add
-            | BinOpKind::Mul
-            | BinOpKind::And
-            | BinOpKind::Or
-            | BinOpKind::Inf
-            | BinOpKind::Sup
-    )
 }
 
 fn quant_vars_compatible(new_vars: &[QuantVar], old_vars: &[QuantVar]) -> bool {

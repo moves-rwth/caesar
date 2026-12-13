@@ -44,7 +44,7 @@ impl<'tcx> Vcgen<'tcx> {
             let prev_block_span = explanation.set_block_span(Some(block.span));
             // Zero-width spans have no closing brace to explain.
             if let Some(closing_brace) = block.span.last_byte() {
-                explanation.add_expr(closing_brace, post.clone(), true);
+                explanation.add_expr(self.tcx, closing_brace, post.clone(), true);
             }
             prev_block_span
         } else {
@@ -203,7 +203,7 @@ impl<'tcx> Vcgen<'tcx> {
         };
 
         if let Some(ref mut explanation) = self.explanation {
-            explanation.add_expr(stmt.span, res.clone(), false);
+            explanation.add_expr(self.tcx, stmt.span, res.clone(), false);
         }
 
         Ok(res)

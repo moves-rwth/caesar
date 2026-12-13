@@ -15,12 +15,12 @@ use super::{
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Files, Ident, ProcDecl,
-        Span, Spanned, Stmt, StmtKind, Symbol, TyKind, util::remove_casts, visit::VisitorMut,
+        Span, Spanned, Stmt, StmtKind, Symbol, TyKind, visit::VisitorMut,
     },
     driver::error::CaesarError,
     intrinsic::annotations::{AnnotationKind, Calculus},
     opt::{constfold::ConstFold, unfolder::Unfolder},
-    pretty::SimplePretty,
+    pretty::Doc,
     proof_rules::{
         self, EncodingEnvironment, InvariantAnnotation, UnrollAnnotation, encode_unroll,
         get_proc_calculus, hey_const, infer_fixpoint_kind, negations::DirectionTracker,
@@ -31,13 +31,13 @@ use crate::{
     tyctx::TyCtx,
 };
 
-/// Maintains a list of [`Expr`]s for successive simplification steps.
+/// Stores the formatted expressions for successive simplification steps.
 #[derive(Debug)]
 pub struct ExprExplanation {
     pub span: Span,
     pub is_block_itself: bool,
     pub block: Option<Span>,
-    steps: Vec<Result<Expr, ExpressionTooLarge>>,
+    steps: Vec<Result<Doc, ExpressionTooLarge>>,
 }
 
 #[derive(Clone, Copy, Debug, thiserror::Error)]
@@ -94,10 +94,9 @@ impl ExprExplanation {
             .iter()
             .map(|step| {
                 const MAX_TEXT_LEN: usize = 16 * 1024;
-                let expr = step.as_ref().map_err(|&err| err)?;
-                let pretty = remove_casts(expr).pretty();
-                let one_line = format!("{}", pretty::Doc::pretty(&pretty, usize::MAX));
-                let hover = format!("{}", pretty::Doc::pretty(&pretty, 80));
+                let pretty = step.as_ref().map_err(|&err| err)?;
+                let one_line = format!("{}", pretty.pretty(usize::MAX));
+                let hover = format!("{}", pretty.pretty(80));
                 if one_line.len().max(hover.len()) > MAX_TEXT_LEN {
                     return Err(ExpressionTooLarge);
                 }
@@ -138,16 +137,18 @@ impl VcExplanation {
 
     /// Adds an explanation step.
     /// Steps for the same span must be added consecutively.
-    pub fn add_expr(&mut self, span: Span, expr: Expr, is_block_itself: bool) {
-        self.add_step(span, displayable_expr(expr), is_block_itself);
+    pub fn add_expr(&mut self, tcx: &TyCtx, span: Span, expr: Expr, is_block_itself: bool) {
+        self.add_step(tcx, span, displayable_expr(expr), is_block_itself);
     }
 
     fn add_step(
         &mut self,
+        tcx: &TyCtx,
         span: Span,
         step: Result<Expr, ExpressionTooLarge>,
         is_block_itself: bool,
     ) {
+        let step = step.map(|expr| expr.pretty_heyvl(tcx));
         if let Some(last) = self.exprs.last_mut()
             && last.span == span
         {
@@ -188,7 +189,7 @@ pub(super) fn explain_subst(
 ) -> Result<(), CaesarError> {
     if let Some(explanation) = &mut vcgen.explanation {
         let original = displayable_expr(expr.clone());
-        explanation.add_step(span, original.clone(), false);
+        explanation.add_step(vcgen.tcx, span, original.clone(), false);
 
         // skip eager substitution if the original is too large to display.
         // the unfolder can still simplify it below.
@@ -202,7 +203,7 @@ pub(super) fn explain_subst(
         if let Ok(substituted) = &substituted {
             *expr = substituted.clone();
         }
-        explanation.add_step(span, substituted, false);
+        explanation.add_step(vcgen.tcx, span, substituted, false);
 
         // almost done!
         // - run the unfolder for SMT-based simplifications
