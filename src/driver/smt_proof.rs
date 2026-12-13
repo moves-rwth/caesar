@@ -41,10 +41,10 @@ use crate::smt::pretty_model::PrettyModelDetail;
 use crate::smt::{DepConfig, SmtCtx};
 use crate::tyctx::TyCtx;
 use crate::{
-    ast::{DeclKind, DeclKindName, Diagnostic, Label, Span, VarKind},
+    ast::{DeclKind, DeclKindName, Diagnostic, Files, Ident, Label, Span, VarKind},
     pretty::Doc,
-    resource_limits::LimitsRef,
-    servers::Server,
+    resource_limits::{LimitError, LimitsRef},
+    servers::{Server, VerifyStatus},
     slicing::{
         model::SliceModel,
         solver::{SliceMinimality, SliceSolveOptions, SliceSolver, UnknownHandling},
@@ -137,6 +137,95 @@ pub fn set_global_z3_params(command: &VerifyCommand, limits_ref: &LimitsRef) {
     }
 }
 
+/// A generated side condition is a premise of the rule supplying the bound.
+/// The bound can support either a proof or a refutation of the procedure.
+pub enum VerificationGoal {
+    Procedure {
+        soundness: ProcSoundness,
+        unproved: Vec<Ident>,
+    },
+    SideCondition(Ident),
+    Entailment,
+}
+
+/// Keep the outcome of the VC check separate from what it establishes about the source.
+pub struct VerificationResult {
+    goal: VerificationGoal,
+    vc: ProveResult,
+}
+
+impl VerificationResult {
+    /// Status of the source procedure, including checks that share its span.
+    pub fn status(&self) -> VerifyStatus {
+        use VerificationGoal::*;
+        use VerifyStatus::*;
+        match (&self.goal, &self.vc) {
+            (_, ProveResult::Unknown(_)) => Unknown,
+            // a failed premise alone says nothing about the source specification
+            (SideCondition(_), ProveResult::Counterexample) => Unknown,
+            (Procedure { soundness, .. }, ProveResult::Proof) if !soundness.sound_proofs() => {
+                Failed
+            }
+            (Procedure { soundness, .. }, ProveResult::Counterexample)
+                if !soundness.sound_refutations() =>
+            {
+                Failed
+            }
+            (Procedure { unproved, .. }, _) if !unproved.is_empty() => Unknown,
+            (_, ProveResult::Proof) => Verified,
+            (_, ProveResult::Counterexample) => Refuted,
+        }
+    }
+
+    pub fn side_condition_name(&self) -> Option<Ident> {
+        match self.goal {
+            VerificationGoal::SideCondition(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn verified(&self) -> bool {
+        self.status() == VerifyStatus::Verified
+    }
+
+    pub fn conditional_proof(&self) -> bool {
+        matches!(self.vc, ProveResult::Proof) && self.status() == VerifyStatus::Unknown
+    }
+}
+
+impl std::fmt::Display for VerificationResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.vc {
+            ProveResult::Proof if self.verified() => f.write_str("Verified"),
+            ProveResult::Proof if self.conditional_proof() => {
+                f.write_str("Verification incomplete")
+            }
+            ProveResult::Proof => f.write_str("Unsound verification"),
+            ProveResult::Counterexample if self.status() == VerifyStatus::Refuted => {
+                f.write_str("Counter-example to property found")
+            }
+            ProveResult::Counterexample if self.side_condition_name().is_some() => {
+                f.write_str("Counter-example to side condition found")
+            }
+            ProveResult::Counterexample => f.write_str("Counter-example to verification found"),
+            ProveResult::Unknown(reason) => {
+                write!(f, "Unknown result: SMT solver returned {reason}")
+            }
+        }?;
+        if let VerificationGoal::Procedure { unproved, .. } = &self.goal
+            && !unproved.is_empty()
+        {
+            let plural = if unproved.len() == 1 { "" } else { "s" };
+            write!(
+                f,
+                ". Unproved side condition{plural}: {}",
+                unproved.iter().join(", ")
+            )?;
+        }
+        Ok(())
+    }
+}
+
 /// Run the SMT prove task: translate to Z3, run the solver, notify the server,
 /// and return the result.
 #[allow(clippy::too_many_arguments)]
@@ -149,8 +238,8 @@ pub fn run_smt_prove_task(
     server: &mut dyn Server,
     slice_vars: SliceStmts,
     vc_is_valid: BoolVcProveTask,
-    proc_soundness: &ProcSoundness,
-) -> Result<ProveResult, CaesarError> {
+    goal: VerificationGoal,
+) -> Result<VerificationResult, CaesarError> {
     let ctx = Context::new(&z3::Config::default());
     let function_encoder = mk_function_encoder(tcx, depgraph, options)?;
     let dep_config = DepConfig::Set(vc_is_valid.get_dependencies());
@@ -166,14 +255,26 @@ pub fn run_smt_prove_task(
         tracing::info!("Z3 tracing output will be written to `z3.log`.");
     }
 
-    let mut result =
-        vc_is_valid.run_solver(options, limits_ref, name, &mut translate, &slice_vars)?;
+    let result =
+        vc_is_valid.run_solver(options, limits_ref, name, &mut translate, &slice_vars, goal)?;
+    if let VerificationGoal::Procedure { soundness, .. } = &result.verdict.goal
+        && matches!(result.verdict.vc, ProveResult::Proof)
+        && !soundness.sound_proofs()
+    {
+        server.add_diagnostic(soundness.unsound_diagnostic(name.span()))?;
+    }
 
     server
-        .handle_vc_check_result(name, &mut result, &mut translate, proc_soundness)
+        .handle_vc_check_result(name, &result, &mut translate)
         .map_err(CaesarError::ServerError)?;
 
-    Ok(result.prove_result)
+    match result.verdict.vc {
+        ProveResult::Unknown(ReasonUnknown::Interrupted) => {
+            Err(limits_ref.interrupted_error().into())
+        }
+        ProveResult::Unknown(ReasonUnknown::Timeout) => Err(LimitError::Timeout.into()),
+        _ => Ok(result.verdict),
+    }
 }
 
 /// Create the function encoder based on the given command's options.
@@ -322,6 +423,7 @@ impl<'ctx> SmtVcProveTask<'ctx> {
         name: &SourceUnitName,
         translate: &mut TranslateExprs<'smt, 'ctx>,
         slice_vars: &SliceStmts,
+        goal: VerificationGoal,
     ) -> Result<SmtVcProveResult<'ctx>, CaesarError> {
         let span = info_span!("SAT check");
         let _entered = span.enter();
@@ -355,9 +457,12 @@ impl<'ctx> SmtVcProveTask<'ctx> {
 
         if options.debug_options.no_verify {
             return Ok(SmtVcProveResult {
-                prove_result: ProveResult::Unknown(ReasonUnknown::Other(
-                    "verification skipped".to_owned(),
-                )),
+                verdict: VerificationResult {
+                    goal,
+                    vc: ProveResult::Unknown(ReasonUnknown::Other(
+                        "verification skipped".to_owned(),
+                    )),
+                },
                 model: None,
                 slice_model: None,
                 quant_vc: self.quant_vc,
@@ -452,7 +557,7 @@ impl<'ctx> SmtVcProveTask<'ctx> {
         }
 
         Ok(SmtVcProveResult {
-            prove_result: result,
+            verdict: VerificationResult { goal, vc: result },
             model,
             slice_model,
             quant_vc: self.quant_vc,
@@ -515,102 +620,61 @@ fn write_smtlib(
 
 /// The result of an SMT solver call for a [`SmtVcProveTask`].
 pub struct SmtVcProveResult<'ctx> {
-    pub prove_result: ProveResult,
+    pub verdict: VerificationResult,
     model: Option<InstrumentedModel<'ctx>>,
     slice_model: Option<SliceModel>,
     quant_vc: QuantVcProveTask,
 }
 
 impl<'ctx> SmtVcProveResult<'ctx> {
+    /// A refutation can be reported even if there is no model to display.
+    fn counterexample(&self) -> Option<(&InstrumentedModel<'ctx>, &SliceModel)> {
+        self.model.as_ref().zip(self.slice_model.as_ref())
+    }
+
     fn render_doc(doc: Doc) -> String {
         let mut w = Vec::new();
         doc.render(120, &mut w).unwrap();
         String::from_utf8(w).unwrap()
     }
 
-    fn result_text(&self, proc_soundness: &ProcSoundness) -> String {
-        match &self.prove_result {
-            ProveResult::Proof => {
-                if proc_soundness.sound_proofs {
-                    "Verified".to_string()
-                } else {
-                    "Unsound verification".to_string()
-                }
-            }
-            ProveResult::Counterexample => {
-                if proc_soundness.sound_refutations {
-                    "Counter-example to property found".to_string()
-                } else {
-                    "Counter-example to verification found".to_string()
-                }
-            }
-            ProveResult::Unknown(reason) => format!("Unknown result: SMT solver returned {reason}"),
-        }
-    }
-
-    /// Print the result of the query to stdout.
-    pub fn print_prove_result<'smt>(
-        &mut self,
-        server: &mut dyn Server,
+    /// Render a VC check and its optional slice or counterexample.
+    pub fn pretty_result<'smt>(
+        &self,
+        files: &Files,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        name: &SourceUnitName,
-        proc_soundness: &ProcSoundness,
-    ) -> Result<(), CaesarError> {
-        let files_handle = server.get_files_internal();
-        let files = files_handle.lock().unwrap();
-        let result_text = format!("{}: {}", name, self.result_text(proc_soundness));
-        match &mut self.prove_result {
-            ProveResult::Proof => {
-                println!("{}", result_text);
-                if let Some(slice_model) = &self.slice_model {
-                    let doc = pretty_slice(&files, slice_model);
-                    if let Some(doc) = doc {
-                        println!("    {}", Self::render_doc(doc.nest(4).append(Doc::line_())));
-                    }
-                }
-            }
-            ProveResult::Counterexample => {
-                let model = self.model.as_ref().unwrap();
-                println!("{}", result_text);
-                let doc = pretty_model(
-                    &files,
-                    self.slice_model.as_ref().unwrap(),
+    ) -> Doc {
+        let details = match self.verdict.vc {
+            ProveResult::Counterexample => self.counterexample().map(|(model, slice)| {
+                pretty_model(
+                    files,
+                    slice,
                     &self.quant_vc,
                     translate,
                     model,
                     PrettyModelDetail::Full,
                 )
-                .append(Doc::line_());
-                println!("    {}", Self::render_doc(doc.nest(4)));
-            }
-            ProveResult::Unknown(_) => {
-                println!("{}", result_text);
-                if let Some(slice_model) = &self.slice_model {
-                    let doc = pretty_slice(&files, slice_model);
-                    if let Some(doc) = doc {
-                        println!("    {}", Self::render_doc(doc.nest(4)));
-                    }
-                }
-            }
+            }),
+            ProveResult::Proof | ProveResult::Unknown(_) => self
+                .slice_model
+                .as_ref()
+                .and_then(|slice| pretty_slice(files, slice)),
+        };
+        let verdict = Doc::as_string(&self.verdict);
+        match details {
+            Some(details) => verdict.append(Doc::hardline().append(details).nest(4)),
+            None => verdict,
         }
-        drop(files);
-
-        if let Some(diag) = proc_soundness.soundness_diagnostic(name.span(), &self.prove_result) {
-            server.add_diagnostic(diag)?;
-        }
-
-        Ok(())
     }
 
     /// Emit diagnostics for this check result.
     ///
     /// The provided span is for the location to attach the counterexample to.
     pub fn emit_diagnostics<'smt>(
-        &mut self,
+        &self,
         span: Span,
         server: &mut dyn Server,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), CaesarError> {
         // TODO: batch all those messages
 
@@ -620,14 +684,22 @@ impl<'ctx> SmtVcProveResult<'ctx> {
             }
         }
 
-        match &mut self.prove_result {
+        match &self.verdict.vc {
             ProveResult::Proof => {
-                if let Some(diag) = proc_soundness.soundness_diagnostic(span, &self.prove_result) {
-                    server.add_diagnostic(diag)?;
+                if self.verdict.conditional_proof() {
+                    server.add_diagnostic(
+                        Diagnostic::new(ReportKind::Warning, span)
+                            .with_message(self.verdict.to_string()),
+                    )?;
                 }
             }
             ProveResult::Counterexample => {
-                let model = self.model.as_ref().unwrap();
+                let Some((model, slice)) = self.counterexample() else {
+                    return server.add_diagnostic(
+                        Diagnostic::new(ReportKind::Error, span)
+                            .with_message(self.verdict.to_string()),
+                    );
+                };
 
                 // access values before the rest of model printing so that
                 // unaccessed variables do not include the locals
@@ -658,7 +730,7 @@ impl<'ctx> SmtVcProveResult<'ctx> {
                 let files = files_handle.lock().unwrap();
                 let doc = pretty_model(
                     &files,
-                    self.slice_model.as_ref().unwrap(),
+                    slice,
                     &self.quant_vc,
                     translate,
                     model,
@@ -668,7 +740,7 @@ impl<'ctx> SmtVcProveResult<'ctx> {
 
                 let diagnostic = Diagnostic::new(ReportKind::Error, span)
                     .with_message(Self::render_doc(
-                        Doc::text(self.result_text(proc_soundness))
+                        Doc::text(self.verdict.to_string())
                             .append(Doc::line_().append(Doc::line_()))
                             .append(doc),
                     ))
@@ -684,7 +756,7 @@ impl<'ctx> SmtVcProveResult<'ctx> {
                 };
                 server.add_diagnostic(
                     Diagnostic::new(ReportKind::Error, span)
-                        .with_message(self.result_text(proc_soundness))
+                        .with_message(self.verdict.to_string())
                         .with_note(note),
                 )?;
             }

@@ -865,17 +865,9 @@ fn test_past_rejects_infinite_loop() {
                 }}
             "#
         );
-        let (result, mut server) = verify_test(&source);
-        assert!(!result.unwrap(), "{source}");
-        let diagnostics = std::mem::take(&mut server.diagnostics);
-        let files = server.files.lock().unwrap();
-        let diagnostics = diagnostics
-            .into_iter()
-            .map(|diagnostic| diagnostic.into_string(&files))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let diagnostics = assert_counterexample(&source);
         assert!(
-            diagnostics.contains("Counter-example to property found"),
+            !diagnostics.contains("Counter-example to property"),
             "{diagnostics}"
         );
     }
@@ -1465,7 +1457,7 @@ fn test_ast_sublevel_reports_incompatible_calculi() {
             "{calculus} proc main() -> () pre 1 post 1 {{ @ast_sublevel(true, 0, 0, r, 1, 0) while false {{}} }}"
         );
         let (result, server) = verify_test(&source);
-        assert!(result.unwrap());
+        assert!(!result.unwrap());
         assert!(
             diagnostic_text(server).contains("Unsound verification"),
             "{source}"

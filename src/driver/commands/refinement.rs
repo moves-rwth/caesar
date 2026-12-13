@@ -2,7 +2,6 @@ use std::{ops::DerefMut, process::ExitCode, sync::Arc, time::Instant};
 
 use ariadne::ReportKind;
 use indexmap::IndexMap;
-use z3rro::{prover::ProveResult, util::ReasonUnknown};
 
 use crate::{
     ast::{Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl, Span, TyKind},
@@ -12,10 +11,9 @@ use crate::{
         error::{CaesarError, finalize_caesar_result},
         front::parse_and_tycheck,
         quant_proof::{QuantVcProveTask, lower_quant_prove_task},
-        smt_proof::run_smt_prove_task,
+        smt_proof::{VerificationGoal, run_smt_prove_task},
     },
-    proof_rules::calculus::ProcSoundness,
-    resource_limits::{LimitError, LimitsRef},
+    resource_limits::LimitsRef,
     servers::SharedServer,
 };
 
@@ -59,26 +57,32 @@ async fn verify_entailment(
 
     // Desugar encodings from source units. They might generate new source
     // units (for side conditions).
-    let new_source_units = module.apply_encodings(&mut tcx, server)?;
-    if !new_source_units.is_empty() {
-        let first_generated_span = new_source_units[0].enter_mut().diagnostic_span();
-        server.add_diagnostic(
-            Diagnostic::new(ariadne::ReportKind::Error, first_generated_span).with_label(
-                Label::new(first_generated_span).with_message(
+    let mut module = module.apply_encodings(&mut tcx, server)?;
+    if let Some(first) = module
+        .items
+        .iter()
+        .flat_map(|item| &item.obligations)
+        .next()
+    {
+        let first_generated_span = first.diagnostic_span();
+        return Err(
+            Diagnostic::new(ariadne::ReportKind::Error, first_generated_span)
+                .with_label(Label::new(first_generated_span).with_message(
                     "When checking entailment, generated extra procs are not supported",
-                ),
-            ),
-        )?;
+                ))
+                .into(),
+        );
     }
 
     // generate dependency graph
     let mut depgraph = module.generate_depgraph(&options.opt_options.function_encoding)?;
 
     let mut procedures = module.items.into_iter().filter_map(|item| {
-        let proc = item.proc_with_body()?.clone();
-        Some((item, proc))
+        let proc = item.source.proc_with_body()?.clone();
+        Some((item.source, proc))
     });
 
+    let mut verified = true;
     while let Some((first, first_proc)) = procedures.next() {
         let first_name = first.name().clone();
         let (second, second_proc) = procedures.next().ok_or_else(|| {
@@ -123,7 +127,7 @@ async fn verify_entailment(
 
         // Running the SMT prove task: translating to Z3, running the solver.
         let slice_vars = first_slice_stmts.extend(second_slice_stmts);
-        let result = run_smt_prove_task(
+        verified &= run_smt_prove_task(
             options,
             &limits_ref,
             &tcx,
@@ -132,20 +136,12 @@ async fn verify_entailment(
             server,
             slice_vars,
             vc_is_valid,
-            &ProcSoundness::default(),
-        )?;
-
-        // Handle reasons to stop the verifier.
-        match result {
-            ProveResult::Unknown(ReasonUnknown::Interrupted) => {
-                return Err(limits_ref.interrupted_error().into());
-            }
-            ProveResult::Unknown(ReasonUnknown::Timeout) => return Err(LimitError::Timeout.into()),
-            _ => {}
-        }
+            VerificationGoal::Entailment,
+        )?
+        .verified();
     }
 
-    Ok(true)
+    Ok(verified)
 }
 
 /// A mapping from one coproc's parameters to another proc's parameters.

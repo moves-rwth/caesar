@@ -36,7 +36,7 @@ use crate::{
     procs::monotonicity::MonotonicityVisitor,
     proof_rules::{
         EncodingVisitor,
-        calculus::{CalculusVisitor, find_recursive_procs},
+        calculus::{CalculusVisitor, ProcSoundness, find_recursive_procs, get_soundness_map},
         init_encodings,
     },
     resource_limits::LimitsRef,
@@ -206,25 +206,27 @@ impl Module {
         Ok(())
     }
 
-    /// Apply encodings to each source unit. Returns a reference to newly
-    /// generated source units, if there were any.
-    ///
-    /// This might generate new source units, which will be added to this
-    /// module and registered with the server.
+    /// Keep each procedure together with the premises of its loop summaries.
     pub fn apply_encodings(
-        &mut self,
+        mut self,
         tcx: &mut TyCtx,
         server: &mut dyn Server,
-    ) -> Result<&mut [Item<SourceUnit>], CaesarError> {
-        let mut new_units = vec![];
-        for source_unit in &mut self.items {
-            let unit_extras = source_unit.enter_mut().apply_encodings(tcx, server)?;
-            new_units.extend(unit_extras);
+    ) -> Result<EncodedModule, CaesarError> {
+        let mut soundness_map = get_soundness_map(&mut self, tcx);
+        let mut items = Vec::with_capacity(self.items.len());
+        for mut source in self.items {
+            let soundness = soundness_map.remove(source.name());
+            let mut obligations = source.enter_mut().apply_encodings(tcx, server)?;
+            for check in &mut obligations {
+                server.register_source_unit(check)?;
+            }
+            items.push(EncodedUnit {
+                source,
+                obligations,
+                soundness,
+            });
         }
-        for source_unit in &mut new_units {
-            server.register_source_unit(source_unit)?;
-        }
-        Ok(self.extend(new_units))
+        Ok(EncodedModule { items })
     }
 
     /// Explain high-level verification conditions.
@@ -258,7 +260,21 @@ impl Module {
         }
         Ok(())
     }
+}
 
+/// A source unit after loop encoding.
+/// Only procedures with bodies and raw blocks have a verification goal.
+pub struct EncodedUnit {
+    pub source: Item<SourceUnit>,
+    pub obligations: Vec<Item<SourceUnit>>,
+    pub soundness: Option<ProcSoundness>,
+}
+
+pub struct EncodedModule {
+    pub items: Vec<EncodedUnit>,
+}
+
+impl EncodedModule {
     /// Generate a dependency graph for this module. This is used to determine
     /// which declarations are needed for the SMT translation later.
     ///
@@ -269,24 +285,25 @@ impl Module {
         opt_options: &FunctionEncodingOption,
     ) -> Result<DepGraph, CaesarError> {
         let mut depgraph = DepGraph::new(opt_options.axiom_instantiation());
-        for source_unit in &mut self.items {
-            source_unit.enter_mut().populate_depgraph(&mut depgraph)?;
+        for item in &mut self.items {
+            item.source.enter_mut().populate_depgraph(&mut depgraph)?;
+            for obligation in &mut item.obligations {
+                obligation.enter_mut().populate_depgraph(&mut depgraph)?;
+            }
         }
         Ok(depgraph)
     }
 }
 
-impl Display for Module {
-    fn fmt(&self, f: &mut Formatter) -> Result<(), std::fmt::Error> {
-        writeln!(
-            f,
-            "{}",
-            self.items
-                .iter()
-                .map(|item| item.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        )
+impl Display for EncodedModule {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        for item in &self.items {
+            writeln!(f, "{}", item.source)?;
+        }
+        for obligation in self.items.iter().flat_map(|item| &item.obligations) {
+            writeln!(f, "{obligation}")?;
+        }
+        Ok(())
     }
 }
 

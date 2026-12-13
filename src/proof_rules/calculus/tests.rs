@@ -13,7 +13,7 @@ fn diagnostics_text(server: &mut TestServer) -> String {
 
 #[test]
 fn test_optional_terminator_inference_soundness() {
-    // Each program verifies; the inferred approximation determines whether its proof is sound.
+    // each VC is valid, but the approximation determines whether it proves the claim
     for (calculus, direction, terminator, bound, expect_unsound) in [
         ("@wp", "coproc", None, "0", true),
         ("@wlp", "proc", None, "1", true),
@@ -32,7 +32,7 @@ fn test_optional_terminator_inference_soundness() {
                 "{calculus} {direction} main() -> () pre {bound} post 0 {{ {rule} while true {{}} }}"
             );
             let (result, mut server) = verify_test(&source);
-            assert!(result.unwrap(), "{source}");
+            assert_eq!(result.unwrap(), !expect_unsound, "{source}");
             let diagnostics = diagnostics_text(&mut server);
             assert_eq!(
                 diagnostics.contains("Unsound verification"),
@@ -53,7 +53,7 @@ fn test_induction_refutations_follow_the_calculus() {
         let source = format!("{proc} p() -> () pre {f} post {f} {{ {rule} while false {{}} }}");
         let (result, mut server) = verify_test(&source);
         let diagnostics = diagnostics_text(&mut server);
-        assert!(result.unwrap(), "{source}\n{diagnostics}");
+        assert!(!result.unwrap(), "{source}\n{diagnostics}");
         assert!(diagnostics.contains("Unsound verification"));
         assert!(diagnostics.contains(approximation));
     }
@@ -63,18 +63,10 @@ fn test_induction_refutations_follow_the_calculus() {
 fn test_ast_is_only_sound_for_lower_bounds() {
     for (direction, expect_unsound) in [("proc", false), ("coproc", true)] {
         let source = format!(
-            r#"
-                @wp {direction} main() -> ()
-                    pre 1
-                    post 1
-                {{
-                    @ast(true, 0, v, 1, 1)
-                    while false {{}}
-                }}
-            "#
+            "@wp {direction} main() -> () pre 1 post 1 {{ @ast(true, 0, v, 1, 1) while false {{}} }}"
         );
         let (result, mut server) = verify_test(&source);
-        assert!(result.unwrap(), "{source}");
+        assert_eq!(result.unwrap(), !expect_unsound, "{source}");
         let diagnostics = diagnostics_text(&mut server);
         assert_eq!(
             diagnostics.contains("Unsound verification"),
@@ -85,6 +77,31 @@ fn test_ast_is_only_sound_for_lower_bounds() {
             assert!(diagnostics.contains("under-approximated"), "{diagnostics}");
         }
     }
+}
+
+#[test]
+fn test_failed_progress_blocks_proofs_and_refutations() {
+    for (proc, pre) in [("proc", 1), ("coproc", 0)] {
+        let source = format!(
+            "@wp {proc} p() -> () pre {pre} post 1 {{ @ast(true, 1, v, 1, 1) while true {{}} }}"
+        );
+        let (result, mut server) = verify_test(&source);
+        assert!(!result.unwrap());
+        let diagnostics = diagnostics_text(&mut server);
+        assert!(diagnostics.contains("Counter-example to side condition"));
+        assert!(!diagnostics.contains("Counter-example to property"));
+        assert!(!diagnostics.contains("Unsound verification"));
+        assert_eq!(
+            diagnostics
+                .contains("Verification incomplete. Unproved side condition: p_progress_condition"),
+            proc == "proc",
+            "{diagnostics}"
+        );
+    }
+
+    let (_, mut server) =
+        verify_test("@wp coproc p() -> () pre 0 post 1 { @ast(true, 0, v, 1, 1) while false {} }");
+    assert!(diagnostics_text(&mut server).contains("Counter-example to property"));
 }
 
 #[test]
@@ -102,7 +119,7 @@ fn test_nested_ast_is_not_an_exact_loop_body() {
         }
     "#;
     let (result, mut server) = verify_test(source);
-    assert!(result.unwrap());
+    assert!(!result.unwrap());
     let diagnostics = diagnostics_text(&mut server);
     assert!(
         diagnostics.contains("Unsound verification"),

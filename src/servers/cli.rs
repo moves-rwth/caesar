@@ -16,7 +16,7 @@ use crate::{
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
-    proof_rules::calculus::ProcSoundness,
+    pretty::Doc,
     smt::translate_exprs::TranslateExprs,
     vc::explain::VcExplanation,
 };
@@ -27,6 +27,7 @@ pub struct CliServer {
     werr: bool,
     files: Arc<Mutex<Files>>,
     has_emitted_errors: bool,
+    side_conditions: String,
 }
 
 impl CliServer {
@@ -35,6 +36,7 @@ impl CliServer {
             werr: input_options.werr,
             files: Default::default(),
             has_emitted_errors: false,
+            side_conditions: String::new(),
         }
     }
 
@@ -111,12 +113,36 @@ impl Server for CliServer {
     fn handle_vc_check_result<'smt, 'ctx>(
         &mut self,
         name: &SourceUnitName,
-        result: &mut SmtVcProveResult<'ctx>,
+        result: &SmtVcProveResult<'ctx>,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), ServerError> {
-        result.print_prove_result(self, translate, name, proc_soundness)?;
+        let doc = result.pretty_result(&self.files.lock().unwrap(), translate);
+        if let Some(condition) = result.verdict.side_condition_name() {
+            // check premises first so the procedure's result includes their outcome
+            Doc::hardline()
+                .append(format!("{condition}: "))
+                .append(doc)
+                .nest(4)
+                .render_fmt(120, &mut self.side_conditions)?;
+        } else {
+            let mut output = String::new();
+            Doc::text(format!("{name}: "))
+                .append(doc)
+                .render_fmt(120, &mut output)?;
+            println!("{output}{}", self.side_conditions);
+            self.side_conditions.clear();
+        }
         Ok(())
+    }
+
+    fn flush_pending_results(&mut self) {
+        if !self.side_conditions.is_empty() {
+            println!(
+                "Side conditions checked before verification stopped{}",
+                self.side_conditions
+            );
+            self.side_conditions.clear();
+        }
     }
 
     fn exit_code(&self) -> ExitCode {

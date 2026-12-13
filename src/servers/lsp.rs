@@ -24,7 +24,6 @@ use crate::{
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
-    proof_rules::calculus::ProcSoundness,
     resource_limits::LimitError,
     servers::{FileStatus, FileStatusType},
     smt::translate_exprs::TranslateExprs,
@@ -443,21 +442,17 @@ impl Server for LspServer {
     fn handle_vc_check_result<'smt, 'ctx>(
         &mut self,
         name: &SourceUnitName,
-        result: &mut SmtVcProveResult<'ctx>,
+        result: &SmtVcProveResult<'ctx>,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), ServerError> {
-        result.emit_diagnostics(name.span(), self, translate, proc_soundness)?;
+        result.emit_diagnostics(name.span(), self, translate)?;
         let statuses = &mut self
             .file_statuses
             .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
-        statuses.update_status(
-            name,
-            VerifyStatus::from_prove_result(&result.prove_result, proc_soundness),
-        );
+        statuses.update_status(name, result.verdict.status());
 
         // If every procedure in the file has been verified, we can set the file status type to Done.
         if statuses

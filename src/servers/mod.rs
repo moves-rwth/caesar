@@ -12,7 +12,6 @@ use crate::{
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
-    proof_rules::calculus::ProcSoundness,
     smt::translate_exprs::TranslateExprs,
     vc::explain::{RenderedExplanation, VcExplanation},
 };
@@ -30,7 +29,6 @@ pub use lsp::run_lsp_server;
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 pub use test::TestServer;
-use z3rro::prover::ProveResult;
 
 pub type ServerError = Box<dyn Error + Send + Sync>;
 
@@ -84,24 +82,13 @@ pub enum VerifyStatus {
     Refuted,
     /// The verification failed with an error.
     Failed,
-    /// The SMT solver returned an unknown result.
+    /// The solver was inconclusive or a required side condition remains unproved.
     Unknown,
     /// The verification task timed out.
     Timeout,
 }
 
 impl VerifyStatus {
-    pub fn from_prove_result(result: &ProveResult, proc_soundness: &ProcSoundness) -> Self {
-        match &result {
-            ProveResult::Proof if proc_soundness.sound_proofs => VerifyStatus::Verified,
-            ProveResult::Counterexample if proc_soundness.sound_refutations => {
-                VerifyStatus::Refuted
-            }
-            ProveResult::Unknown(_) => VerifyStatus::Unknown,
-            _ => VerifyStatus::Failed,
-        }
-    }
-
     /// Returns true if the verification status is not `Todo` or `Ongoing`.
     fn is_completed(&self) -> bool {
         self != &VerifyStatus::Todo && self != &VerifyStatus::Ongoing
@@ -117,8 +104,9 @@ impl VerifyStatus {
             (VerifyStatus::Timeout, _) | (_, VerifyStatus::Timeout) => VerifyStatus::Timeout,
             (VerifyStatus::Ongoing, _) | (_, VerifyStatus::Ongoing) => VerifyStatus::Ongoing,
             (VerifyStatus::Todo, _) | (_, VerifyStatus::Todo) => VerifyStatus::Todo,
+            // a refutation of the source procedure can share its span with verified side conditions
             (VerifyStatus::Verified, VerifyStatus::Refuted)
-            | (VerifyStatus::Refuted, VerifyStatus::Verified) => VerifyStatus::Unknown, // this should never happen, but if it does, we want to be conservative and report unknown
+            | (VerifyStatus::Refuted, VerifyStatus::Verified) => VerifyStatus::Refuted,
         }
     }
 }
@@ -207,10 +195,12 @@ pub trait Server: Send {
     fn handle_vc_check_result<'smt, 'ctx>(
         &mut self,
         name: &SourceUnitName,
-        result: &mut SmtVcProveResult<'ctx>,
+        result: &SmtVcProveResult<'ctx>,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), ServerError>;
+
+    /// Report completed checks if verification stops partway through a procedure.
+    fn flush_pending_results(&mut self) {}
 
     /// Return an exit code for the process.
     ///

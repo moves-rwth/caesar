@@ -449,6 +449,11 @@ For loops, the loop-body approximation must be compatible with the chosen rule.
 For example, for k-Induction under <TokLFP />, the loop body must be <TokOver /> so the whole loop is <TokOver />.
 The [`@ast`](./ast#new-proof-rule), [`@ast_sublevel`](./ast-sublevel), [`@past`](./past#past-from-ranking-superinvariants), and [`@ost`](./ost) annotations require the loop body to be <TokExact />.
 
+Caesar checks the side conditions of these rules in generated procedures.
+For example, once the side conditions of `@ast` hold, its lower bound can prove a <TokProc /> specification or refute a <TokCoproc /> specification.
+If any side condition remains unproved, Caesar cannot use the bound for either conclusion.
+If the procedure's verification condition holds but a side condition remains unproved, Caesar reports `Verification incomplete` and lists the unproved side conditions.
+
 ## What Is Checked By Caesar {#what-is-checked}
 
 HeyVL is designed as an intermediate verification language and intentionally allows dangerous constructs.
