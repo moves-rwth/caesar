@@ -212,35 +212,40 @@ impl LimitsRef {
         receiver
     }
 
-    /// Spawn a scoped watcher that runs `on_stop` unless the returned sender
-    /// is notified first.
-    pub fn spawn_until_stopped_or_done<'scope, 'env>(
-        &'scope self,
-        scope: &'scope thread::Scope<'scope, 'env>,
-        on_stop: impl FnOnce() + Send + 'scope,
-    ) -> Sender<()> {
-        let (done_sender, done_receiver) = bounded(1);
-        let (stop_sender, stop_receiver) = self.0.subscribe();
-        scope.spawn(move || {
-            if self.check_limits().is_err() {
-                self.0.unsubscribe(&stop_sender);
-                on_stop();
-                return;
-            }
+    /// Run blocking work with an interrupt handler for cancellation and resource limits.
+    ///
+    /// The handler can borrow from the caller and is always joined before returning.
+    /// On single-threaded WebAssembly the operation must poll its own deadline.
+    /// The host can terminate the worker if the operation does not return.
+    pub fn run_interruptibly<T>(
+        &self,
+        on_stop: impl FnOnce() + Send,
+        run: impl FnOnce() -> T,
+    ) -> Result<T, LimitError> {
+        self.check_limits()?;
+        if cfg!(target_os = "emscripten") {
+            return Ok(run());
+        }
 
-            crossbeam_channel::select! {
-                recv(done_receiver) -> _ => {
-                    self.0.unsubscribe(&stop_sender);
+        Ok(thread::scope(|scope| {
+            let (done_sender, done_receiver) = bounded::<()>(0);
+            let (stop_sender, stop_receiver) = self.0.subscribe();
+            scope.spawn(move || {
+                let stopped = self.check_limits().is_err()
+                    || crossbeam_channel::select! {
+                        recv(done_receiver) -> _ => false,
+                        recv(stop_receiver) -> _ => true,
+                    };
+                self.0.unsubscribe(&stop_sender);
+                if stopped {
+                    on_stop();
                 }
-                recv(stop_receiver) -> _ => {
-                    self.0.unsubscribe(&stop_sender);
-                    if self.check_limits().is_err() {
-                        on_stop();
-                    }
-                }
-            }
-        });
-        done_sender
+            });
+            // dropping the sender also wakes the watcher if run unwinds
+            let result = run();
+            drop(done_sender);
+            result
+        }))
     }
 
     /// Return the remaining timeout, or `None` if there is none.
@@ -276,7 +281,10 @@ impl LimitsRef {
 #[cfg(test)]
 mod tests {
     use std::{
-        sync::{Arc, Barrier, Mutex},
+        sync::{
+            Arc, Barrier,
+            atomic::{AtomicBool, Ordering},
+        },
         thread,
     };
 
@@ -305,17 +313,37 @@ mod tests {
     #[test]
     fn done_does_not_trigger_stop_handler() {
         let limits_ref = LimitsRef::new(None, None);
-        let stopped = Arc::new(Mutex::new(false));
+        let stopped = AtomicBool::new(false);
+        let result = limits_ref.run_interruptibly(|| stopped.store(true, Ordering::SeqCst), || 42);
 
-        thread::scope(|scope| {
-            let stopped = stopped.clone();
-            let done_sender = limits_ref.spawn_until_stopped_or_done(scope, move || {
-                *stopped.lock().unwrap() = true;
-            });
-            let _ = done_sender.send(());
-        });
-
-        assert!(!*stopped.lock().unwrap());
+        assert_eq!(result, Ok(42));
+        assert!(!stopped.load(Ordering::SeqCst));
         assert_eq!(limits_ref.0.subscriber_count(), 0);
+    }
+
+    #[test]
+    fn cancellation_interrupts_blocking_work() {
+        let limits = LimitsRef::new(None, None);
+        let (interrupt, wait) = crossbeam_channel::bounded(1);
+        limits
+            .run_interruptibly(
+                || interrupt.send(()).unwrap(),
+                || {
+                    limits.cancel();
+                    wait.recv_timeout(std::time::Duration::from_secs(5))
+                        .unwrap();
+                },
+            )
+            .unwrap();
+        assert_eq!(limits.0.subscriber_count(), 0);
+        assert_eq!(limits.check_limits(), Err(LimitError::Interrupted));
+    }
+
+    #[test]
+    fn already_cancelled_work_never_starts() {
+        let limits = LimitsRef::new(None, None);
+        limits.cancel();
+        let result: Result<(), _> = limits.run_interruptibly(|| panic!(), || panic!());
+        assert_eq!(result, Err(LimitError::Interrupted));
     }
 }

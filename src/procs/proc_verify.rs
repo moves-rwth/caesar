@@ -9,7 +9,7 @@ use crate::{
 ///
 /// ## The Encoding
 /// A procedure
-/// ```
+/// ```text
 /// proc myproc(param1: typ1) -> (ret2: typ2)
 ///     pre e1
 ///     pre e2
@@ -18,7 +18,7 @@ use crate::{
 ///     { body }
 /// ```
 /// is translated for verification into a HeyVL program of the form
-/// ```
+/// ```text
 /// assume e1;
 /// assume e2;
 /// body;

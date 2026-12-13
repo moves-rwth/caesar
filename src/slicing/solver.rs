@@ -1,4 +1,4 @@
-use std::{thread, time::Duration};
+use std::time::Duration;
 
 use indexmap::IndexSet;
 use itertools::Itertools;
@@ -683,15 +683,10 @@ fn check_sat_assuming_interruptibly<'ctx>(
     assumptions: &[Bool<'ctx>],
 ) -> Result<SatResult, LimitError> {
     let handle = solver.get_context().handle();
-    let result = thread::scope(|scope| {
-        let done_sender = limits_ref.spawn_until_stopped_or_done(scope, move || {
-            handle.interrupt();
-        });
-
-        let result = solver.check_assuming(assumptions);
-        let _ = done_sender.send(());
-        result
-    });
+    let result = limits_ref.run_interruptibly(
+        move || handle.interrupt(),
+        || solver.check_assuming(assumptions),
+    )?;
     if result == SatResult::Unknown
         && solver.get_reason_unknown() == Some(ReasonUnknown::Interrupted)
     {
