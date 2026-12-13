@@ -25,7 +25,7 @@ mod test;
 use ariadne::ReportKind;
 pub use cli::CliServer;
 use indexmap::IndexMap;
-pub use lsp::LspServer;
+pub use lsp::LanguageServer;
 pub use lsp::run_lsp_server;
 use serde::{Deserialize, Serialize};
 #[cfg(test)]

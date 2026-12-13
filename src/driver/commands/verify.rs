@@ -92,7 +92,7 @@ pub async fn verify_files_with_limits(
             let stack_size = 50 * 1024 * 1024;
             stacker::maybe_grow(stack_size, stack_size, move || {
                 let mut server = server.lock().unwrap();
-                verify_files_main(&options, limits_ref, server.deref_mut(), &user_files)
+                verify_files_sync(&options, limits_ref, server.deref_mut(), &user_files)
             })
         })
     };
@@ -121,7 +121,7 @@ pub(crate) fn verify_test(source: &str) -> (Result<bool, CaesarError>, crate::se
 
     let options = Arc::new(options);
     let limits_ref = LimitsRef::new(None, None);
-    let res = verify_files_main(&options, limits_ref, &mut server, &[file_id]);
+    let res = verify_files_sync(&options, limits_ref, &mut server, &[file_id]);
     (res, server)
 }
 
@@ -168,7 +168,7 @@ pub(crate) fn single_desugar_test_with_werr(
 }
 
 /// Synchronously verify the given files.
-fn verify_files_main(
+pub fn verify_files_sync(
     options: &VerifyCommand,
     limits_ref: LimitsRef,
     server: &mut dyn Server,
@@ -326,7 +326,7 @@ fn verify_files_main(
     Ok(num_failures == 0)
 }
 
-fn make_limits_ref(options: &VerifyCommand) -> LimitsRef {
+pub fn make_limits_ref(options: &VerifyCommand) -> LimitsRef {
     LimitsRef::new(
         Some(Instant::now() + options.rlimit_options.timeout()),
         Some(options.rlimit_options.mem_limit()),

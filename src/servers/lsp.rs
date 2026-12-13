@@ -1,53 +1,43 @@
 use std::{
     collections::HashMap,
-    mem,
     ops::Deref,
     sync::{Arc, Mutex},
-    time::Instant,
 };
 
 use ariadne::ReportKind;
 use itertools::Itertools;
-use lsp_server::{Connection, ErrorCode, IoThreads, Message, Request, RequestId, Response};
+use lsp_server::{ErrorCode, Message, Response};
 use lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, ServerCapabilities, TextDocumentItem, TextDocumentSyncCapability,
-    TextDocumentSyncKind, VersionedTextDocumentIdentifier,
+    TextDocumentItem, VersionedTextDocumentIdentifier,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::{
     ast::{DeclKind, Diagnostic, FileId, Files, SourceFilePath, StoredFile},
     driver::{
-        commands::verify::{VerifyCommand, verify_files_with_limits},
         error::CaesarError,
         front::SourceUnit,
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
     proof_rules::calculus::ProcSoundness,
-    resource_limits::{LimitError, LimitsRef, MemorySize},
+    resource_limits::LimitError,
     servers::{FileStatus, FileStatusType},
     smt::translate_exprs::TranslateExprs,
     vc::explain::VcExplanation,
-    version::caesar_semver_version,
 };
 
-use super::{Server, ServerError, SharedServer, VerifyStatus, unless_fatal_error};
+use super::{Server, ServerError, VerifyStatus, unless_fatal_error};
 
-#[derive(Debug, Serialize, Deserialize)]
-struct VerifyRequest {
-    text_document: VersionedTextDocumentIdentifier,
-}
+mod embedded;
+mod protocol;
+mod stdio;
 
-impl VerifyRequest {
-    fn extract(request: Request) -> Result<(lsp_server::RequestId, Self), CaesarError> {
-        request
-            .extract::<Self>("custom/verify")
-            .map_err(|e| CaesarError::ServerError(e.into()))
-    }
-}
+pub use embedded::LanguageServer;
+use protocol::{SessionState, Verification};
+pub use stdio::run_lsp_server;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct DocumentVerifyStatusUpdate {
@@ -64,93 +54,41 @@ struct ComputedPreUpdate {
     pres: Vec<(lsp_types::Range, bool, Vec<(String, String)>)>,
 }
 
-/// A connection to an LSP client.
-pub struct LspServer {
-    werr: bool,
-    request_timeout: std::time::Duration,
-    request_mem_limit: MemorySize,
-    project_root: Option<VersionedTextDocumentIdentifier>,
+/// Document state and verifier output for one LSP session.
+struct LspServer {
+    state: SessionState,
     files: Arc<Mutex<Files>>,
-    connection: Connection,
-    #[allow(clippy::type_complexity)]
+    outgoing: Box<dyn Fn(Message) -> Result<(), ServerError> + Send>,
     file_statuses: HashMap<FileId, FileStatus>,
 }
 
 impl LspServer {
     const HEYVL_LANGUAGE_IDENTIFIER: &'static str = "heyvl";
 
-    /// Create a new client connection on stdin and stdout.
-    pub fn connect_stdio(options: &VerifyCommand) -> (LspServer, IoThreads) {
-        let (connection, io_threads) = Connection::stdio();
-        let connection = LspServer {
-            werr: options.input_options.werr,
-            request_timeout: options.rlimit_options.timeout(),
-            request_mem_limit: options.rlimit_options.mem_limit(),
-            project_root: None,
-            files: Default::default(),
-            connection,
-            file_statuses: Default::default(),
-        };
-        (connection, io_threads)
-    }
-
-    pub fn initialize(&mut self) -> Result<(), ServerError> {
-        let server_capabilities = ServerCapabilities {
-            text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
-            ..ServerCapabilities::default()
-        };
-
-        let (id, params) = self.connection.initialize_start()?;
-        let init_params: InitializeParams = serde_json::from_value(params)?;
-        if let Some(Value::Object(obj)) = init_params.initialization_options
-            && let Some(Value::String(version)) = obj.get("vscodeExtensionVersion")
-        {
-            tracing::info!("initializing with VSCode extension {}", version)
-        }
-        let initialize_data = serde_json::json!({
-            "capabilities": server_capabilities,
-            "caesarVersion": caesar_semver_version(),
-        });
-        self.connection.initialize_finish(id, initialize_data)?;
-
-        // TODO: just use the initialization result in the client
-        let start_notification = lsp_server::Notification::new(
-            "custom/caesarReady".to_string(),
-            json!({
-                "version": caesar_semver_version(),
-            }),
-        );
-        self.connection
-            .sender
-            .send(Message::Notification(start_notification))?;
-
-        Ok(())
-    }
-
     fn handle_notification(
         &mut self,
         notification: lsp_server::Notification,
-    ) -> Result<Option<lsp_server::Notification>, ServerError> {
+    ) -> Result<(), ServerError> {
         match notification.method.as_str() {
             "textDocument/didOpen" => {
                 let params: DidOpenTextDocumentParams =
                     notification.extract("textDocument/didOpen")?;
-                self.update_text_document(params.text_document);
-                Ok(None)
+                self.update_text_document(params.text_document)?;
             }
             "textDocument/didChange" => {
                 let params: DidChangeTextDocumentParams =
                     notification.extract("textDocument/didChange")?;
-                assert_eq!(params.content_changes.len(), 1);
-                let latest = params.content_changes.into_iter().next_back().unwrap();
+                // we request full document synchronization
+                let Some(latest) = params.content_changes.into_iter().next_back() else {
+                    return Ok(());
+                };
                 let text_document = TextDocumentItem {
                     uri: params.text_document.uri,
                     language_id: Self::HEYVL_LANGUAGE_IDENTIFIER.to_owned(),
                     version: params.text_document.version,
                     text: latest.text,
                 };
-                self.update_text_document(text_document);
-                Ok(None)
+                self.update_text_document(text_document)?;
             }
             "textDocument/didClose" => {
                 let params: DidCloseTextDocumentParams =
@@ -160,33 +98,33 @@ impl LspServer {
                     .files
                     .lock()
                     .unwrap()
-                    .find_uri(params.text_document.clone())
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "Could not find file id for document {:?}",
-                            params.text_document
-                        )
-                    })
-                    .id;
-                self.clear_reported_file_state(file_id)?;
-                Ok(None)
+                    .find_uri(params.text_document)
+                    .map(|file| file.id);
+                if let Some(file_id) = file_id {
+                    self.clear_reported_file_state(file_id)?;
+                }
             }
-            _ => Ok(Some(notification)),
+            _ => {}
         }
+        Ok(())
     }
 
-    fn update_text_document(&mut self, document: TextDocumentItem) {
+    fn update_text_document(&mut self, document: TextDocumentItem) -> Result<(), ServerError> {
         if document.language_id != Self::HEYVL_LANGUAGE_IDENTIFIER {
-            return;
+            return Ok(());
         }
         let document_id = VersionedTextDocumentIdentifier {
             uri: document.uri,
             version: document.version,
         };
-        self.files
+        // the file id survives edits, but results and source spans belong to one version
+        let file_id = self
+            .files
             .lock()
             .unwrap()
-            .add_or_update_uri(document_id, document.text);
+            .add_or_update_uri(document_id, document.text)
+            .id;
+        self.clear_reported_file_state(file_id)
     }
 
     fn publish_diagnostics(&mut self) -> Result<(), ServerError> {
@@ -210,9 +148,7 @@ impl LspServer {
                 "textDocument/publishDiagnostics".to_string(),
                 params,
             );
-            self.connection
-                .sender
-                .send(lsp_server::Message::Notification(notification))?;
+            self.send(notification)?;
         }
         Ok(())
     }
@@ -237,9 +173,7 @@ impl LspServer {
             };
             let notification =
                 lsp_server::Notification::new("custom/computedPre".to_string(), params);
-            self.connection
-                .sender
-                .send(lsp_server::Message::Notification(notification))?;
+            self.send(notification)?;
         }
         Ok(())
     }
@@ -283,9 +217,7 @@ impl LspServer {
             };
             let notification =
                 lsp_server::Notification::new("custom/documentStatus".to_string(), params);
-            self.connection
-                .sender
-                .send(lsp_server::Message::Notification(notification))?;
+            self.send(notification)?;
         }
         Ok(())
     }
@@ -327,69 +259,55 @@ impl LspServer {
     }
 
     fn clear_reported_file_state(&mut self, file_id: FileId) -> Result<(), ServerError> {
-        self.file_statuses
-            .entry(file_id)
-            .and_modify(|status| status.clear());
-
+        let Some(status) = self.file_statuses.get_mut(&file_id) else {
+            return Ok(());
+        };
+        let had_explanations = !status.vc_explanations.is_empty();
+        status.clear();
         self.publish_diagnostics()?;
         self.publish_document_statuses()?;
+        if had_explanations {
+            self.publish_explanations()?;
+        }
+        // subsequent edits need no further notifications until verification produces new results
+        self.file_statuses.remove(&file_id);
         Ok(())
     }
 
-    fn lsp_file_id(&self, document: VersionedTextDocumentIdentifier) -> FileId {
-        let path = SourceFilePath::Lsp(document);
+    fn file_id(&self, document: VersionedTextDocumentIdentifier) -> Option<FileId> {
         self.files
             .lock()
             .unwrap()
-            .find(&path)
-            .unwrap_or_else(|| panic!("Could not find file id for document {:?}", path))
-            .id
+            .find(&SourceFilePath::Lsp(document))
+            .map(|file| file.id)
     }
 
-    fn reset_verify_state_for_document(
+    fn finish_verification(
         &mut self,
-        document: VersionedTextDocumentIdentifier,
-    ) -> Result<FileId, ServerError> {
-        self.project_root = Some(document.clone());
-        let file_id = self.lsp_file_id(document);
-        self.clear_reported_file_state(file_id)?;
-        Ok(file_id)
-    }
-
-    fn handle_verify_result(
-        &mut self,
-        id: RequestId,
-        file_id: FileId,
-        result: Result<(), CaesarError>,
-    ) -> Result<Response, CaesarError> {
-        // Convert verifier results into LSP-visible state.
-        match result {
-            Ok(()) => Ok(Response::new_ok(id, Value::Null)),
-            Err(CaesarError::LimitError(LimitError::Interrupted)) => Ok(Response::new_err(
-                id,
-                ErrorCode::RequestCanceled as i32,
-                "verification canceled".to_owned(),
-            )),
+        verification: Verification,
+        result: Result<bool, CaesarError>,
+    ) -> Result<(), ServerError> {
+        let Verification { id, file_id, .. } = verification;
+        let response = match result {
+            Ok(_) => Response::new_ok(id, Value::Null),
             Err(CaesarError::Diagnostic(diagnostic)) => {
                 self.add_diagnostic(diagnostic)?;
                 self.set_file_status_type(&file_id, FileStatusType::Invalid)?;
-                Ok(Response::new_ok(id, Value::Null))
+                Response::new_ok(id, Value::Null)
             }
+            Err(CaesarError::LimitError(LimitError::Interrupted)) => Response::new_err(
+                id,
+                ErrorCode::RequestCanceled as i32,
+                "verification canceled".to_owned(),
+            ),
             Err(CaesarError::LimitError(LimitError::Timeout | LimitError::Oom)) => {
-                self.handle_timeout_for_results()
-                    .map_err(CaesarError::ServerError)?;
+                self.handle_timeout_for_results()?;
                 self.set_file_status_type(&file_id, FileStatusType::Timeout)?;
-                Ok(Response::new_ok(id, Value::Null))
+                Response::new_ok(id, Value::Null)
             }
-            Err(err) => Ok(Response::new_err(id, 0, format!("{err}"))),
-        }
-    }
-
-    fn make_limits_ref(&self) -> LimitsRef {
-        LimitsRef::new(
-            Some(Instant::now() + self.request_timeout),
-            Some(self.request_mem_limit),
-        )
+            Err(err) => Response::new_err(id, ErrorCode::RequestFailed as i32, err.to_string()),
+        };
+        self.send(response)
     }
 }
 
@@ -415,7 +333,9 @@ impl Server for LspServer {
     }
 
     fn add_or_throw_diagnostic(&mut self, diagnostic: Diagnostic) -> Result<(), CaesarError> {
-        let diagnostic = unless_fatal_error(self.werr, diagnostic)?;
+        let werr =
+            matches!(&self.state, SessionState::Running(options) if options.input_options.werr);
+        let diagnostic = unless_fatal_error(werr, diagnostic)?;
         self.add_diagnostic(diagnostic)
     }
 
@@ -522,143 +442,4 @@ impl Server for LspServer {
         self.publish_document_statuses()?;
         Ok(())
     }
-}
-
-struct RunningQueue {
-    active_request: Option<(LimitsRef, tokio::task::JoinHandle<Result<(), CaesarError>>)>,
-    queued: Vec<lsp_server::Notification>,
-}
-
-impl RunningQueue {
-    fn is_finished(&self) -> bool {
-        self.active_request
-            .as_ref()
-            .is_some_and(|(_, task)| task.is_finished())
-    }
-
-    /// Process the active request, if any, and then handle the queued
-    /// notifications. If `cancel` is true, the active request will be cancelled
-    /// if it is still running.
-    async fn process(
-        &mut self,
-        server: &Arc<Mutex<LspServer>>,
-        cancel: bool,
-    ) -> Result<(), CaesarError> {
-        if let Some((limits_ref, task)) = self.active_request.take() {
-            if cancel && !task.is_finished() {
-                limits_ref.cancel();
-            }
-
-            match task.await? {
-                Ok(()) => {}
-                Err(CaesarError::LimitError(LimitError::Interrupted)) if cancel => {}
-                Err(err) => return Err(err),
-            }
-        }
-        for notification in mem::take(&mut self.queued) {
-            server
-                .lock()
-                .unwrap()
-                .handle_notification(notification)
-                .map_err(CaesarError::ServerError)?;
-        }
-        Ok(())
-    }
-}
-
-async fn run_verify_request(
-    server: Arc<Mutex<LspServer>>,
-    options: Arc<VerifyCommand>,
-    req: Request,
-    limits_ref: LimitsRef,
-) -> Result<(), CaesarError> {
-    let (id, params) = VerifyRequest::extract(req)?;
-    let file_id = server
-        .lock()
-        .unwrap()
-        .reset_verify_state_for_document(params.text_document)
-        .map_err(CaesarError::ServerError)?;
-
-    let shared_server: SharedServer = server.clone();
-    let result = verify_files_with_limits(&options, &shared_server, vec![file_id], limits_ref)
-        .await
-        .map(|_| ());
-    let response = server
-        .lock()
-        .unwrap()
-        .handle_verify_result(id, file_id, result)?;
-
-    server
-        .lock()
-        .unwrap()
-        .connection
-        .sender
-        .send(Message::Response(response))
-        .map_err(|e| CaesarError::ServerError(e.into()))
-}
-
-/// Run the LSP server.
-pub async fn run_lsp_server(
-    server: Arc<Mutex<LspServer>>,
-    options: Arc<VerifyCommand>,
-) -> Result<(), CaesarError> {
-    let receiver = {
-        let server = server.lock().unwrap();
-        server.connection.receiver.clone()
-    };
-    let mut verify_queue = RunningQueue {
-        active_request: None,
-        queued: Vec::new(),
-    };
-
-    while let Ok(msg) = receiver.recv() {
-        if verify_queue.is_finished() {
-            verify_queue.process(&server, false).await?;
-        }
-
-        match msg {
-            Message::Request(req) => match req.method.as_str() {
-                "custom/verify" => {
-                    verify_queue.process(&server, true).await?;
-                    let limits_ref = server.lock().unwrap().make_limits_ref();
-                    let task = tokio::spawn(run_verify_request(
-                        server.clone(),
-                        options.clone(),
-                        req,
-                        limits_ref.clone(),
-                    ));
-                    verify_queue.active_request = Some((limits_ref, task));
-                }
-                "shutdown" => {
-                    verify_queue.process(&server, true).await?;
-                    server
-                        .lock()
-                        .unwrap()
-                        .connection
-                        .sender
-                        .send(Message::Response(Response::new_ok(
-                            req.id.clone(),
-                            Value::Null,
-                        )))
-                        .map_err(|e| CaesarError::ServerError(e.into()))?;
-                }
-                _ => {}
-            },
-            Message::Response(_) => todo!(),
-            Message::Notification(notification) => {
-                if verify_queue.active_request.is_some() {
-                    // Apply edits after the running verify finishes.
-                    verify_queue.queued.push(notification);
-                } else {
-                    server
-                        .lock()
-                        .unwrap()
-                        .handle_notification(notification)
-                        .map_err(CaesarError::ServerError)?;
-                }
-            }
-        }
-    }
-
-    verify_queue.process(&server, true).await
 }

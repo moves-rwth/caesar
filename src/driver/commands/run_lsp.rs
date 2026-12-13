@@ -1,28 +1,14 @@
-use std::{
-    process::ExitCode,
-    sync::{Arc, Mutex},
-};
+use std::process::ExitCode;
 
-use crate::{
-    driver::{commands::verify::VerifyCommand, error::CaesarError},
-    servers::{LspServer, Server, run_lsp_server},
-};
+use crate::{driver::commands::verify::VerifyCommand, servers::run_lsp_server};
 
-/// Run the language server.
-pub async fn run_lsp_command(mut options: VerifyCommand) -> ExitCode {
-    let (mut server, _io_threads) = LspServer::connect_stdio(&options);
-    server.initialize().unwrap();
-    let server = Arc::new(Mutex::new(server));
-    options.lsp_options.language_server = true;
-    let options = Arc::new(options);
-    let res = run_lsp_server(server.clone(), options).await;
-
-    match res {
+/// Run the language server on standard input and output.
+pub async fn run_lsp_command(options: VerifyCommand) -> ExitCode {
+    match run_lsp_server(options).await {
         Ok(()) => ExitCode::SUCCESS,
-        Err(CaesarError::Diagnostic(diag)) => {
-            server.lock().unwrap().add_diagnostic(diag).unwrap();
+        Err(err) => {
+            eprintln!("Caesar language server failed: {err}");
             ExitCode::FAILURE
         }
-        Err(err) => panic!("{}", err), // TODO
     }
 }

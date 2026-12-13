@@ -26,3 +26,4 @@ mod vc;
 mod version;
 
 pub use driver::commands::CaesarCli;
+pub use servers::{LanguageServer, ServerError};
