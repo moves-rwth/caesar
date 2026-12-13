@@ -17,6 +17,10 @@ const procedures = `${docs}heyvl/procs/`;
 const domains = `${docs}heyvl/domains/`;
 const numbers = `${docs}stdlib/numbers/`;
 const calculus = `${docs}proof-rules/approximations/#calculus-annotations`;
+const inductionBounds =
+    "With `@wp` or `@ert`, induction can prove upper bounds in a `coproc` or refute lower bounds in a `proc`. " +
+    "With `@wlp` or `@uwlp`, it can prove lower bounds in a `proc` or refute upper bounds in a `coproc`.\n\n" +
+    "Without a calculus annotation, induction checks a superinvariant in a `coproc` and a subinvariant in a `proc`.";
 
 function aliases(spellings: readonly string[], entry: ReferenceEntry): Record<string, ReferenceEntry> {
     return Object.fromEntries(spellings.map(spelling => [spelling, entry]));
@@ -403,10 +407,9 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
     "@invariant": {
         title: "@invariant(I) — loop induction",
         description: "Verifies a loop using the candidate expectation `I` as its invariant.",
-        details: "Let `Φ(X)` be the pre-expectation of one guarded loop step with continuation `X`, using the loop's post-expectation on exit. " +
-            "The induction check is:\n\n" +
-            "```text\nproc:   I ≤ Φ(I)\ncoproc: I ≥ Φ(I)\n```\n\n" +
-            "This proves lower bounds on `wlp` / `uwlp` in a `proc`, and upper bounds on `wp` / `ert` in a `coproc`.",
+        details: "Let `Φ(I)` be the preexpectation of one guarded loop step with postexpectation `I` after the body and the loop's postexpectation on exit.\n\n" +
+            "```text\n@wp, @ert      I ≥ Φ(I)\n@wlp, @uwlp    I ≤ Φ(I)\n```\n\n" +
+            inductionBounds,
         documentation: `${docs}proof-rules/induction/#using-induction`,
     },
     "@k_induction": {
@@ -415,7 +418,7 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "`I` is the candidate expectation, and `k` is a positive integer literal. " +
             "The induction check allows `I` to be re-established after one, two, or up to `k` iterations. " +
             "With `k == 1`, this is ordinary loop induction.\n\n" +
-            "Proves lower bounds on `wlp` / `uwlp` in a `proc`, and upper bounds on `wp` / `ert` in a `coproc`.",
+            inductionBounds,
         documentation: `${docs}proof-rules/induction/#using-k-induction`,
     },
     "@unroll": {

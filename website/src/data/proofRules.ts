@@ -27,8 +27,8 @@ const unfoldingCases: readonly BoundCase[] = [
 ];
 
 const inductionCases: readonly BoundCase[] = [
-  { fixedPoint: least.id, calculi: least.calculi, approximation: 'Over' },
-  { fixedPoint: greatest.id, calculi: greatest.calculi, approximation: 'Under' },
+  { fixedPoint: least.id, calculi: least.calculi, approximation: 'Over', refutation: true },
+  { fixedPoint: greatest.id, calculi: greatest.calculi, approximation: 'Under', refutation: true },
 ];
 
 type RuleId = 'induction' | 'unroll' | 'omega' | 'ast' | 'astSublevel' | 'past' | 'ost' | 'calls';

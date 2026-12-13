@@ -44,24 +44,19 @@ fn test_optional_terminator_inference_soundness() {
 }
 
 #[test]
-fn test_unsound_proof() {
-    let source = r#"
-    @wp
-    proc main() -> ()
-        pre 0
-        post 0
-    {
-        @invariant(1)
-        while true {}
+fn test_induction_refutations_follow_the_calculus() {
+    // the loop exits immediately, so a failed inductivity check must not refute pre = post
+    for (proc, f, rule, approximation) in [
+        ("@wp proc", 1, "@invariant(0)", "over-approximated"),
+        ("@wlp coproc", 0, "@k_induction(2, 1)", "under-approximated"),
+    ] {
+        let source = format!("{proc} p() -> () pre {f} post {f} {{ {rule} while false {{}} }}");
+        let (result, mut server) = verify_test(&source);
+        let diagnostics = diagnostics_text(&mut server);
+        assert!(result.unwrap(), "{source}\n{diagnostics}");
+        assert!(diagnostics.contains("Unsound verification"));
+        assert!(diagnostics.contains(approximation));
     }
-    "#;
-
-    let (res, mut server) = verify_test(source);
-    assert!(res.unwrap());
-
-    let diagnostics = diagnostics_text(&mut server);
-    assert!(diagnostics.contains("Unsound verification"));
-    assert!(diagnostics.contains("over-approximated"));
 }
 
 #[test]
@@ -168,35 +163,15 @@ fn test_modular_call_refutes_only_verification() {
 }
 
 #[test]
-fn test_wp_with_kind_ok() {
-    let source = r#"
-    @wp
-    coproc main() -> () {
-        var x: UInt
-        @k_induction(1, x)
-        while 1 <= x {
-            x = x - 1
-        }
+fn test_k_induction_failed_proofs() {
+    for proc in ["@wp coproc", "@wlp proc"] {
+        let source = format!(
+            "{proc} p() -> () {{ var x: UInt @k_induction(1, x) while 1 <= x {{ x = x - 1 }} }}"
+        );
+        let (result, mut server) = verify_test(&source);
+        assert!(!result.unwrap());
+        assert!(diagnostics_text(&mut server).contains("Counter-example to verification found"));
     }
-    "#;
-    let res = verify_test(source).0.unwrap();
-    assert!(!res)
-}
-
-#[test]
-fn test_wlp_with_kind_ok() {
-    let source = r#"
-    @wlp
-    proc main() -> () {
-        var x: UInt
-        @k_induction(1, x)
-        while 1 <= x {
-            x = x - 1
-        }
-    }
-    "#;
-    let res = verify_test(source).0.unwrap();
-    assert!(!res)
 }
 
 #[test]

@@ -64,23 +64,23 @@ In this case, it is `ite(cont, c + 1, c)`.
 }
 ```
 
-In a `coproc`, Caesar will use the *super-invariant* version to prove an upper bound on the least fixed-point semantics of the loop (`wp`, `ert` semantics):
+The `@wp` annotation selects a *superinvariant* check.
+For a loop with guard $G$, body $B$, and postexpectation $f$, Park induction gives
+
 $$
-    I \sqsupseteq [G] \cdot \mathrm{wp}\llbracket Body \rrbracket(I) + [\neg G] \cdot f \quad\text{implies}\quad I \sqsupseteq \mathrm{wp}\llbracket \texttt{while G \{ Body \}} \rrbracket(f)
+    I \sqsupseteq [G] \cdot \mathrm{wp}\llbracket B \rrbracket(I) + [\neg G] \cdot f
+    \quad\implies\quad I \sqsupseteq \mathrm{wp}\llbracket \texttt{while G \{ B \}} \rrbracket(f).
 $$
 
-In a `proc`, Caesar will use the *sub-invariant* version to prove a lower bound on the greatest fixed-point semantics of the loop (`wlp` or `uwlp` semantics):
-$$
-    I \sqsubseteq [G] \cdot \mathrm{wlp}\llbracket Body \rrbracket(I) + [\neg G] \cdot f \quad\text{implies}\quad I \sqsubseteq \mathrm{wlp}\llbracket \texttt{while G \{ Body \}} \rrbracket(f)
-$$
-
-See the [section on soundness](#soundness) below for more information when it is sound to use induction.
-The [section on internal details](#internal-details) below explains the precise encoding and behavior also when the invariant is not inductive.
+At loop entry, `cont` is true and `c == init_c`, so the superinvariant gives the upper bound `init_c + 1`.
+This proves the upper bound in the `coproc`.
+If we change the declaration to `@wp proc` and the preexpectation to `init_c + 2`, the same superinvariant [refutes the proposed lower bound](./approximations#quick-overview).
 
 ### Using k-Induction
 
-To use _k-induction_, you can use the `@k_induction(k, I)` annotation on a loop.
-It takes two parameters: The number literal `k` specifies the number of unrollings are to be done and `I` is the invariant.
+In `@k_induction(k, I)`, the positive integer literal `k` bounds the number of iterations used to check the candidate invariant `I`.
+For the same geometric loop, two iterations suffice to prove the upper bound with the simpler candidate `c + 1`.
+
 ```heyvl
 @wp coproc geo1_2induction(init_c: UInt) -> (c: UInt)
     pre init_c + 1
@@ -97,55 +97,33 @@ It takes two parameters: The number literal `k` specifies the number of unrollin
 ```
 This program will not verify if `k` is set to `1` because the invariant `c + 1` is not 1-inductive.
 
-Just like induction, the `@k_induction` annotation will result in a HeyVL encoding of the loop that checks whether the invariant is inductive.
-Again, Caesar will encode the *super-invariant* version for upper bounds in a `coproc` and the *sub-invariant* version for lower bounds in a `proc`.
-Check the [soundness section](#soundness) and the [details section](#internal-details) below for more details.
-
-We recommend reading the latticed k-induction paper <Citation {...references.kinduction} /> for more details on the principle of k-induction applied to the verification of probabilistic programs.
+`@k_induction(1, I)` is equivalent to `@invariant(I)`.
+For larger $k$, Caesar uses the same bound direction and checks [inductivity over up to $k$ iterations](#k-induction-encoding-and-interpretation).
 
 ## Soundness
 
-:::tip
+The [calculus annotation](./approximations#calculus-annotations) determines which bound induction supplies in both `proc`s and `coproc`s.
+The procedure kind determines whether that bound can prove or refute the specification.
 
-Use the [calculus annotations](./approximations#calculus-annotations) `@wp`, `@wlp`, `@uwlp`, `@ert` to have Caesar check that the applied proof rules are sound with respect to the semantics of the chosen calculus.
-Then you don't have to worry about this section yourself.
+- **Least fixed points** (`@wp`, `@ert`).
+  Caesar checks a superinvariant and computes an upper bound on the loop's preexpectation.
+  This can prove an upper bound in a `coproc` or refute a lower bound in a `proc`.
+- **Greatest fixed points** (`@wlp`, `@uwlp`).
+  Caesar checks a subinvariant and computes a lower bound on the loop's preexpectation.
+  This can prove a lower bound in a `proc` or refute an upper bound in a `coproc`.
 
-:::
+Both rules require a candidate in the domain of the chosen calculus and a [compatible loop-body approximation](./approximations#proof-rule-approximations).
+For least fixed points, the body must be exact or over-approximated.
+For greatest fixed points, it must be exact or under-approximated.
 
-For loop bodies with the required [approximation](./approximations#proof-rule-approximations) and *invariant candidates* $I$ in the chosen calculus's domain, the following holds:
-
- * In `proc`s: $\mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket \sqsubseteq \mathrm{wlp}\llbracket \texttt{while G \{ B \}} \rrbracket$ <small>&mdash; (wlp uses greatest fixed-point semantics)</small>,
-    * Thus: `proc` verifies using `@invariant(I)` $\implies$ specification also holds for the original `wlp` semantics.
- * In `proc`s: $\mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket \sqsubseteq \mathrm{uwlp}\llbracket \texttt{while G \{ B \}} \rrbracket$ <small>&mdash; (uwlp uses unbounded greatest fixed-point semantics)</small>,
-    * Thus: `proc` verifies using `@invariant(I)` $\implies$ specification also holds for the original `uwlp` semantics.
- * In `coproc`s: $\mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket \sqsupseteq \mathrm{wp}\llbracket \texttt{while G \{ B \}} \rrbracket$ <small>&mdash; (wp uses least fixed-point semantics)</small>,
-    * Thus: `coproc` verifies using `@invariant(I)` $\implies$ specification also holds for the original `wp` semantics.
- * In `coproc`s: $\mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket \sqsupseteq \mathrm{ert}\llbracket \texttt{while G \{ B \}} \rrbracket$ <small>&mdash; (ert uses least fixed-point semantics)</small>,
-    * Thus: `coproc` verifies using `@invariant(I)` $\implies$ specification also holds for the original `ert` semantics.
-
-Stated in terms of fixed points:
-
- * In `proc`s, `@invariant` *under-approximates* the *greatest fixed-point* loop semantics,
- * In `coproc`s, `@invariant` *over-approximates* the *least fixed-point* loop semantics.
-
-The same statements hold for _k-induction_ (`@k_induction(k, I)`).
+Without a calculus annotation, induction defaults to least fixed points in a `coproc` and unbounded greatest fixed points in a `proc`.
 
 ## Internal Details
 
-The following section describes the internal details of the encoding of the `@invariant` and `@k_induction` proof rules in Caesar.
-We describe the [encoding](#heyvl-encoding) of the proof rules in HeyVL, the [verification pre-expectation semantics](#verification-pre-expectation-semantics) of the encoding, and a more detailed proof of [soundness](#soundness-of-the-encoding) of the encoding.
-
-:::note
-
-More polished formal details on the HeyVL encodings and the (simplified) semantics of the above proof rules are provided in the extended version of our OOPSLA '23 paper <Citation {...references.oopsla} locator="Appendix C" />, both in the main text and in Appendix C.
-
-:::
-
-For most of this section, we focus on the encoding of loops with `@invariant` in a `proc` below, i.e. Park induction for lower bounds on greatest fixed-point semantics.
-The argument applies to both `wlp` over one-bounded expectations and `uwlp` over `EUReal` expectations; replace `wlp` by `uwlp` in the formulas for the latter case.
-The `coproc`/least-fixed point case is dual.
-[k-induction details](#k-induction-encoding-and-interpretation) are similar, and handled at the end of this section.
-Let `@invariant(I) while G { Body }` be a loop with an invariant candidate `I`.
+We give the encoding for greatest fixed points, where induction supplies a lower bound.
+The same encoding applies to `@wlp` and `@uwlp` in their respective domains.
+For least fixed points, the dual encoding supplies an upper bound.
+See also the extended version of our OOPSLA '23 paper <Citation {...references.oopsla} locator="Appendix C" />.
 
 ### HeyVL Encoding
 
@@ -175,7 +153,7 @@ In the following, we dive into the formal details of the quantitative semantics 
 
 ### Verification Pre-Expectation Semantics
 
-In effect, the semantics of the above `proc` encoding evaluates to the following value in state $\sigma$ w.r.t. post $f$:
+For greatest fixed points, the encoding has the following verification preexpectation in state $\sigma$ for postexpectation $f$.
 $$
     \mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket(f)(\sigma) =
         \begin{cases}
@@ -205,12 +183,12 @@ Formally, we consider the set of states $\sigma'$ that agree with $\sigma$ on al
 $$
     \text{Havoc}(\sigma, vars) = \{ \sigma' \in \mathsf{States} \mid \forall v \in \mathsf{Vars} \setminus vars.~ \sigma(v) = \sigma'(v) \}~.
 $$
-Therefore, in the above semantics, _$I$ is an inductive invariant w.r.t. $f$ from $\sigma$_ (for lower bounds) in a `proc` is formally stated as follows:
+For greatest fixed points, $I$ is locally inductive with respect to $f$ from $\sigma$ if
 $$
     \forall \sigma' \in \text{Havoc}(\sigma, vars).\qquad I(\sigma') \leq ([G] \cdot \mathrm{wlp}\llbracket B \rrbracket(I) + [\neg G] \cdot f)(\sigma').
 $$
 
-If the above condition holds, the one can apply the theorem of *Park induction* on the sub-lattice of expectations defined on only the states $\text{Havoc}(\sigma, vars)$ to obtain for state $\sigma$:[^local-park-induction]
+If the above condition holds, we can apply the theorem of *Park induction* on the sub-lattice of expectations defined on only the states $\text{Havoc}(\sigma, vars)$ to obtain for state $\sigma$:[^local-park-induction]
 $$
     I(\sigma) \leq (\mathrm{gfp}\,X.~\Phi_f(X))(\sigma)~,
 $$
@@ -273,7 +251,7 @@ Using the invariant annotation `@invariant(ite(p < 1, ite(cont, 1/(1-p), 0), \in
 
 ### Soundness of the Encoding
 
-The above semantics guarantees [soundness](#soundness) of the `@invariant` proof rule in `proc`s for all post-expectations $f$ and initial states $\sigma$:
+For greatest fixed points, the encoding gives a lower bound for every postexpectation $f$ in the chosen domain and initial state $\sigma$.
 $$
     \mathrm{vc}\llbracket \texttt{@invariant(I) while G \{ B \}} \rrbracket(f)(\sigma) \quad\leq\quad \mathrm{wlp}\llbracket \texttt{while G \{ B \}} \rrbracket(f)(\sigma)
 $$
@@ -285,8 +263,9 @@ By [local Park induction](#local-inductive-invariants), this is a lower bound on
 In case 2, $I$ is not inductive.
 However, $0$ is the trivial lower bound on the `wlp`-semantics of a loop, thus soundness holds trivially.
 
-The cases are dual for upper bound semantics in `coproc`s: If the invariant $I$ is not inductive, then the trivial *upper bound* $0$ is returned.
-If the invariant is inductive, $I$ is returned as before.
+For least fixed points, Caesar uses `coassert`, `cohavoc`, `covalidate`, and `coassume` and reverses the inductivity inequality.
+A superinvariant gives the upper bound $I(\sigma)$.
+If the check fails, the encoding returns $\infty$, so a failed inductivity check alone can never refute a lower bound.
 
 Case 2 is the one which would change when the `validate` statement was removed from the encoding.
 For the very similar encoding of procedure calls, we give [an example where removing the `validate` statement leads to unsoundness](../heyvl/procs.md#procs-without-body), showing that the `validate` statement is crucial for soundness.
@@ -294,7 +273,8 @@ For the very similar encoding of procedure calls, we give [an example where remo
 ### k-Induction Encoding and Interpretation
 
 The encoding is similar for k-induction (`@k_induction`).
-It also evaluates to `I` if the invariant is *k-inductive* and to $0$ otherwise.
+It evaluates to $I(\sigma)$ if the candidate is $k$-inductive.
+Otherwise it returns $0$ for greatest fixed points and $\infty$ for least fixed points.
 
 Refer to the k-induction paper <Citation {...references.kinduction} /> for the precise definition and properties of k-inductive invariants.
 

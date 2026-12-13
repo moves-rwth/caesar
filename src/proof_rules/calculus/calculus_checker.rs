@@ -1,10 +1,7 @@
 use std::{collections::HashMap, ops::DerefMut};
 
 use crate::{
-    ast::{
-        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprKind, Ident, ProcDecl,
-        visit::VisitorMut,
-    },
+    ast::{DeclKind, DeclRef, Diagnostic, Expr, ExprKind, Ident, ProcDecl, visit::VisitorMut},
     intrinsic::annotations::{
         AnnotationError, AnnotationKind, AnnotationUnsoundnessError, Calculus,
     },
@@ -12,7 +9,7 @@ use crate::{
     tyctx::TyCtx,
 };
 
-use super::{FixpointKind, RecursiveProcBlame};
+use super::RecursiveProcBlame;
 
 /// Walk the AST and check the rules of calculus annotations. For more information about the rules, see <https://www.caesarverifier.org/docs/proof-rules/calculi>
 pub struct CalculusVisitor<'tcx> {
@@ -108,7 +105,7 @@ impl<'tcx> VisitorMut for CalculusVisitor<'tcx> {
         // If the procedure has a calculus annotation, check the call graph for cycles
         if let Some(calculus) = curr_calculus {
             // If induction is not allowed, check whether the procedure has a recursive call
-            if !is_induction_allowed(calculus.calculus_type.fixpoint_kind(), proc.direction)
+            if calculus.calculus_type.fixpoint_kind().induction_direction() != proc.direction
                 && self.recursive_procs.contains_key(&proc.name)
             {
                 return Err(CalculusVisitorError::UnsoundnessError(
@@ -141,11 +138,4 @@ impl<'tcx> VisitorMut for CalculusVisitor<'tcx> {
 
         res
     }
-}
-
-fn is_induction_allowed(semantics: FixpointKind, direction: Direction) -> bool {
-    matches!(
-        (semantics, direction),
-        (FixpointKind::Least, Direction::Up) | (FixpointKind::Greatest { .. }, Direction::Down)
-    )
 }

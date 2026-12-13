@@ -10,7 +10,7 @@ pub use soundness_checker::*;
 #[cfg(test)]
 mod tests;
 
-use crate::ast::{Expr, ExprBuilder, TyKind};
+use crate::ast::{Direction, Expr, ExprBuilder, TyKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalculusType {
@@ -62,6 +62,14 @@ impl std::fmt::Display for FixpointKind {
 }
 
 impl FixpointKind {
+    /// Park induction gives upper bounds on least fixed points and lower bounds on greatest fixed points.
+    pub fn induction_direction(self) -> Direction {
+        match self {
+            Self::Least => Direction::Up,
+            Self::Greatest { .. } => Direction::Down,
+        }
+    }
+
     /// The starting expectation in Kleene's fixed-point iteration.
     ///
     /// For an ω-continuous transformer F on a complete lattice, `lfp(F) = sup_{n∈ℕ} Fⁿ(⊥)`.

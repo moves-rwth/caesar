@@ -25,7 +25,7 @@ use crate::{
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding,
+    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
     util::{
         encode_extend, encode_iter, encode_iteration_post, encode_loop_spec, hey_const,
         intrinsic_param, lit_u128,
@@ -93,18 +93,11 @@ impl Encoding for InvariantAnnotation {
         inner_approximation_kind: ApproximationKind,
         _calculus: Option<Calculus>,
     ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::OVER,
-            FixpointKind::Greatest { .. } => ApproximationKind::UNDER,
-        };
-        approx & inner_approximation_kind
+        induction_approximation(fixpoint_kind) & inner_approximation_kind
     }
 
     fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        match direction {
-            Direction::Up => FixpointKind::Least,
-            Direction::Down => FixpointKind::Greatest { one_bounded: false },
-        }
+        default_induction_fixpoint(direction)
     }
 
     fn transform(
@@ -114,9 +107,7 @@ impl Encoding for InvariantAnnotation {
         inner_stmt: &Stmt,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [invariant] = args else { unreachable!() };
-        let k = 1;
-        transform_k_induction(tcx, inner_stmt, enc_env, k, invariant)
+        transform_k_induction(self, tcx, args, inner_stmt, enc_env)
     }
 
     fn is_terminator(&self) -> bool {
@@ -189,18 +180,11 @@ impl Encoding for KIndAnnotation {
         inner_approximation_kind: ApproximationKind,
         _calculus: Option<Calculus>,
     ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::OVER,
-            FixpointKind::Greatest { .. } => ApproximationKind::UNDER,
-        };
-        approx & inner_approximation_kind
+        induction_approximation(fixpoint_kind) & inner_approximation_kind
     }
 
     fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        match direction {
-            Direction::Up => FixpointKind::Least,
-            Direction::Down => FixpointKind::Greatest { one_bounded: false },
-        }
+        default_induction_fixpoint(direction)
     }
 
     fn transform(
@@ -210,18 +194,7 @@ impl Encoding for KIndAnnotation {
         inner_stmt: &Stmt,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [k, invariant] = args else { unreachable!() };
-        let k_val: u128 = lit_u128(k);
-
-        if k_val == 0 {
-            return Err(AnnotationError::WrongArgument {
-                span: enc_env.call_span,
-                arg: k.clone(),
-                message: String::from("k must be greater than 0."),
-            });
-        }
-
-        transform_k_induction(tcx, inner_stmt, enc_env, k_val, invariant)
+        transform_k_induction(self, tcx, args, inner_stmt, enc_env)
     }
 
     fn is_terminator(&self) -> bool {
@@ -233,17 +206,42 @@ impl Encoding for KIndAnnotation {
     }
 }
 
-/// Generic implementation of the encoding for both k-induction and induction.
-/// Since induction is just 1-induction, we can reuse almost all of the code.
+fn default_induction_fixpoint(direction: Direction) -> FixpointKind {
+    match direction {
+        Direction::Up => FixpointKind::Least,
+        Direction::Down => FixpointKind::Greatest { one_bounded: false },
+    }
+}
+
+fn induction_approximation(kind: FixpointKind) -> ApproximationKind {
+    kind.induction_direction()
+        .map(ApproximationKind::UNDER, ApproximationKind::OVER)
+}
+
+/// Encode both Park induction (k = 1) and k-induction.
 fn transform_k_induction(
+    encoding: &dyn Encoding,
     tcx: &TyCtx,
+    args: &[Expr],
     inner_stmt: &Stmt,
     enc_env: EncodingEnvironment,
-    k: u128,
-    invariant: &Expr,
 ) -> Result<GeneratedEncoding, AnnotationError> {
+    let (k, invariant) = match args {
+        [invariant] => (1, invariant),
+        [k, invariant] => (lit_u128(k), invariant),
+        _ => unreachable!(),
+    };
     let annotation_span = enc_env.call_span;
-    let direction = enc_env.direction;
+    if k == 0 {
+        return Err(AnnotationError::WrongArgument {
+            span: annotation_span,
+            arg: args[0].clone(),
+            message: String::from("k must be greater than 0."),
+        });
+    }
+
+    let semantics = infer_fixpoint_kind(encoding, enc_env.calculus, enc_env.direction, args);
+    let direction = semantics.induction_direction();
 
     let visitor = VariableCollector::from_stmt(inner_stmt);
     let havoc_vars = visitor.modified_variables.into_iter().collect();
