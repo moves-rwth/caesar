@@ -304,7 +304,7 @@
           {
             "id": "explainvc",
             "title": "Explain Verification Conditions",
-            "description": "Show computed verification conditions via the \"Explain Verification Condition Generation\" command. Leave empty lines between code to show the computations. Run again to disable.\n[Explain Verification Conditions](command:caesar.explainVc)",
+            "description": "Run the command below, then hover over a statement to see all verification condition steps. Leave blank lines above the statement to show steps inline. Run the command again to disable explanations.\n[Explain Verification Conditions](command:caesar.explainVc)",
             "completionEvents": [
               "onContext:caesarverifier.explainedVc"
             ],

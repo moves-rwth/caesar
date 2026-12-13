@@ -185,7 +185,7 @@ export default function Playground({program, initial, compact = false, autoFocus
             <Icon name={fullscreen ? 'shrink' : 'expand'} />
           </button>
         </Tip>}
-        <Tip text="Leave blank lines above statements, then verify to see the verification conditions there.">
+        <Tip text="After verification, hover over a statement to see all VC steps. Leave blank lines above it to show steps inline.">
           <label className={styles.explain}>
             <input type="checkbox" ref={explain} disabled={running}
               onChange={event => setExplainEnabled(event.target.checked)} /> Explain VC
@@ -233,7 +233,7 @@ export default function Playground({program, initial, compact = false, autoFocus
           {details} <Icon name="down" />
         </button>}
         {program.args.length > 0 && <code>{program.args.join(' ')}</code>}
-        {explainEnabled ? <span>Leave blank lines above statements for VC steps.</span> :
+        {explainEnabled ? <span>Hover over a statement to see all VC steps.</span> :
           <span title={'Caesar ' + (api.current?.version ?? '')}>Runs in your browser · <Link
             to="/docs/getting-started/installation" target="_blank" rel="noopener noreferrer"
             title="Verification can be much faster with a local installation">Install locally for faster checks ↗</Link></span>}

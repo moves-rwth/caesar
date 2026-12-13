@@ -2,6 +2,7 @@ import {
     BaseLanguageClient,
     LanguageClientOptions,
     LSPErrorCodes,
+    Range,
     ResponseError,
     VersionedTextDocumentIdentifier,
 } from "vscode-languageclient";
@@ -53,7 +54,7 @@ export type DocumentStatus = DocumentStatusNotification;
 
 export interface ComputedPreNotification {
     document: VersionedTextDocumentIdentifier;
-    pres: [vscode.Range, boolean, [string, string][]][];
+    pres: [range: Range, isBlock: boolean, steps: [string, string][]][];
 }
 
 /** A single-threaded server may need a fresh connection to interrupt a running verification. */

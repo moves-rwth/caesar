@@ -48,10 +48,22 @@ test('the published site loads the editor on demand and verifies with Caesar', a
   const editor = page.frameLocator('iframe[title^="HeyVL editor"]');
   await editor.getByRole('textbox').first().focus();
   await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.insertText('proc check() -> () pre 2 post 1 { }');
+  // The editor inserts the closing brace of the procedure.
+  await page.keyboard.insertText('proc coins(b: Bool) -> (x: Bool, y: Bool) pre 1 post [x || y] {\n\n' +
+    'if b { x = flip(0.5) y = flip(0.5) } else { x = true }');
   await expect(status.getByText('Edited')).toBeVisible();
+  await page.getByRole('checkbox', {name: 'Explain VC'}).check();
   await page.getByRole('button', {name: 'Verify', exact: true}).click();
   await expect(status.getByText(/^Refuted/)).toBeVisible();
+
+  // Only the outer VC belongs above a one-line if.
+  const lines = editor.locator('.view-lines');
+  await expect.poll(() => lines.locator('span').evaluateAll(spans =>
+    spans.map(span => getComputedStyle(span, '::after').content).filter(text => text.includes('▷')),
+  )).toEqual([expect.stringContaining('ite(b, 3/4, 1)')]);
+  await lines.getByText('flip', {exact: true}).first().hover();
+  await expect(editor.getByRole('tooltip').locator('.code')).toContainText(['3/4', '[true]', '[x -> true]']);
+
   await page.getByRole('button', {name: /diagnostic/}).click();
   await expect(page.getByRole('region', {name: 'Verification results'})).toContainText('Counter-example');
   expect(errors).toEqual([]);

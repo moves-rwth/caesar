@@ -102,6 +102,12 @@ impl LspServer {
                 self.state = SessionState::Shutdown;
                 Response::new_ok(id, Value::Null)
             }
+            (SessionState::Running(_), "textDocument/hover") => {
+                match serde_json::from_value(params) {
+                    Ok(params) => Response::new_ok(id, self.hover(params)),
+                    Err(err) => error(ErrorCode::InvalidParams, &err.to_string()),
+                }
+            }
             (SessionState::Running(options), "custom/verify") => {
                 let options = options.clone();
                 let params = match serde_json::from_value::<VerifyParams>(params) {
@@ -136,14 +142,7 @@ impl LspServer {
         params: Value,
     ) -> Result<(VerifyCommand, Value), ServerError> {
         let params: InitializeParams = serde_json::from_value(params)?;
-        let capabilities = ServerCapabilities {
-            text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
-            ..ServerCapabilities::default()
-        };
-        let mut result = json!({
-            "capabilities": capabilities,
-            "caesarVersion": caesar_semver_version(),
-        });
+        let mut result = json!({ "caesarVersion": caesar_semver_version() });
         let init = params.initialization_options.unwrap_or_default();
         if let Some(version) = init["vscodeExtensionVersion"].as_str() {
             tracing::info!("initializing with VSCode extension {version}");
@@ -152,7 +151,13 @@ impl LspServer {
             Some(options) => *options,
             None => super::embedded::initialize(init, &mut result)?,
         };
-        options.lsp_options.language_server = true;
+        let lsp = &mut options.lsp_options;
+        lsp.language_server = true;
+        result["capabilities"] = json!(ServerCapabilities {
+            text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+            hover_provider: (lsp.explain_vc || lsp.explain_core_vc).then_some(true.into()),
+            ..ServerCapabilities::default()
+        });
         Ok((options, result))
     }
 }

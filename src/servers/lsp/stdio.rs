@@ -54,7 +54,10 @@ pub async fn run_lsp_server(options: VerifyCommand) -> Result<(), ServerError> {
                         limits.cancel();
                         break;
                     };
-                    let interrupt = matches!(message, Message::Request(_)) || is_exit(&message);
+                    let interrupt = match &message {
+                        Message::Request(r) => matches!(r.method.as_str(), "custom/verify" | "shutdown"),
+                        _ => is_exit(&message),
+                    };
                     pending.push_back(message);
                     if interrupt {
                         limits.cancel();

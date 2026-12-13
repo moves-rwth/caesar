@@ -35,8 +35,8 @@ use crate::{
 #[derive(Debug)]
 pub struct ExprExplanation {
     pub span: Span,
-    pub is_block_itself: bool,
-    pub block: Option<Span>,
+    is_block_itself: bool,
+    block: Option<Span>,
     steps: Vec<Result<Doc, ExpressionTooLarge>>,
 }
 
@@ -60,41 +60,14 @@ fn displayable_expr(expr: Expr) -> Result<Expr, ExpressionTooLarge> {
 }
 
 impl ExprExplanation {
-    /// Remove all steps that cannot fit into the surrounding block, starting
-    /// with the earliest steps.
-    pub fn shrink_to_block(&mut self, files: &Files) {
-        let block_span = if let Some(block_span) = self.block {
-            block_span
-        } else {
-            return;
-        };
-        let (_file, block_start_line, _block_start_col) =
-            files.get_human_span_start(block_span).unwrap();
-        let (_file, span_start_line, _span_start_col) =
-            files.get_human_span_start(self.span).unwrap();
-
-        if span_start_line < block_start_line {
-            tracing::debug!(
-                ?span_start_line,
-                ?block_start_line,
-                "Not printing explanation because its span starts before its surrounding block"
-            );
-        }
-        let space = span_start_line
-            .saturating_sub(block_start_line)
-            .saturating_sub(1);
-        self.steps.drain(0..self.steps.len().saturating_sub(space));
-    }
-
-    /// Get the expression explanation steps as strings in the order they were added.
-    ///
-    /// Consecutive duplicate expressions are displayed once.
-    pub fn to_strings(&self) -> impl Iterator<Item = (String, String)> + '_ {
-        self.steps
-            .iter()
+    /// Format the steps for inline display and hovers, collapsing consecutive duplicates.
+    pub fn render(self, files: &Files) -> RenderedExplanation {
+        let steps = self
+            .steps
+            .into_iter()
             .map(|step| {
                 const MAX_TEXT_LEN: usize = 16 * 1024;
-                let pretty = step.as_ref().map_err(|&err| err)?;
+                let pretty = step?;
                 let one_line = format!("{}", pretty.pretty(usize::MAX));
                 let hover = format!("{}", pretty.pretty(80));
                 if one_line.len().max(hover.len()) > MAX_TEXT_LEN {
@@ -105,6 +78,41 @@ impl ExprExplanation {
             // keep each placeholder because it may represent a different oversized expression.
             .dedup_by(|a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b))
             .map(|step| step.unwrap_or_else(|err| (err.to_string(), err.to_string())))
+            .collect_vec();
+
+        // a statement on the opening brace's line can only be explained on hover
+        let inline_start = if let Some(block) = self.block {
+            let (_, block_line, _) = files.get_human_span_start(block).unwrap();
+            let (_, stmt_line, _) = files.get_human_span_start(self.span).unwrap();
+            let space = stmt_line.saturating_sub(block_line + 1);
+            steps.len().saturating_sub(space)
+        } else {
+            0
+        };
+        RenderedExplanation {
+            is_block: self.is_block_itself,
+            steps,
+            inline_start,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct RenderedExplanation {
+    pub is_block: bool,
+    steps: Vec<(String, String)>,
+    inline_start: usize,
+}
+
+impl RenderedExplanation {
+    /// Steps that fit inside the block, starting just above the statement and moving up.
+    pub fn inline_steps(&self) -> &[(String, String)] {
+        &self.steps[self.inline_start..]
+    }
+
+    /// The full calculation in display order, with the final result at the top.
+    pub fn hover_steps(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.steps.iter().rev().map(|(_, hover)| hover.as_str())
     }
 }
 
@@ -122,8 +130,7 @@ pub struct VcExplanation {
     calculus: Option<Calculus>,
     /// A stack of explanations for expressions.
     exprs: Vec<ExprExplanation>,
-    /// The current block which is being processed. This is used to remove
-    /// explanations which would show up outside of the surrounding block.
+    /// The current block limits where steps can appear inline.
     current_block: Option<Span>,
 }
 

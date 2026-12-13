@@ -14,7 +14,7 @@ use crate::{
     },
     proof_rules::calculus::ProcSoundness,
     smt::translate_exprs::TranslateExprs,
-    vc::explain::VcExplanation,
+    vc::explain::{RenderedExplanation, VcExplanation},
 };
 
 mod cli;
@@ -43,14 +43,12 @@ pub const TIMEOUT_NOTE: Option<&str> = if cfg!(target_os = "emscripten") {
     None
 };
 
-type Explanation = (Span, bool, Vec<(String, String)>);
-
 #[derive(Debug, Default)]
 pub struct FileStatus {
     status_type: FileStatusType,
     verify_statuses: VerifyStatusList,
     diagnostics: Vec<Diagnostic>,
-    vc_explanations: Vec<Explanation>,
+    vc_explanations: Vec<(lsp_types::Range, RenderedExplanation)>,
 }
 
 impl FileStatus {

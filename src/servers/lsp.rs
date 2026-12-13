@@ -1,5 +1,7 @@
 use std::{
+    cmp::Reverse,
     collections::HashMap,
+    fmt::Write,
     ops::Deref,
     sync::{Arc, Mutex},
 };
@@ -8,8 +10,9 @@ use ariadne::ReportKind;
 use itertools::Itertools;
 use lsp_server::{ErrorCode, Message, Response};
 use lsp_types::{
-    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    TextDocumentItem, VersionedTextDocumentIdentifier,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, Hover,
+    HoverContents, MarkupContent, MarkupKind, Range, TextDocumentItem, TextDocumentPositionParams,
+    VersionedTextDocumentIdentifier,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -47,11 +50,12 @@ struct DocumentVerifyStatusUpdate {
     status_counts: Vec<(VerifyStatus, usize)>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct ComputedPreUpdate {
+type InlineExplanation<'a> = (Range, bool, &'a [(String, String)]);
+
+#[derive(Serialize)]
+struct ComputedPreUpdate<'a> {
     document: VersionedTextDocumentIdentifier,
-    #[allow(clippy::type_complexity)]
-    pres: Vec<(lsp_types::Range, bool, Vec<(String, String)>)>,
+    pres: Vec<InlineExplanation<'a>>,
 }
 
 /// Document state and verifier output for one LSP session.
@@ -153,29 +157,61 @@ impl LspServer {
         Ok(())
     }
 
-    fn publish_explanations(&mut self) -> Result<(), ServerError> {
+    fn publish_explanations(&self) -> Result<(), ServerError> {
         let files = self.files.lock().unwrap();
-        let by_document = self.file_statuses.iter().flat_map(|(file_id, status)| {
-            let explanations = &status.vc_explanations;
-            let document_id = files.get(*file_id).unwrap().path.to_lsp_identifier()?;
-            Some((document_id, explanations))
-        });
-        for (document_id, explanations) in by_document {
-            let explanations = explanations
-                .iter()
-                .flat_map(|(span, is_block_itself, expls)| {
-                    Some((span.to_lsp(&files)?.1, *is_block_itself, expls.clone()))
-                })
-                .collect();
-            let params = ComputedPreUpdate {
-                document: document_id,
-                pres: explanations,
+        for (file_id, status) in &self.file_statuses {
+            let Some(document) = files.get(*file_id).unwrap().path.to_lsp_identifier() else {
+                continue;
             };
+            let pres = status
+                .vc_explanations
+                .iter()
+                .map(|(range, e)| (*range, e.is_block, e.inline_steps()))
+                .collect();
+            let params = ComputedPreUpdate { document, pres };
             let notification =
                 lsp_server::Notification::new("custom/computedPre".to_string(), params);
             self.send(notification)?;
         }
         Ok(())
+    }
+
+    fn hover(&self, params: TextDocumentPositionParams) -> Option<Hover> {
+        let files = self.files.lock().unwrap();
+        let file = files.find_uri(params.text_document)?;
+        let status = self.file_statuses.get(&file.id)?;
+        let position = params.position;
+        let line = file.source.lines().nth(position.line as usize)?;
+        if line.trim().is_empty() {
+            return None;
+        }
+
+        // the innermost range starts last and, for equal starts, ends first
+        let (range, explanation) = status
+            .vc_explanations
+            .iter()
+            .filter(|(range, _)| (range.start..range.end).contains(&position))
+            .min_by_key(|(range, _)| (Reverse(range.start), range.end))?;
+
+        let mut value = String::from(if explanation.is_block {
+            "**VC at block exit**"
+        } else {
+            "**VC before this statement**"
+        });
+        let steps = explanation.hover_steps();
+        if steps.len() > 1 {
+            value.push_str(" ↑");
+        }
+        for step in steps {
+            write!(value, "\n\n```heyvl\n{step}\n```").unwrap();
+        }
+        Some(Hover {
+            range: Some(*range),
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value,
+            }),
+        })
     }
 
     fn publish_document_statuses(&self) -> Result<(), ServerError> {
@@ -343,18 +379,15 @@ impl Server for LspServer {
 
     fn add_vc_explanation(&mut self, explanation: VcExplanation) -> Result<(), CaesarError> {
         let files = self.files.lock().unwrap();
-        for mut explanation in explanation.into_iter() {
-            explanation.shrink_to_block(&files);
-
+        for explanation in explanation {
+            let Some((_, range)) = explanation.span.to_lsp(&files) else {
+                continue;
+            };
             self.file_statuses
                 .entry(explanation.span.file())
                 .or_default()
                 .vc_explanations
-                .push((
-                    explanation.span,
-                    explanation.is_block_itself,
-                    explanation.to_strings().collect(),
-                ));
+                .push((range, explanation.render(&files)));
         }
         drop(files);
         self.publish_explanations()
