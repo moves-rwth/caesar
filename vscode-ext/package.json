@@ -173,6 +173,13 @@
           "description": "Specifies whether to automatically start the server when the extension is activated.",
           "order": 8
         },
+        "caesar.userInterface.minimumProgressTime": {
+          "type": "integer",
+          "default": 200,
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Minimum time in milliseconds to show verification progress for quick checks. Set to 0 to show results immediately."
+        },
         "caesar.userInterface.gutterIcons.showGutterIcons": {
           "type": "boolean",
           "default": true,

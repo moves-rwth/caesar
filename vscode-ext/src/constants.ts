@@ -7,6 +7,7 @@ export const enum LanguageClientConstants {
 
 export const enum ConfigurationConstants {
     installationOptions = "installationOptions",
+    minimumProgressTime = "minimumProgressTime",
     showGutterIcons = "showGutterIcons",
     showStatusBar = "showStatusBar",
     showGutterAnimation = "showGutterAnimations",

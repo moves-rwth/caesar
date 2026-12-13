@@ -8,7 +8,7 @@ import {
 import { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { ConfigurationConstants } from "./constants";
-import { CaesarConfig, ServerConfig } from "./Config";
+import { CaesarConfig, ServerConfig, ViewConfig } from "./Config";
 import { getExtensionVersion } from "./version";
 import { WalkthroughComponent } from "./WalkthroughComponent";
 import type { Verifier } from "./Verifier";
@@ -72,10 +72,11 @@ export class CaesarClient {
     private readonly context: ExtensionContext;
     private client: ServerConnection | null = null;
     private lifecycle = Promise.resolve();
-    private statusListeners = new Array<(status: ServerStatus) => void>();
+    private statusListeners = new Array<(status: ServerStatus, document?: TextDocument) => void>();
     private updateListeners = new Array<(update: DocumentStatusNotification) => void>();
     private computedPreListeners = new Array<(update: ComputedPreNotification) => void>();
     private needsRestart = false;
+    private progress?: { finished: boolean };
 
     constructor(verifier: Verifier, private readonly backend: ServerBackend) {
         this.context = verifier.context;
@@ -94,7 +95,7 @@ export class CaesarClient {
                     void vscode.window.showErrorMessage("There is no active text editor");
                     return;
                 }
-                await this.verify(editor.document, true);
+                return this.verify(editor.document, true);
             }),
         );
 
@@ -172,6 +173,16 @@ export class CaesarClient {
         return this.changeServer(() => this.disconnect());
     }
 
+    cancelVerification() {
+        // An edit during the brief progress display need not restart a warm worker.
+        if (this.progress?.finished) {
+            this.progress = undefined;
+            this.notifyStatusUpdate(ServerStatus.Ready);
+            return Promise.resolve();
+        }
+        return this.stop();
+    }
+
     private restart() {
         return this.changeServer(async () => {
             await this.disconnect();
@@ -218,6 +229,7 @@ export class CaesarClient {
             return;
         }
         this.client = null;
+        this.progress = undefined;
         this.logger.info("Client: stopping Caesar server.");
         try {
             await client.dispose();
@@ -228,6 +240,7 @@ export class CaesarClient {
     }
 
     private async verify(document: TextDocument, manual = false) {
+        const start = performance.now();
         if (document.languageId !== 'heyvl') {
             void vscode.window.showErrorMessage("Caesar can only verify HeyVL files");
             return;
@@ -246,36 +259,51 @@ export class CaesarClient {
             return;
         }
         const documentItem = client.code2ProtocolConverter.asVersionedTextDocumentIdentifier(document);
+        const progress = { finished: false };
+        this.progress = progress;
 
         this.logger.info("Client: verifying document.", document.uri);
-        this.notifyStatusUpdate(ServerStatus.Verifying);
+        this.notifyStatusUpdate(ServerStatus.Verifying, document);
         try {
             await client.sendRequest('custom/verify', { text_document: documentItem });
-            if (client !== this.client) { return; }
+            if (this.progress !== progress) { return; }
+            progress.finished = true;
+            // Measure the actual elapsed time before applying the minimum progress duration.
+            const elapsed = performance.now() - start;
+            const remaining = ViewConfig.get(ConfigurationConstants.minimumProgressTime) - elapsed;
+            if (remaining > 0) {
+                await new Promise(resolve => setTimeout(resolve, remaining));
+                if (this.progress !== progress) { return; }
+            }
             this.notifyStatusUpdate(ServerStatus.Ready);
 
             this.logger.info("Client: completed verification.", document.uri);
             await this.walkthrough.setVerifiedHeyVL(true);
+            return elapsed;
         } catch (error) {
-            if (client !== this.client) { return; }
-            this.logger.error("Client: verification had an error:", document.uri, error);
+            if (this.progress !== progress) { return; }
             if (error instanceof ResponseError && error.code === LSPErrorCodes.RequestCancelled) {
+                this.notifyStatusUpdate(ServerStatus.Ready);
                 return;
             }
+            this.logger.error("Client: verification had an error:", document.uri, error);
             this.notifyStatusUpdate(ServerStatus.Error);
             if (client.isRunning()) {
                 void this.logger.showErrorMessage(`Caesar verification failed. ${String(error)}`);
             }
+            return undefined;
+        } finally {
+            if (this.progress === progress) { this.progress = undefined; }
         }
     }
 
-    public onStatusUpdate(callback: (status: ServerStatus) => void) {
+    public onStatusUpdate(callback: (status: ServerStatus, document?: TextDocument) => void) {
         this.statusListeners.push(callback);
     }
 
-    private notifyStatusUpdate(status: ServerStatus) {
+    private notifyStatusUpdate(status: ServerStatus, document?: TextDocument) {
         for (const listener of this.statusListeners) {
-            listener(status);
+            listener(status, document);
         }
     }
 

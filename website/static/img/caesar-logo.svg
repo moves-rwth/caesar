@@ -1,11 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="168" height="60" viewBox="0 0 168 60" role="img" aria-labelledby="caesar-logo-title">
   <title id="caesar-logo-title">Caesar</title>
   <g transform="translate(2 2) scale(.217899)" fill="#2e8555">
-    <path d="M114.352,-0
-             c-0.579,0.254 -1.149,0.511 -1.706,0.78
-             c0.599,-0.253 1.183,-0.497 1.706,-0.78
-             Z
-             m-1.806,0.826
+    <path d="M112.546,0.826
              c-12.526,5.221 -40.266,4.431 -37.795,18.182
              c13.67,5.377 20.599,-9.832 37.795,-18.182
              Z
