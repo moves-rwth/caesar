@@ -24,6 +24,8 @@ mod tyctx;
 mod util;
 mod vc;
 mod version;
+#[cfg(target_os = "emscripten")]
+mod wasm;
 
 pub use driver::commands::CaesarCli;
 pub use servers::{LanguageServer, ServerError};

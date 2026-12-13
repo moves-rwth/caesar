@@ -37,7 +37,7 @@ num = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "^0.3.3", features = ["env-filter", "json"] }
 pathdiff = "0.2"
-tokio = { version = "1", features = ["time", "macros", "rt", "rt-multi-thread"] }
+tokio = { version = "1", features = ["time", "macros", "rt"] }
 hdrhistogram = "7.5"
 ariadne = "0.6"
 thiserror = "2.0"
@@ -69,6 +69,9 @@ petgraph = "0.8.0"
 # Linux's /proc/self/statm can report less precise RSS than /proc/self/smaps.
 # It works under QEMU user-mode emulation, where smaps reports zero RSS.
 memory-stats = { version = "1.2.0", features = ["always_use_statm"] }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [build-dependencies]
 lalrpop = "0.23"

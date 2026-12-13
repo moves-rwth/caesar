@@ -247,6 +247,7 @@ impl Span {
 
     /// Panics if either byte offset exceeds [`Span::MAX_OFFSET`].
     pub fn new(file: FileId, start: usize, end: usize, origin: SpanVariant) -> Self {
+        #[cfg(target_pointer_width = "64")]
         assert!(
             start <= Self::MAX_OFFSET && end <= Self::MAX_OFFSET,
             "span {start}..{end} exceeds maximum byte offset {}",
