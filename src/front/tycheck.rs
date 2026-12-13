@@ -769,10 +769,12 @@ impl<'tcx> VisitorMut for Tycheck<'tcx> {
                 }
                 UnOpKind::Parens => operand.ty.clone().unwrap(),
             },
-            ExprKind::Cast(operand) => expr_data
-                .ty
-                .clone()
-                .unwrap_or_else(|| operand.ty.clone().unwrap()),
+            ExprKind::Cast(operand) => {
+                // check explicit casts just like implicit ones, including removing identity casts
+                let target = expr_data.ty.clone().unwrap();
+                *expr = operand.clone();
+                return self.try_cast(expr_span, &target, expr);
+            }
             ExprKind::Quant(quant_op, idents, ann, operand) => {
                 let operand_ty = operand.ty.clone().unwrap();
                 walk_quant_ann(self, ann)?;
@@ -861,19 +863,15 @@ mod test {
         let block = parse_block_and_tycheck(source).unwrap();
         assert!(matches!(block.node[0].node, StmtKind::Var(_, _)));
 
-        let source = r#"
-            var eureal: EUReal;
-            var uint: UInt = eureal;
-        "#;
-        let res = parse_block_and_tycheck(source);
-        assert!(matches!(
-            res,
-            Err(TycheckError::CannotCast {
-                span: _,
-                target: _,
-                expr: _
-            })
-        ));
+        for source in [
+            "var eureal: EUReal; var uint: UInt = eureal",
+            "var x: UInt = cast(UInt, 1.5)",
+        ] {
+            assert!(matches!(
+                parse_block_and_tycheck(source),
+                Err(TycheckError::CannotCast { .. })
+            ));
+        }
     }
 
     #[test]

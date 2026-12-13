@@ -368,7 +368,7 @@ fn check_expr_mismatch(new_expr: &Expr, old_expr: &Expr) -> Result<(), SubexprMi
             Err(mismatch())
         }
         (ExprKind::Subst(new_substs, new_inner), ExprKind::Subst(old_substs, old_inner)) => {
-            // both grammars read the same let binder
+            // both grammars read the same substitution variables
             assert_eq!(new_substs.len(), old_substs.len());
             for ((new_ident, new_by), (old_ident, old_by)) in new_substs.iter().zip(old_substs) {
                 assert_eq!(new_ident, old_ident);

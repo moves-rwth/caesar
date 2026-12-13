@@ -83,11 +83,21 @@ LitKind: LitKind = {
 }
 
 ExprKindAtomic: ExprKind = {
-    "let" "(" <ident: Ident> "," <val: Expr> "," <expr: Expr> ")" => ExprKind::Subst([(ident, val)].into(), expr),
-    "ite" "(" <cond: Expr> "," <a: Expr> "," <b: Expr> ")" => ExprKind::Ite(cond, a, b),
     <span: Span<"!">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
     <span: Span<"~">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Non), expr),
     <span: Span<"?">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Embed), expr),
+    ExprKindPostfix,
+}
+
+Substitution: (Ident, Expr) = {
+    <ident: Ident> "->" <value: Expr> => (ident, value),
+}
+
+ExprKindPostfix: ExprKind = {
+    <expr: ExprNode<ExprKindPostfix>> "[" <substs: CommaPlus<Substitution>> "]"
+        => ExprKind::Subst(substs.into(), expr),
+    "let" "(" <ident: Ident> "," <val: Expr> "," <expr: Expr> ")" => ExprKind::Subst([(ident, val)].into(), expr),
+    "ite" "(" <cond: Expr> "," <a: Expr> "," <b: Expr> ")" => ExprKind::Ite(cond, a, b),
     <ident: Ident> "(" <args: Comma<Expr>> ")" => ExprKind::Call(ident, args),
     <l: @L> "[" <expr: Expr> "]" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Iverson), expr),
     <l: @L> "(" <expr: Expr> ")" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Parens), expr),

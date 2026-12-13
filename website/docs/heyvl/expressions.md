@@ -55,7 +55,10 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Division: `Expr / Expr`
   * Modulo: `Expr % Expr`
 * Other Expressions:
-  * [Let Expressions](#let-expressions): `let(Ident, Expr, Expr)`
+  * [Let Expressions and Substitutions](#let-expressions)
+    * `let(Ident, Expr, Expr)`
+    * `Expr[Ident -> Expr, ...]`
+  * [Casts](#casts) `cast(Type, Expr)`
   * [If-Then-Else Expressions](#if-then-else): `ite(Expr, Expr, Expr)`
   * [Function Calls](domains.md): `Ident(Expr, ..., Expr)`
   * Negation: `!Expr`
@@ -78,7 +81,7 @@ From tightest (top) to loosest (bottom):
 
 | Level | Operators / Forms | Associativity |
 | --- | --- | --- |
-| 0 | `let`, `ite`, calls, literals, variables, parentheses, `[e]`, `!`, `~`, `?` | n/a |
+| 0 | `let`, `ite`, `cast`, calls, literals, variables, parentheses, `[e]`, `e[x -> v]`, `!`, `~`, `?` | n/a |
 | 1 | `*`, `/`, `%` | left |
 | 2 | `+`, `-` | left |
 | 3 | `⊓` (`\cap`), `⊔` (`\cup`) | left |
@@ -88,6 +91,9 @@ From tightest (top) to loosest (bottom):
 | 7 | `\|\|` | left |
 | 8 | `→` (`==>`), `←` (`<==`), `↘`, `↖` | right |
 | 9 | `inf`, `sup`, `exists`, `forall` | binder (loosest) |
+
+Substitution binds more tightly than prefix and binary operators.
+For example, `x + x[x -> 1]` gives `x + 1`, while `(x + x)[x -> 1]` gives `1 + 1`.
 
 :::info Transition Period
 Operator precedence was changed with [Caesar 4.0](/blog/2026/03/14/caesar-4-0).
@@ -145,18 +151,32 @@ The first parameter is the Boolean expression.
 If it evaluates to `true`, the result of evaluating the second expression is returned.
 Otherwise, the third expression is evaluated.
 
-## Let Expressions
+## Let Expressions and Substitutions {#let-expressions}
 
-`let` expressions enable the declaration of local variables within an expression.
-For example:
-```heyvl
-var x: UInt = let(b, true, ite(b, 32, 64));
-```
-The `let` expression creates a new local variable `b` and sets its value to `true`.
-This variable `b` is available within the `let` expression's third argument.
+The expression `let(x, v, e)` evaluates `e` with the local variable `x` bound to the value of `v`.
+Caesar infers the type of `x` from `v`.
+For example, `let(x, 2, x + 1)` evaluates to `3`.
 
-In contrast to variable declaration statements using `var`, `let` expressions do not require type annotations.
-The type of the variable is inferred from the second expression.
+The substitution `e[x -> v]` replaces each free occurrence of `x` in `e` with `v`.
+For example, `(x + 1)[x -> 2]` gives `2 + 1`.
+For a single variable, `e[x -> v]` is equivalent to `let(x, v, e)`.
+
+Several replacements in one pair of brackets form a **simultaneous substitution**.
+Each right-hand side uses the values in scope before the substitution.
+Separate pairs of brackets apply substitutions from left to right.
+
+| Expression for `x` and `y` of type `UInt` | Result |
+| --- | --- |
+| `(x < y)[x -> y, y -> x]` | `y < x` |
+| `(x < y)[x -> y][y -> x]` | First `y < y`, then `x < x` |
+
+## Casts
+
+The expression `cast(T, e)` converts the value of `e` to type `T`.
+Caesar permits the same [numeric conversions](../stdlib/numbers.md) that it can perform implicitly.
+
+For example, `cast(Int, 0) - 1` evaluates to `-1` because the subtraction uses `Int`.
+In `cast(Int, 0 - 1)`, the subtraction uses `UInt` and gives `0` before the cast.
 
 ## Quantifiers
 

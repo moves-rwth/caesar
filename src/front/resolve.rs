@@ -69,6 +69,7 @@ pub enum ResolveError {
     AlreadyDefined(Span, Ident),
     NotFound(Ident),
     NotIdent(Span),
+    InvalidCast(Span),
 }
 
 impl ResolveError {
@@ -83,6 +84,9 @@ impl ResolveError {
             ResolveError::NotIdent(span) => Diagnostic::new(ReportKind::Error, span)
                 .with_message("Expression must be an identifier")
                 .with_label(Label::new(span).with_message("found expression instead")),
+            ResolveError::InvalidCast(span) => Diagnostic::new(ReportKind::Error, span)
+                .with_message("Expected cast(T, expression) with a built-in type T")
+                .with_label(Label::new(span).with_message("invalid cast")),
         }
         .with_code(lsp_types::NumberOrString::String("resolve".to_owned()))
     }
@@ -264,6 +268,22 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
         let span = e.span;
         match &mut e.kind {
+            // recognize cast(T, e) as a built-in unless the program declares its own cast
+            ExprKind::Call(name, args)
+                if name.name.eq("cast") && self.scope_map.get(&name.name).is_none() =>
+            {
+                let [target, operand] = args.as_mut_slice() else {
+                    return Err(ResolveError::InvalidCast(span));
+                };
+                let ExprKind::Var(ident) = target.kind else {
+                    return Err(ResolveError::InvalidCast(target.span));
+                };
+                let ty = resolve_builtin_ty(ident).ok_or(ResolveError::InvalidCast(target.span))?;
+                self.visit_expr(operand)?;
+                e.kind = ExprKind::Cast(operand.clone());
+                e.ty = Some(ty);
+                Ok(())
+            }
             ExprKind::Quant(_, _, _, _) => self.with_subscope(|this| walk_expr(this, e)),
             ExprKind::Subst(substs, expr) => {
                 for (_, value) in substs.iter_mut() {
