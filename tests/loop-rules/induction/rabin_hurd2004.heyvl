@@ -1,12 +1,8 @@
-// RUN: @caesar @file --quantifier-instantiation e-matching
+// RUN: @caesar @file
 
 // Verification of Rabin's mutual exclusion algorithm, based on
 //      Joe Hurd, Annabelle McIver, Carroll Morgan: Probabilistic Guarded Commands Mechanized in HOL. QAPL 2004: 95-111
 //      https://doi.org/10.1016/j.entcs.2004.01.021
-
-domain Exponentials {
-    func rec_pown_2(exponent: UInt): UReal = ite(exponent == 0, 1, rec_pown_2(exponent - 1) / 2)
-}
 
 @wlp
 proc rabin(init_i: UInt) -> (i: UInt)
@@ -23,9 +19,9 @@ proc rabin(init_i: UInt) -> (i: UInt)
         @invariant(
             [n <= i] * (
                 // More than one eventual survivor contributes 2/3.
-                (2/3) * (1 - ([i == n] * (n + 1) + [i == n + 1]) * rec_pown_2(n))
+                (2/3) * (1 - ([i == n] * (n + 1) + [i == n + 1]) * pow(0.5, n))
                 // Exactly one eventual survivor contributes 1.
-                + ([i == n] * n + [i == n + 1]) * rec_pown_2(n)
+                + ([i == n] * n + [i == n + 1]) * pow(0.5, n)
             )
         )
         while n > 0 {

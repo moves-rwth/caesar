@@ -1,18 +1,10 @@
-// RUN: @caesar @file --quantifier-instantiation e-matching
+// RUN: @caesar @file
 
 // Adapted from the complete Figure 1 example in the CAV 2026 Caesar artifact.
 // Paper: https://doi.org/10.1007/978-3-032-32537-2_27
 // Original artifact source: tests/case-studies/brp-send-packet.heyvl.
 // Changes: combined invariant cases with minimum, maximum, and Boolean embeddings.
 // Added an upper bound on the actual number of failed transmission attempts.
-
-domain Exponentials {
-    func pow(base: UReal, exponent: UInt): UReal =
-        ite(exponent == 0, 1, base * pow(base, exponent - 1))
-
-    axiom pow_bounded forall base: UReal, exponent: UInt.
-        (base <= 1) ==> (pow(base, exponent) <= 1)
-}
 
 @wp
 coproc brp(packets: UInt, maxTries: UInt)

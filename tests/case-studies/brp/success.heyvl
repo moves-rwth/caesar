@@ -6,15 +6,10 @@
 // Adapted from "Practical Probabilistic Program Verification using Caesar" (University of Twente, 2025).
 // Artifact: https://doi.org/10.5281/zenodo.15408743 (FvJ_Thesis/brp/success.heyvl).
 // Thesis: https://purl.utwente.nl/essays/106318
-// Changes: replaced the manually fueled power function with an ordinary recursive definition.
+// Changes: replaced the manually fueled power function with built-in exponentiation.
 // Implemented the packet retries inside the sequence model and derived its success bound.
 // Removed independent abstract constants and unused counters.
 // Expressed delivery probabilities with explicit numeric cases.
-
-domain Exponentials {
-    func pow(base: UReal, exponent: UInt): UReal =
-        ite(exponent == 0, 1, base * pow(base, exponent - 1))
-}
 
 domain Constants {
     func p(): UReal

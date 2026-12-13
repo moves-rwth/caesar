@@ -32,6 +32,7 @@ export const topics = [
   {id: 'termination', label: 'Termination'},
   {id: 'trees', label: 'Trees'},
   {id: 'functions', label: 'User-defined functions'},
+  {id: 'powers', label: 'Exponentiation'},
 ];
 
 export const techniques = [
@@ -157,11 +158,11 @@ export const examples = [
     summary:
       "How can we sample uniformly from $n$ outcomes using only fair coin flips? " +
       "Compare rejection sampling with Fast Dice Roller, which reuses the randomness in rejected values.",
-    topics: ['sampling', 'probability', 'functions', 'termination'],
+    topics: ['sampling', 'probability', 'functions', 'termination', 'powers'],
     detailSlug: 'fast-dice-roller',
     variants: [
       variant('slow', 'Slow Dice Roller: probability bounds and expected bit cost', 'tests/case-studies/slow-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--function-encoding', 'fuel-mono', '--max-fuel', '1', ...eMatching, '--strict', '--werr'], 'proof', ['ast', 'expectation']),
-      variant('power-of-two', 'Binary sampler: matching probability bounds and termination', 'tests/case-studies/power-of-two-sampling.heyvl', ['invariants', 'ast'], ['--timeout', '20', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast']),
+      variant('power-of-two', 'Binary sampler: matching probability bounds and termination', 'tests/case-studies/power-of-two-sampling.heyvl', ['invariants', 'ast'], ['--timeout', '20', '--werr'], 'proof', ['ast']),
       variant('main', 'Arbitrary ranges: matching probability bounds and termination', 'tests/case-studies/fast-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast']),
     ],
   },
@@ -174,9 +175,9 @@ export const examples = [
     summary:
       "A counter $c$ increments with probability $2^{-c}$ on each event. " +
       "Caesar verifies that after $n$ events the expected value of the estimate $2^c-1$ is at most $n$.",
-    topics: ['expectation', 'functions'],
+    topics: ['expectation', 'powers'],
     detailSlug: 'morris-counting',
-    variants: [variant('main', 'Upper bound on the expected count estimate', 'tests/case-studies/morris-counting.heyvl', ['invariants'], ['--max-fuel', '1', ...eMatching, '--werr'])],
+    variants: [variant('main', 'Upper bound on the expected count estimate', 'tests/case-studies/morris-counting.heyvl', ['invariants'], ['--werr'])],
   },
   {
     id: 'retry-moments',
@@ -226,9 +227,9 @@ export const examples = [
     summary:
       "A queue receives new jobs while a server processes existing ones and may fail. " +
       "Conditioned on emptying before failure, Caesar bounds the expected number of rounds by $5n/3$ for every initial queue size $n$, without bounding the queue's growth.",
-    topics: ['conditioning', 'expectation', 'probability', 'termination'],
+    topics: ['conditioning', 'expectation', 'probability', 'termination', 'powers'],
     detailSlug: 'conditioning',
-    variants: [variant('main', 'Conditional expected rounds and observation probability', 'tests/case-studies/conditioning.heyvl', ['invariants'], ['--max-fuel', '4', ...eMatching])],
+    variants: [variant('main', 'Conditional expected rounds and observation probability', 'tests/case-studies/conditioning.heyvl', ['invariants'], ['--werr'])],
   },
   {
     id: 'die-sampling',
@@ -325,7 +326,7 @@ export const examples = [
     summary:
       "Lost probes or replies can leave an address conflict undetected. " +
       "Given a limit on the number of probes, Caesar verifies an upper bound on the probability that the address is free or the conflict is detected.",
-    topics: ['protocols', 'probability', 'axioms', 'functions'],
+    topics: ['protocols', 'probability', 'axioms', 'functions', 'powers'],
     detailSlug: 'zeroconf',
     variants: [variant('main', 'Upper bound on avoiding an undetected collision', 'tests/case-studies/zeroconf.heyvl', ['recursion'], eMatching)],
   },
@@ -338,10 +339,10 @@ export const examples = [
     summary:
       "A sender retries a packet until it receives an acknowledgement or runs out of attempts. " +
       "How likely is it that every packet is acknowledged, and how many transmission attempts should we expect?",
-    topics: ['protocols', 'probability', 'expectation', 'runtime', 'axioms', 'functions'],
+    topics: ['protocols', 'probability', 'expectation', 'runtime', 'axioms', 'functions', 'powers'],
     detailSlug: 'bounded-retransmission',
     variants: [
-      variant('combined', 'Complete message: failure probability and failed attempts', 'tests/case-studies/brp/combined.heyvl', ['invariants'], eMatching),
+      variant('combined', 'Complete message: failure probability and failed attempts', 'tests/case-studies/brp/combined.heyvl', ['invariants']),
       variant('success', 'Lower bound on success probability', 'tests/case-studies/brp/success.heyvl', ['invariants'], eMatching),
       variant('termination', 'Transmission and packet attempts: finite and geometric bounds', 'tests/case-studies/brp/termination.heyvl', ['invariants']),
       variant('failed', 'Single-packet failures and abstract packet costs', 'tests/case-studies/brp/failed.heyvl', ['invariants']),
@@ -357,10 +358,10 @@ export const examples = [
     summary:
       "Contenders repeatedly flip coins to decide whether to withdraw, aiming to leave one survivor. " +
       "For multiple contenders, Caesar proves that the probability of ending with no survivors is at most $1/3$.",
-    topics: ['protocols', 'probability', 'functions'],
+    topics: ['protocols', 'probability', 'powers'],
     detailSlug: 'rabin-mutual-exclusion',
     variants: [
-      variant('nested', 'Upper bound on the probability of no survivors', 'tests/loop-rules/induction/rabin_hurd2004.heyvl', ['invariants'], eMatching),
+      variant('nested', 'Upper bound on the probability of no survivors', 'tests/loop-rules/induction/rabin_hurd2004.heyvl', ['invariants']),
     ],
   },
   {
@@ -397,7 +398,7 @@ export const examples = [
     summary:
       "Each read of a list node succeeds with probability $1/2$. " +
       "For a list of length $n$, Caesar verifies that the probability of reading the entire list is at least $2^{-n}$.",
-    topics: ['lists', 'probability', 'axioms', 'functions'],
+    topics: ['lists', 'probability', 'axioms', 'functions', 'powers'],
     variants: [
       variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching),
       variant('upper-bound', 'Unread nodes after a successful traversal', 'tests/loop-rules/induction/chain/lossy_list_up.heyvl', ['invariants'], eMatching),

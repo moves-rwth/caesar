@@ -66,7 +66,7 @@ k\cdot2^{-k}
 \ge\frac23.
 $$
 
-For `n <= i`, the inner invariant uses `rec_pown_2(n)` for $2^{-n}$.
+For `n <= i`, the inner invariant uses [`pow(0.5, n)`](../../stdlib/powers.md) for $2^{-n}$.
 
 - $([i=n]\cdot n+[i=n+1])\cdot2^{-n}$ gives the probability that the round ends with one survivor.
   With `i == n`, one remaining contender must stay, whereas with `i == n + 1`, all must withdraw.

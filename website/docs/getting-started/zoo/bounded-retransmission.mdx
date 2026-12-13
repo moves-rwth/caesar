@@ -84,6 +84,7 @@ $$
 For `packets == 0`, no transmission is made and the bound is zero.
 
 The invariant uses probability one when the current packet has exhausted its attempts and zero when all packets have been sent.
+The [built-in function `pow`](../../stdlib/powers.md) lets us write the failure bound directly.
 While transmission continues, the factor `1 - pow(0.01, maxTries - fail)` is the current packet's success probability within its remaining attempts.
 The factor `pow(1 - pow(0.01, maxTries), (packets - sent) - 1)` covers all later packets.
 Their product gives the success probability for the whole message.
@@ -236,7 +237,8 @@ Every packet attempt either increments `sent` or stops the sequence, so `f() * (
 
 - <Citation {...references.toolpaper} variant="full">
   Presents the single-loop message model and its failure specification.
-  The complete proof in the accompanying artifact supplies the failure invariant and the generic boundedness axiom for powers used here.
+  The accompanying artifact gives the failure invariant.
+  Caesar now establishes the bound on powers of probabilities directly.
   </Citation>
 
 - <Citation {...references.thesis} variant="full">

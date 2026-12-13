@@ -72,9 +72,7 @@ When nontermination has probability zero, the ratio is the ordinary conditional 
 
 ## Verify the Queue Bounds {#verification}
 
-The source represents $2^{-n}$ by the following recursive function:
-
-<ExampleSourceExcerpt source={source} start="domain QueueConditioning" end={'\n\n@wlp'} title="Power of one half" />
+Both bounds use [`pow(0.5, pending)`](../../stdlib/powers.md) for $2^{-n}$ when $n$ jobs remain.
 
 ### Bound the Denominator
 

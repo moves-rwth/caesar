@@ -7,7 +7,6 @@ pagination_next: null
 ---
 
 import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
-import ExampleSourceExcerpt from '@site/src/heyvl-examples/ExampleSourceExcerpt';
 import ExampleMetadata from '@site/src/heyvl-examples/ExampleMetadata';
 import Citation from '@site/src/components/Citation';
 import {references as sources} from '@site/src/data/references';
@@ -34,17 +33,17 @@ We verify that after `n` events, the expected estimate is at most `n`.
 
 ## The Program
 
-The recursive function `exp2(c)` computes $2^c$.
+The counter `c` represents the estimate $2^c-1$.
 The variable `remaining` counts the events still to process.
-Each iteration processes one event and increments `c` with probability `1/exp2(c)`.
+Each iteration processes one event and increments `c` with probability $2^{-c}$, written as [`pow(0.5, c)`](../../stdlib/powers.md).
 
 <ExampleSources exampleId="morris-counting" sources={[{
   variantId: 'main', code: source, downloadUrl: download,
   title: 'Morris counting and its expected-value upper bound',
-  start: '@wp coproc morris(', end: '\n\n// The estimate', highlight: '2-3,9',
+  start: '@wp coproc morris(', end: '\n\n// The estimate', highlight: '2-3,8,10',
 }]} />
 
-The `@wp coproc` specification bounds the expected final value of `exp2(c)` by `n + 1`.
+The `@wp coproc` specification bounds the expected final value of `pow(2, c)` by `n + 1`.
 The loop terminates after exactly `n` iterations because `remaining` decreases from `n` to zero.
 Subtracting one gives the stated bound on the estimate:
 
@@ -56,10 +55,10 @@ The proof covers every unsigned input `n`, including zero.
 
 ## Why the Invariant Works
 
-The [`@invariant`](../../proof-rules/induction.md) annotation bounds the expected result by `exp2(c) + remaining` when `exp2(c) >= 1`.
+The [`@invariant`](../../proof-rules/induction.md) annotation bounds the expected result by `pow(2, c) + remaining`.
 The first term is the current estimate plus one, and the second allows an expected increase of one for each remaining event.
 
-Suppose the current value of `exp2(c)` is $z=2^c$.
+Suppose the current value of `pow(2, c)` is $z=2^c$.
 Incrementing `c` doubles it to $2\cdot z$, while leaving `c` unchanged keeps it at $z$.
 The expected value after the event is
 
@@ -68,17 +67,10 @@ $$
 $$
 
 At the same time, `remaining` decreases by one, preserving the invariant in expectation.
-Initially `exp2(0) == 1`, giving `n + 1`.
-At exit, `remaining == 0`, leaving the postexpectation `exp2(c)`.
+Initially `pow(2, 0) == 1`, giving `n + 1`.
+At exit, `remaining == 0`, leaving the postexpectation `pow(2, c)`.
 
-## Recursive Definition of Exponentiation
-
-The [domain declaration](../../heyvl/domains.md) defines powers of two by recursion on the unsigned exponent.
-
-<ExampleSourceExcerpt source={source} start="domain Exponentials {" end={'\n\n@wp'} title="Powers of two" />
-
-One unfolding gives `exp2(0) = 1` initially and `exp2(c + 1) = 2 * exp2(c)` on an increment.
-Both branches preserve `exp2(c) >= 1`, so the probability `1/exp2(c)` stays in the interval $[0,1]$.
+Since $2^c\ge 1$, the increment probability $2^{-c}$ lies in $[0,1]$.
 
 The verified specification establishes an upper bound on the expected estimate.
 For the algorithm's exact mean, variance, and space analysis, see the literature <Citation {...references.analysis} />.

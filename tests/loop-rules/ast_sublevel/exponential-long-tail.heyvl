@@ -4,12 +4,9 @@
 // Countdown then subtracts one per iteration, so a short growth phase can produce an enormous delay.
 // The ghost counter k records growth steps without affecting the source variables or coin outcomes.
 domain Tower {
-    // pow2(n) = 2ⁿ, with values 1, 2, 4, 8, …
-    func pow2(n: UInt): UInt = ite(n == 0, 1, 2 * pow2(n - 1))
-
     // tower(0) = 2 and tower(k + 1) = 2 ^ tower(k), with values 2, 4, 16, 65536, …
     // Thus k growth steps from x = 2 leave x = tower(k).
-    func tower(k: UInt): UInt = ite(k == 0, 2, pow2(tower(k - 1)))
+    func tower(k: UInt): UInt = ite(k == 0, 2, pow(2, tower(k - 1)))
 
     // ceiling(r) = ⌈r⌉ turns a potential threshold into an integer tower index.
     func ceiling(r: UReal): UInt
@@ -46,7 +43,7 @@ proc exponential_long_tail() -> (x: UInt)
             if stop {
                 growth = false
             } else {
-                x = pow2(x)
+                x = pow(2, x)
                 k = k + 1
             }
         } else {

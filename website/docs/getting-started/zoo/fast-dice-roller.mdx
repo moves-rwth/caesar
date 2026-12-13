@@ -64,7 +64,7 @@ We prove $\Pr(C\text{ returns }k)=1/2^m$.
 #### Upper Bound
 
 The `@wp coproc` specification checks $\operatorname{wp}\llbracket C\rrbracket([\mathtt{result}=k])\le1/2^m$.
-The example's helper function `pow2(m)` represents $2^m$.
+The [built-in expression `pow(2, m)`](../../stdlib/powers.md) counts the possible bit strings.
 
 <ExampleSources exampleId="fast-dice-roller" sources={[{
   variantId: 'power-of-two', code: bitsSource, downloadUrl: bitsDownload,
@@ -229,6 +229,10 @@ Caesar checks $\mathbb E[T]\le2\cdot n$ by counting each flip with `reward 1`:
   title: 'Slow Dice Roller: finite expected number of coin flips',
   start: '@wp\ncoproc slow_expected_bits_all_inputs(', end: '\n{', highlight: '3-5',
 }]} />
+
+The inner loop tracks the fraction of completions that would make us start over.
+With `left` bits remaining, the current prefix has `pow(2, left)` possible completions.
+The helper `rejected_step` verifies that the fraction rejected is the average of the fractions rejected after the two possible next bits.
 
 For $n\ge2$, every attempt uses at least one flip, so nontermination implies $T=\infty$.
 The finite expectation gives $\Pr(C\text{ diverges})\le\Pr(T=\infty)=0$.

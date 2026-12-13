@@ -196,28 +196,15 @@ If these axioms contradict each other, no interpretation satisfies them and veri
 
 :::
 
-#### The Exponential Function
+#### The Probability of Reading Every Node
 
-Remember that we want to prove a lower bound of $2^{-n}$ for a list of length $n$.
-To write this bound as `exp(0.5, n)` in HeyVL, let's define the function `exp`.
+For a list of length $n$, all $n$ reads must succeed.
+Each read succeeds independently with probability $1/2$, so the probability of reading the whole list is $(1/2)^n$.
+We write this as `pow(0.5, n)` using HeyVL's [built-in exponentiation](../stdlib/powers.md).
 
-```mdx-code-block
-<ExampleSources exampleId="lossy-list" sources={[{
-  variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
-  title: 'Powers with a nonnegative integer exponent',
-  start: 'domain Exponentials', end: '\n\ndomain List', highlight: '2-3',
-}]} />
-```
-
-The function `exp` takes a base and an exponent of type `UReal` and `UInt`, respectively.
-We don't use the new type `Exponentials` itself, but all function definitions and axioms need a surrounding `domain`.
-
-You might wonder why we chose this particular recursive definition.
-The two cases of `ite` correspond precisely to the two cases we'll encounter in our proof.
-For an empty list, `exp(0.5, 0)` gives us one.
-For a nonempty list, unfolding the definition once gives us $1/2$ times the bound for a list with one fewer node.
-
-Refer to the [documentation on domains and functions](../heyvl/domains.md) for more information.
+For an empty list, `pow(0.5, 0)` is one.
+For a nonempty list, the first read must succeed and we must read the remaining $n-1$ nodes.
+Caesar can use the identity $0.5^n=0.5\cdot 0.5^{n-1}$ directly.
 
 ### Specifications and Invariants
 

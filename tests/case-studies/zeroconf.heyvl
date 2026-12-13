@@ -1,13 +1,5 @@
 // RUN: @caesar @file --quantifier-instantiation e-matching
 
-domain Arith {
-    func exp(base: UReal, exponent: UInt): UReal =
-        ite(exponent == 0, 1, base * exp(base, exponent - 1))
-    // Powers of probabilities remain probabilities.
-    axiom exp_bounded forall base: UReal, exponent: UInt @trigger(exp(base, exponent)).
-        (base <= 1) ==> (exp(base, exponent) <= 1)
-}
-
 domain Constants {
     func probCollision(): UReal // Probability that the chosen address is already in use.
     axiom collisionProb probCollision() <= 1
@@ -18,7 +10,7 @@ domain Constants {
 
 @wp
 coproc arp(triesRemaining: UInt) -> (success: Bool)
-    pre 1 - exp(probMessageLost(), triesRemaining)
+    pre 1 - pow(probMessageLost(), triesRemaining)
     post [success]
 {
     if triesRemaining == 0 {
@@ -37,7 +29,7 @@ coproc arp(triesRemaining: UInt) -> (success: Bool)
 
 @wp
 coproc zeroconf() -> (success: Bool)
-    pre probCollision() * (1 - exp(probMessageLost(), maxTries())) + (1 - probCollision())
+    pre probCollision() * (1 - pow(probMessageLost(), maxTries())) + (1 - probCollision())
     post [success]
 {
     var collision: Bool = flip(probCollision())

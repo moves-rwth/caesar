@@ -49,7 +49,7 @@ Both outcomes count as `success`.
 The functions `probCollision()` and `probMessageLost()` give the collision probability $c$ and the probability $q$ that a probe fails to detect it.
 This can happen if the probe or its reply is lost.
 The function `maxTries()` gives the probe limit $M$.
-The helper `exp(q, k)` denotes $q^k$.
+The probability of losing all $k$ probes is $q^k$, written as [`pow(probMessageLost(), k)`](../../stdlib/powers.md).
 
 <ExecutionDiagram kind="zeroconf">
 
@@ -92,7 +92,8 @@ $$
 $$
 
 Each recursive call decreases `triesRemaining`, so the procedure terminates after at most that many probes.
-Caesar uses the recursive definition of `exp` for $q^k$ and the axiom `exp_bounded` for $q^k\le1$.
+From $0\le q\le 1$, Caesar establishes $q^k\le 1$, so the subtraction in `1 - pow(probMessageLost(), triesRemaining)` agrees with ordinary subtraction.
+For the recursive step, Caesar uses $q^k=q\cdot q^{k-1}$.
 
 ## See Also
 
