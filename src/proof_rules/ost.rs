@@ -8,7 +8,7 @@
 //! - `c`: the constant c from the theorem, must be a literal
 //! - `post`: the postcondition of the loop
 //!
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
@@ -145,10 +145,6 @@ impl Encoding for OSTAnnotation {
 
     fn must_be_last(&self) -> bool {
         true
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 

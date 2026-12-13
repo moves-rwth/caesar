@@ -12,14 +12,17 @@ use crate::{
     },
     driver::error::CaesarError,
     intrinsic::annotations::AnnotationKind,
+    proof_rules::{ProcContext, WhileLoop},
     resource_limits::LimitsRef,
     tyctx::TyCtx,
 };
 
-use super::explain::{VcExplanation, explain_annotated_while, explain_proc_call, explain_subst};
+use super::explain::{VcExplanation, explain_loop, explain_proc_call, explain_subst};
 
 pub struct Vcgen<'tcx> {
     pub(super) tcx: &'tcx TyCtx,
+    /// Intermediate unfoldings need source-level loop and call semantics even when recording is disabled.
+    pub(super) source_proc: Option<ProcContext>,
     pub explanation: Option<VcExplanation>,
     pub limits_ref: LimitsRef,
 }
@@ -33,9 +36,19 @@ impl<'tcx> Vcgen<'tcx> {
         explanation: Option<VcExplanation>,
     ) -> Self {
         Vcgen {
+            source_proc: None,
             explanation,
             limits_ref: limits_ref.clone(),
             tcx,
+        }
+    }
+
+    /// Keep the source procedure context when computing an intermediate unfolding.
+    pub(super) fn without_recording(&self) -> Self {
+        Self {
+            explanation: None,
+            limits_ref: self.limits_ref.clone(),
+            ..*self
         }
     }
 
@@ -178,22 +191,29 @@ impl<'tcx> Vcgen<'tcx> {
                 builder.ite(spec_ty, cond.clone(), post1, post2)
             }
             StmtKind::While(_, _) => return Err(unsupported_while_loop_diagnostic(stmt).into()),
-            StmtKind::Annotation(_, ident, _, inner_stmt) => {
-                // there may be still slicing annotations left, which we just
-                // walk through. this may happen if the slicing transformer
-                // didn't run at all (slicing disabled) or when it errored, but
-                // we still continue.
-                if let Some(decl_ref) = self.tcx.get(*ident)
-                    && let DeclKind::AnnotationDecl(AnnotationKind::Slicing(_)) = *decl_ref
-                {
-                    return self.vcgen_stmt(inner_stmt, post);
-                }
-                // only if explanations are enabled, explain the while loop and
-                // return the invariant as the pre. otherwise, error.
-                if self.explanation.is_some() {
-                    explain_annotated_while(self, stmt, &post)?
-                } else {
-                    return Err(unsupported_stmt_diagnostic(stmt).into());
+            StmtKind::Annotation(span, ident, args, inner) => {
+                match self.tcx.get(*ident).as_deref() {
+                    // slicing annotations can remain if slicing was disabled or failed.
+                    Some(DeclKind::AnnotationDecl(AnnotationKind::Slicing(_))) => {
+                        return self.vcgen_stmt(inner, post);
+                    }
+                    Some(DeclKind::AnnotationDecl(AnnotationKind::Encoding(rule))) => {
+                        let StmtKind::While(guard, body) = &inner.node else {
+                            return Err(unsupported_stmt_diagnostic(stmt).into());
+                        };
+                        let explanation = self
+                            .source_proc
+                            .and_then(|proc| rule.explain(self.tcx, args, *span, proc))
+                            .ok_or_else(|| unsupported_stmt_diagnostic(stmt))?;
+                        explain_loop(
+                            self,
+                            WhileLoop { guard, body },
+                            stmt.span,
+                            post,
+                            explanation,
+                        )?
+                    }
+                    _ => return Err(unsupported_stmt_diagnostic(stmt).into()),
                 }
             }
             StmtKind::Label(_ident) => {
@@ -224,9 +244,7 @@ impl<'tcx> Vcgen<'tcx> {
                     explain_subst(self, span, &mut res)?;
                     return Ok(res);
                 }
-                // only if explanations are enabled, return a simple explanation
-                // for proc calls.
-                Some(DeclKind::ProcDecl(decl_ref)) if self.explanation.is_some() => {
+                Some(DeclKind::ProcDecl(decl_ref)) if self.source_proc.is_some() => {
                     let mut res = explain_proc_call(decl_ref, args, &builder);
                     explain_subst(self, span, &mut res)?;
                     return Ok(res);
@@ -257,7 +275,7 @@ fn unsupported_while_loop_diagnostic(stmt: &Stmt) -> Diagnostic {
             )
 }
 
-pub(super) fn unsupported_stmt_diagnostic(stmt: &Stmt) -> Diagnostic {
+fn unsupported_stmt_diagnostic(stmt: &Stmt) -> Diagnostic {
     Diagnostic::new(ReportKind::Error, stmt.span)
         .with_message("this statement is not supported in vc generation")
         .with_note("this is most likely an internal error")

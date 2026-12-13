@@ -8,7 +8,7 @@
 //!
 //! The decrease must be positive and smaller than k.
 //!
-use std::{any::Any, fmt};
+use std::fmt;
 
 use num::Zero;
 
@@ -113,7 +113,7 @@ impl Encoding for PASTAnnotation {
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
 
-        if enc_env.proc_direction != Direction::Up {
+        if enc_env.proc.direction != Direction::Up {
             return Err(AnnotationError::WrongProcedureDirection {
                 span: annotation_span,
                 annotation_name: self.name(),
@@ -157,10 +157,6 @@ impl Encoding for PASTAnnotation {
             Spanned::new(annotation_span, vec![summary]),
             vec![bounded_on_exit, k_bounded_by_invariant, decreases],
         ))
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 

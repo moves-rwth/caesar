@@ -8,22 +8,18 @@ use std::mem;
 use itertools::Itertools;
 use z3::{Config, Context};
 
-use super::{
-    subst::apply_subst,
-    vcgen::{Vcgen, unsupported_stmt_diagnostic},
-};
+use super::{subst::apply_subst, vcgen::Vcgen};
 use crate::{
     ast::{
         BinOpKind, Block, DeclKind, DeclRef, Direction, Expr, ExprBuilder, Files, ProcDecl, Span,
-        Spanned, Stmt, StmtKind, TyKind, visit::VisitorMut,
+        TyKind, visit::VisitorMut,
     },
     driver::error::CaesarError,
-    intrinsic::annotations::{AnnotationKind, Calculus},
+    intrinsic::annotations::Calculus,
     opt::{constfold::ConstFold, unfolder::Unfolder},
     pretty::Doc,
     proof_rules::{
-        self, InvariantAnnotation, Terminator, UnrollAnnotation, WhileLoop, get_proc_calculus,
-        hey_const, negations::DirectionTracker,
+        LoopExplanation, ProcContext, WhileLoop, get_proc_calculus, negations::DirectionTracker,
     },
     resource_limits::LimitsRef,
     smt::{DepConfig, SmtCtx, funcs::axiomatic::AxiomaticFunctionEncoder},
@@ -115,18 +111,11 @@ impl RenderedExplanation {
     }
 }
 
-/// Data structure to track all vc explanation information that is generated
-/// during vc generation.
-///
-/// It is important that the `direction` field is correctly updated to ensure
-/// that the encodings are done with respect to the correct direction when using
-/// negation statements.
+/// Explanation steps collected during backwards VC generation.
 #[derive(Debug, Default)]
 pub struct VcExplanation {
-    /// The direction is needed to run proof rule encodings in explanations.
+    /// Check the order of negations as we walk backwards through the program.
     pub direction: DirectionTracker,
-    /// The enclosing procedure's calculus determines implicit loop terminators.
-    calculus: Option<Calculus>,
     /// A stack of explanations for expressions.
     exprs: Vec<ExprExplanation>,
     /// The current block limits where steps can appear inline.
@@ -142,7 +131,7 @@ impl VcExplanation {
     }
 
     /// Adds an explanation step.
-    /// Steps for the same span must be added consecutively.
+    /// Steps for the same span within a block must be added consecutively.
     pub fn add_expr(&mut self, tcx: &TyCtx, span: Span, expr: Expr, is_block_itself: bool) {
         self.add_step(tcx, span, displayable_expr(expr), is_block_itself);
     }
@@ -155,10 +144,11 @@ impl VcExplanation {
         is_block_itself: bool,
     ) {
         let step = step.map(|expr| expr.pretty_heyvl(tcx));
+        // generated blocks can reuse the same source span
         if let Some(last) = self.exprs.last_mut()
             && last.span == span
+            && last.block == self.current_block
         {
-            assert_eq!(last.block, self.current_block);
             last.steps.push(step);
             return;
         }
@@ -232,39 +222,6 @@ pub(super) fn explain_subst(
     Ok(())
 }
 
-pub(super) fn explain_annotated_while(
-    vcgen: &mut Vcgen,
-    stmt: &Stmt,
-    post: &Expr,
-) -> Result<Expr, CaesarError> {
-    if let StmtKind::Annotation(anno_span, ident, args, inner_stmt) = &stmt.node
-        && let StmtKind::While(guard, body) = &inner_stmt.node
-        && let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
-            vcgen.tcx.get(*ident).unwrap().as_ref()
-    {
-        if anno_ref
-            .as_any()
-            .downcast_ref::<InvariantAnnotation>()
-            .is_some()
-        {
-            return explain_park_induction(vcgen, &args[0], body);
-        }
-
-        if anno_ref.as_any().is::<UnrollAnnotation>() {
-            return explain_unroll(
-                vcgen,
-                WhileLoop { guard, body },
-                args,
-                stmt.span,
-                *anno_span,
-                post,
-            );
-        }
-    }
-
-    Err(unsupported_stmt_diagnostic(stmt).into())
-}
-
 /// Explain verification condition of a declaration. Right now, this only
 /// returns `Some` for [`DeclKind::ProcDecl`].
 pub fn explain_decl_vc(
@@ -305,75 +262,48 @@ fn explain_vc_with_calculus(
     calculus: Option<Calculus>,
     limits_ref: &LimitsRef,
 ) -> Result<VcExplanation, CaesarError> {
-    let mut explanation = VcExplanation::new(direction);
-    explanation.calculus = calculus;
-    let mut vcgen = Vcgen::new(tcx, limits_ref, Some(explanation));
+    let mut vcgen = Vcgen::new(tcx, limits_ref, Some(VcExplanation::new(direction)));
+    vcgen.source_proc = Some(ProcContext::new(direction, calculus));
     vcgen.vcgen_block(block, post)?;
     Ok(vcgen.explanation.unwrap())
 }
 
-fn explain_park_induction(
-    vcgen: &mut Vcgen,
-    invariant: &Expr,
-    body: &Block,
-) -> Result<Expr, CaesarError> {
-    let _inner_pre = vcgen.vcgen_block(body, invariant.clone());
-    Ok(invariant.clone())
-}
-
-fn explain_unroll(
+pub(super) fn explain_loop(
     vcgen: &mut Vcgen,
     loop_stmt: WhileLoop<'_>,
-    args: &[Expr],
-    stmt_span: Span,
-    call_span: Span,
-    post: &Expr,
+    span: Span,
+    post: Expr,
+    explanation: LoopExplanation,
 ) -> Result<Expr, CaesarError> {
-    let k = proof_rules::loop_depth(&args[0]).expect("typechecked unrolling depth");
-    let explanation = vcgen.explanation.as_ref().unwrap();
-    let direction = *explanation.direction;
-    let terminator = Terminator::resolve(
-        explanation.calculus.map(|c| c.calculus_type),
-        direction,
-        args.get(1),
-        call_span,
-    );
-    let cutoff = hey_const(call_span, &terminator.value, direction, vcgen.tcx);
+    match explanation {
+        LoopExplanation::Invariant {
+            entry_bound,
+            body_post,
+        } => {
+            // the entry bound is still available if a nested rule has no explanation.
+            if vcgen.explanation.is_some()
+                && let Err(err) = vcgen.vcgen_block(loop_stmt.body, body_post)
+                && !matches!(err, CaesarError::Diagnostic(_))
+            {
+                return Err(err);
+            }
+            Ok(entry_bound)
+        }
+        LoopExplanation::Unroll { k, cutoff } => {
+            // record the source body just once, with the (k - 1)st unfolding as its postexpectation.
+            let mut silent = vcgen.without_recording();
+            if k > 0 && vcgen.explanation.is_some() {
+                let previous = loop_stmt.unroll(span, k - 1, cutoff.clone());
+                let body_post = silent.vcgen_stmts(&previous, post.clone())?;
+                vcgen.vcgen_block(loop_stmt.body, body_post)?;
+            }
 
-    // 1. generate the explanations for the loop body in k-1 iterations
-    if k > 0 {
-        let prev_iter_expr =
-            vcgen_unroll(vcgen, loop_stmt, stmt_span, post, k - 1, cutoff.clone())?;
-
-        // only the explanations from this iteration are needed
-        let _inner_pre = vcgen.vcgen_block(loop_stmt.body, prev_iter_expr);
+            let unrolled = loop_stmt.unroll(span, k, cutoff);
+            let mut pre = silent.vcgen_stmts(&unrolled, post)?;
+            explain_subst(vcgen, span, &mut pre)?;
+            Ok(pre)
+        }
     }
-
-    let mut return_expr = vcgen_unroll(vcgen, loop_stmt, stmt_span, post, k, cutoff)?;
-
-    // apply substitutions and simplify the pre-vc of the unrolled loop, add it
-    // to our explanations in `vcgen`.
-    explain_subst(vcgen, stmt_span, &mut return_expr)?;
-
-    Ok(return_expr)
-}
-
-/// Generate the verification conditions for unrolling of depth `k`.
-///
-/// This is used for the explanations inside the loop body (with `k-1`) and for
-/// the pre of the unrolled loop (with `k`).
-fn vcgen_unroll(
-    vcgen: &Vcgen<'_>,
-    loop_stmt: WhileLoop<'_>,
-    stmt_span: Span,
-    post: &Expr,
-    k: usize,
-    cutoff: [Stmt; 2],
-) -> Result<Expr, CaesarError> {
-    let mut temp_vcgen = Vcgen::new(vcgen.tcx, &vcgen.limits_ref, None);
-    let unrolled_stmts = loop_stmt.unroll(stmt_span, k, cutoff.into());
-    let unrolled_block = Spanned::new(stmt_span, unrolled_stmts);
-    temp_vcgen.vcgen_block(&unrolled_block, post.clone())
 }
 
 /// To explain a proc call, we just return the pre with the parameters

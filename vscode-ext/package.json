@@ -164,10 +164,10 @@
           ],
           "enumDescriptions": [
             "Do not add any explanations (default).",
-            "Add explanations for the wp/wlp/uwlp/ert computations, supported only for @invariant-annotated loops.",
+            "Explain wp, wlp, uwlp and ert computations, including loops annotated with @invariant, @omega_invariant or @unroll.",
             "Add explanations for the vc computation on core HeyVL."
           ],
-          "description": "Explain ",
+          "description": "Choose which verification conditions to explain.",
           "order": 5
         },
         "caesar.server.sliceVerify": {

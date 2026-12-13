@@ -4,9 +4,9 @@ pub mod calculus;
 
 mod induction;
 pub mod negations;
-pub use induction::*;
+use induction::*;
 mod unroll;
-pub use unroll::*;
+use unroll::*;
 mod ast_sublevel;
 mod mciver_ast;
 mod source_checks;
@@ -23,7 +23,7 @@ pub use util::*;
 #[cfg(test)]
 mod tests;
 
-use std::{any::Any, fmt, rc::Rc};
+use std::{fmt, rc::Rc};
 
 use crate::{
     ast::{
@@ -73,28 +73,44 @@ impl GeneratedEncoding {
     }
 }
 
+/// The enclosing procedure determines the default semantics of its loop rules.
+/// Negations inside the body do not change these defaults.
+#[derive(Clone, Copy)]
+pub struct ProcContext {
+    direction: Direction,
+    calculus: Option<CalculusType>,
+}
+
+impl ProcContext {
+    pub fn new(direction: Direction, calculus: Option<Calculus>) -> Self {
+        Self {
+            direction,
+            calculus: calculus.map(|c| c.calculus_type),
+        }
+    }
+
+    fn induction_direction(&self) -> Direction {
+        match self.calculus {
+            Some(c) => c.fixpoint_kind().induction_direction(),
+            None => self.direction,
+        }
+    }
+
+    fn terminator(&self, span: Span, explicit: Option<&Expr>) -> Terminator {
+        Terminator::resolve(self.calculus, self.direction, explicit, span)
+    }
+}
+
 /// Context of one proof rule after its loop body has been encoded.
 pub struct EncodingEnvironment {
     base_proc_ident: Ident,
     stmt_span: Span,
     call_span: Span,
-    proc_direction: Direction,
-    calculus: Option<CalculusType>,
+    proc: ProcContext,
     body_approximation: ApproximationKind,
 }
 
 impl EncodingEnvironment {
-    fn induction_direction(&self) -> Direction {
-        match self.calculus {
-            Some(c) => c.fixpoint_kind().induction_direction(),
-            None => self.proc_direction,
-        }
-    }
-
-    fn terminator(&self, explicit: Option<&Expr>) -> Terminator {
-        Terminator::resolve(self.calculus, self.proc_direction, explicit, self.call_span)
-    }
-
     /// The termination and optional stopping rules need an exact body.
     /// Their premises can use the body in both directions.
     fn with_obligations(
@@ -104,7 +120,7 @@ impl EncodingEnvironment {
         block: Block,
         obligations: Vec<DeclKind>,
     ) -> GeneratedEncoding {
-        let compatible = self.calculus.is_none_or(|c| calculi.contains(&c));
+        let compatible = self.proc.calculus.is_none_or(|c| calculi.contains(&c));
         let approximation = if compatible && self.body_approximation == ApproximationKind::EXACT {
             ApproximationKind::from_direction(direction)
         } else {
@@ -117,6 +133,14 @@ impl EncodingEnvironment {
             diagnostics: vec![],
         }
     }
+}
+
+/// What VC generation needs to explain a loop in the source program.
+pub enum LoopExplanation {
+    /// Explain the body against its postexpectation and use the bound at loop entry.
+    Invariant { entry_bound: Expr, body_post: Expr },
+    /// Compute the finite unfoldings from the same cutoff as the encoding.
+    Unroll { k: usize, cutoff: Vec<Stmt> },
 }
 
 /// The trait that all encoding annotations must implement
@@ -164,8 +188,16 @@ pub trait Encoding: fmt::Debug {
         false
     }
 
-    /// Return an [`Any`] reference for this encoding.
-    fn as_any(&self) -> &dyn Any;
+    /// Describe the source-level calculation before nested loops are encoded.
+    fn explain(
+        &self,
+        _tcx: &TyCtx,
+        _args: &[Expr],
+        _span: Span,
+        _proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        None
+    }
 }
 
 /// Initialize all intrinsic annotations by declaring them
@@ -215,8 +247,7 @@ pub fn encode_body(
     let mut encoder = BodyEncoder {
         tcx,
         proc: proc.map(|p| p.name),
-        direction,
-        calculus: calculus.map(|c| c.calculus_type),
+        context: ProcContext::new(direction, calculus),
         obligations: vec![],
         diagnostics: vec![],
         approximations: vec![],
@@ -232,8 +263,7 @@ pub fn encode_body(
 struct BodyEncoder<'tcx> {
     tcx: &'tcx TyCtx,
     proc: Option<Ident>,
-    direction: Direction,
-    calculus: Option<CalculusType>,
+    context: ProcContext,
     obligations: Vec<DeclKind>,
     diagnostics: Vec<Diagnostic>,
     approximations: Vec<ApproximationRecord>,
@@ -299,8 +329,7 @@ impl BodyEncoder<'_> {
                     base_proc_ident,
                     stmt_span: stmt.span,
                     call_span: *span,
-                    proc_direction: self.direction,
-                    calculus: self.calculus,
+                    proc: self.context,
                     body_approximation,
                 };
                 let encoding = rule

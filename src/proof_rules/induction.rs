@@ -7,7 +7,7 @@
 //!
 //! `@invariant` is a syntactic sugar for 1-induction and it is equivalent to `@k-induction(1, expr)`.
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
@@ -24,7 +24,7 @@ use crate::{
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    Encoding, EncodingEnvironment, GeneratedEncoding, LoopExplanation, ProcContext, WhileLoop,
     util::{encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, loop_depth},
 };
 
@@ -93,8 +93,18 @@ impl Encoding for InvariantAnnotation {
         Ok(transform_k_induction(tcx, 1, &args[0], loop_stmt, enc_env))
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn explain(
+        &self,
+        _tcx: &TyCtx,
+        args: &[Expr],
+        _span: Span,
+        _proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        let invariant = &args[0];
+        Some(LoopExplanation::Invariant {
+            entry_bound: invariant.clone(),
+            body_post: invariant.clone(),
+        })
     }
 }
 
@@ -169,10 +179,6 @@ impl Encoding for KIndAnnotation {
         let k = loop_depth(&args[0]).expect("typechecked induction depth");
         Ok(transform_k_induction(tcx, k, &args[1], loop_stmt, enc_env))
     }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
 }
 
 /// Encode both Park induction (k = 1) and k-induction.
@@ -184,7 +190,7 @@ fn transform_k_induction(
     enc_env: EncodingEnvironment,
 ) -> GeneratedEncoding {
     let annotation_span = enc_env.call_span;
-    let direction = enc_env.induction_direction();
+    let direction = enc_env.proc.induction_direction();
 
     let havoc_vars = loop_stmt
         .variables()

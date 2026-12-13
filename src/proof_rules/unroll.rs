@@ -5,10 +5,12 @@
 //! - `k`: the number of times the loop will be unrolled
 //! - `terminator` (optional): the terminator of the loop, inferred from the calculus when omitted
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
-    ast::{Expr, Files, Ident, SourceFilePath, Span, Spanned, Symbol, TyKind, visit::VisitorMut},
+    ast::{
+        Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, visit::VisitorMut,
+    },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
@@ -21,7 +23,8 @@ use crate::{
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    Encoding, EncodingEnvironment, GeneratedEncoding, LoopExplanation, ProcContext, Terminator,
+    WhileLoop,
     util::{hey_const, intrinsic_param, loop_depth},
 };
 
@@ -87,17 +90,12 @@ impl Encoding for UnrollAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let k = loop_depth(&args[0]).expect("typechecked unrolling depth");
-        let terminator = enc_env.terminator(args.get(1));
-
+        let Unrolling {
+            k,
+            terminator,
+            cutoff: [assert, assume],
+        } = Unrolling::new(tcx, args, enc_env.call_span, enc_env.proc);
         let error_msg = format!("loop unrolling limit might be reached (k = {k})");
-        // either polarity encodes the same constant, so match the procedure for slicing
-        let [assert, assume] = hey_const(
-            enc_env.call_span,
-            &terminator.value,
-            enc_env.proc_direction,
-            tcx,
-        );
         let terminator_stmts = vec![wrap_with_error_message(assert, &error_msg), assume];
 
         // extend the loop k times without intermediate assertions
@@ -106,7 +104,37 @@ impl Encoding for UnrollAnnotation {
         Ok(terminator.finish(self.name(), Spanned::new(enc_env.stmt_span, buf)))
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn explain(
+        &self,
+        tcx: &TyCtx,
+        args: &[Expr],
+        span: Span,
+        proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        let Unrolling { k, cutoff, .. } = Unrolling::new(tcx, args, span, proc);
+        Some(LoopExplanation::Unroll {
+            k,
+            cutoff: cutoff.into(),
+        })
+    }
+}
+
+struct Unrolling {
+    k: usize,
+    terminator: Terminator,
+    cutoff: [Stmt; 2],
+}
+
+impl Unrolling {
+    fn new(tcx: &TyCtx, args: &[Expr], span: Span, proc: ProcContext) -> Self {
+        let k = loop_depth(&args[0]).expect("typechecked unrolling depth");
+        let terminator = proc.terminator(span, args.get(1));
+        // either polarity encodes the same constant, so match the procedure for slicing
+        let cutoff = hey_const(span, &terminator.value, proc.direction, tcx);
+        Self {
+            k,
+            terminator,
+            cutoff,
+        }
     }
 }

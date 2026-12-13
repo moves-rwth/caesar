@@ -3,13 +3,12 @@
 //! The annotation binds a natural-number index in the invariant expression.
 //! The optional terminator gives the body postexpectation at index zero.
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, DeclRef, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
-        QuantOpKind, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind,
-        visit::VisitorMut,
+        BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprKind, Files, Ident, QuantOpKind,
+        SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
@@ -23,7 +22,8 @@ use crate::{
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    Encoding, EncodingEnvironment, GeneratedEncoding, LoopExplanation, ProcContext, Terminator,
+    WhileLoop,
     util::{encode_iteration_post, encode_loop_spec, intrinsic_param},
 };
 
@@ -113,57 +113,96 @@ impl Encoding for OmegaInvAnnotation {
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let span = enc_env.call_span;
-        let ExprKind::Var(index) = &args[0].kind else {
-            unreachable!("error should have been caught during resolve")
-        };
-        let index = *index;
-        let invariant = &args[1];
-        let terminator = enc_env.terminator(args.get(2));
-        let direction = terminator.direction();
-        let mut stmts = encode_omega_spec(span, direction, loop_stmt, index, invariant);
-        let body_post = omega_body_post(tcx, span, index, invariant, terminator.value.clone());
+        let omega = OmegaInvariant::new(tcx, args, span, enc_env.proc);
+        let mut stmts = omega.encode_spec(span, loop_stmt);
+        let direction = omega.terminator.direction();
+        let index = omega.index;
         let relation = direction.map("≰", "≱");
         let inductivity_message =
             format!("ω-invariant might not be inductive (I({index}) {relation} 𝚽(I({index} - 1)))");
-        let post = encode_iteration_post(span, &body_post, direction, tcx, &inductivity_message);
+        let post =
+            encode_iteration_post(span, &omega.body_post, direction, tcx, &inductivity_message);
         stmts.push(loop_stmt.iteration(enc_env.stmt_span, post));
 
-        Ok(terminator.finish(self.name(), Spanned::new(span, stmts)))
+        Ok(omega
+            .terminator
+            .finish(self.name(), Spanned::new(span, stmts)))
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn explain(
+        &self,
+        tcx: &TyCtx,
+        args: &[Expr],
+        span: Span,
+        proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        let omega = OmegaInvariant::new(tcx, args, span, proc);
+        Some(LoopExplanation::Invariant {
+            entry_bound: omega.entry_bound,
+            body_post: omega.body_post,
+        })
     }
 }
 
-/// Assert the supremum or infimum at loop entry and check the invariant at an arbitrary index.
-fn encode_omega_spec(
-    span: Span,
-    direction: Direction,
-    loop_stmt: WhileLoop<'_>,
+struct OmegaInvariant<'a> {
     index: Ident,
-    invariant: &Expr,
-) -> Vec<Stmt> {
-    let quantifier = direction.map(QuantOpKind::Sup, QuantOpKind::Inf);
-    let bound = ExprBuilder::new(span).quant(quantifier, [index], invariant.clone());
-    let variables = loop_stmt
-        .variables()
-        .free_modified()
-        .chain([index])
-        .collect();
-    let [assert, havoc, validate, assume] =
-        encode_loop_spec(span, &bound, variables, invariant, direction);
-    let relation = direction.map("≰", "≱");
-    let entry_message = format!(
-        "pre might not entail the loop-entry bound (pre {relation} {} {index}. I({index}))",
-        quantifier.as_str()
-    );
-    vec![
-        wrap_with_error_message(assert, &entry_message),
-        havoc,
-        validate,
-        wrap_with_success_message(assume, "ω-invariant not necessary for inductivity"),
-    ]
+    invariant: &'a Expr,
+    terminator: Terminator,
+    quantifier: QuantOpKind,
+    entry_bound: Expr,
+    body_post: Expr,
+}
+
+impl<'a> OmegaInvariant<'a> {
+    fn new(tcx: &TyCtx, args: &'a [Expr], span: Span, proc: ProcContext) -> Self {
+        let ExprKind::Var(index) = args[0].kind else {
+            unreachable!("resolved ω-invariant index")
+        };
+        let invariant = &args[1];
+        let terminator = proc.terminator(span, args.get(2));
+        let quantifier = terminator
+            .direction()
+            .map(QuantOpKind::Sup, QuantOpKind::Inf);
+        let entry_bound = ExprBuilder::new(span).quant(quantifier, [index], invariant.clone());
+        let body_post = omega_body_post(tcx, span, index, invariant, terminator.value.clone());
+        Self {
+            index,
+            invariant,
+            terminator,
+            quantifier,
+            entry_bound,
+            body_post,
+        }
+    }
+
+    /// Assert the supremum or infimum at loop entry and check the invariant at an arbitrary index.
+    fn encode_spec(&self, span: Span, loop_stmt: WhileLoop<'_>) -> Vec<Stmt> {
+        let direction = self.terminator.direction();
+        let index = self.index;
+        let variables = loop_stmt
+            .variables()
+            .free_modified()
+            .chain([index])
+            .collect();
+        let [assert, havoc, validate, assume] = encode_loop_spec(
+            span,
+            &self.entry_bound,
+            variables,
+            self.invariant,
+            direction,
+        );
+        let relation = direction.map("≰", "≱");
+        let entry_message = format!(
+            "pre might not entail the loop-entry bound (pre {relation} {} {index}. I({index}))",
+            self.quantifier.as_str()
+        );
+        vec![
+            wrap_with_error_message(assert, &entry_message),
+            havoc,
+            validate,
+            wrap_with_success_message(assume, "ω-invariant not necessary for inductivity"),
+        ]
+    }
 }
 
 /// The body postexpectation is I(n - 1), with I(-1) equal to the terminator.

@@ -8,8 +8,6 @@
 //! We therefore check the original statements before any proof annotation can replace them, and require a loop-free body.
 //! Once termination is established, the loop summary retains `I ∧ ¬G` and forgets modified variables.
 
-use std::any::Any;
-
 use crate::{
     ast::{
         Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
@@ -140,7 +138,7 @@ impl Encoding for AstSublevelAnnotation {
         env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         // a counterexample to the summary cannot refute a coproc before the certificate checks succeed.
-        if env.proc_direction != Direction::Down {
+        if env.proc.direction != Direction::Down {
             return Err(AnnotationError::WrongProcedureDirection {
                 span: env.call_span,
                 annotation_name: self.name(),
@@ -238,10 +236,6 @@ impl Encoding for AstSublevelAnnotation {
             loop_summary(&env, invariant, exit_state, iteration.modified),
             decls,
         ))
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 

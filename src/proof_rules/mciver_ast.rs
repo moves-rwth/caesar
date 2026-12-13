@@ -8,7 +8,7 @@
 //! - `prob`: a probability function
 //! - `decrease`: a decrease function
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
@@ -222,10 +222,6 @@ impl Encoding for ASTAnnotation {
                 progress_condition,
             ],
         ))
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 
