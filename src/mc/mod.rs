@@ -526,6 +526,13 @@ impl<'a> ExprTranslator<'a> {
     ) -> Result<Expression, JaniConversionError> {
         if let Some(decl) = self.tcx.get(*ident) {
             match &*decl {
+                DeclKind::FuncIntrin(_) if ident.name.eq("pow") => {
+                    Ok(Expression::from(BinaryExpression {
+                        op: BinaryOp::Pow,
+                        left: self.translate(&args[0])?,
+                        right: self.translate(&args[1])?,
+                    }))
+                }
                 DeclKind::FuncDecl(func) => {
                     let func = func.borrow();
                     if func.body.borrow().is_none() {
