@@ -32,16 +32,35 @@ jobs:
         with:
           node-version: 24
           cache: yarn
-          cache-dependency-path: website/yarn.lock
+          cache-dependency-path: |
+            website/yarn.lock
+            vscode-ext/yarn.lock
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
-      - name: Test example filters
-        run: yarn test:examples
+        run: |
+          yarn install --frozen-lockfile
+          yarn --cwd ../vscode-ext install --frozen-lockfile
+          npm ci --prefix playground
+      - name: Check examples and share links
+        run: |
+          yarn test:examples
+          yarn check:examples
+
+      - uses: ./.github/actions/setup-wasm
+      - name: Build the playground with Caesar and Z3
+        run: |
+          source "$EMSDK_ENV"
+          yarn build:playground
       - name: Build website
         run: yarn build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify the built site in Chromium
+        working-directory: website/playground
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm test
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
