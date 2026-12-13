@@ -11,9 +11,6 @@ All while loops used in HeyVL must have a proof rule annotation so that they can
 To help you use proof rules correctly, Caesar supports [calculus annotations](./approximations#calculus-annotations) on procedures.
 These annotations specify a desired reasoning calculus and limit the proof rules for loops to ensure that only sound proof rules for the respective calculi are used.
 
-If you have read our OOPSLA '23 publication <Citation {...references.oopsla} />: the loop rules were implemented in our [`pgcl2heyvl`](../pgcl.md) tool to reason about pGCL programs, but are now implemented directly in Caesar.
-This allows verifiers for languages other than pGCL to re-use the proof rule encodings.
-
 :::caution
 
 Proof rules are only sound in specific contexts.

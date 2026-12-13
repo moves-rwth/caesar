@@ -47,12 +47,3 @@ Then run `yarn start` to start a local development server and open the site in a
 
 [Caesar's VSCode extension](./caesar/vscode-and-lsp.md) lives in the [`vscode-ext/` directory](https://github.com/moves-rwth/caesar/tree/main/vscode-ext).
 See [`vscode-ext/DEVELOPMENT.md`](https://github.com/moves-rwth/caesar/blob/main/vscode-ext/DEVELOPMENT.md) for setup, debugging, tests, and packaging.
-
-## pgcl2heyvl
-
-`pgcl2heyvl` is our old [pGCL frontend](./pgcl.md).
-It lives in [`pgcl/pgcl2heyvl`](https://github.com/moves-rwth/caesar/tree/main/pgcl/pgcl2heyvl).
-The tool is written in Python and we use [poetry](https://python-poetry.org/) for its dependency management.
-The most important dependency is [`probably`](https://github.com/Philipp15b/probably) which defines the accepted pGCL syntax.
-
-The tool has a terrible user interface (need to specify invariants as command-line arguments!) and `pgcl2heyvl` is being phased out (see [its documentation](./pgcl.md)) in favor of integration of the encodings directly in Caesar.

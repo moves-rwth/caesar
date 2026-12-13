@@ -1,6 +1,6 @@
 // RUN: bash -c '@caesar @file 2>&1 | grep -q "Counter-example to property found"'
 
-// Adapted from pgcl/examples/refute-unif_gen1_bmc.pgcl.
+// Adapted from refute-unif_gen1_bmc.pgcl in Caesar 4.3.0.
 // Coin recycling follows Lumbroso, "Optimal Discrete Uniform Generation from Coin Flips, and Applications" (2013).
 // https://arxiv.org/abs/1304.1916
 
