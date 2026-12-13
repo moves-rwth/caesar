@@ -52,11 +52,11 @@ You can find pGCL examples in the [`pgcl/examples`](https://github.com/moves-rwt
 They include all necessary parameters to generate verifying HeyVL files.
 
 For these examples, the generated HeyVL files are located under [`pgcl/examples-heyvl`](https://github.com/moves-rwth/caesar/tree/main/pgcl/examples-heyvl).
-Verification with `caesar` requires the `--raw` command-line flag since these files are just sequences of HeyVL statements.
+From the repository root, you can [verify](./caesar/README.md#subcommand-caesar-verify) the generated `geo1.heyvl` example with `caesar verify pgcl/examples-heyvl/geo1.heyvl`.
 
 Instructions on how to (re-)generate these examples are located in [`pgcl/examples-heyvl/README.md`](https://github.com/moves-rwth/caesar/blob/main/pgcl/examples-heyvl/README.md).
 
-To execute `caesar` with the generated HeyVL files, refer to the [benchmarks section of Caesar's documentation](./caesar/benchmarks.md).
+To reproduce the original benchmarks, use the [OOPSLA 2023 artifact](https://doi.org/10.5281/zenodo.8146987).
 
 ## pGCL Syntax
 

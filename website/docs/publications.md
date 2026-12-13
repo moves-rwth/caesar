@@ -59,6 +59,7 @@ The tool paper was published at [CAV 2026](https://conferences.i-cav.org/2026/) 
 
 The [published paper is available as an open-access PDF](https://link.springer.com/content/pdf/10.1007/978-3-032-32537-2_27.pdf?pdf=inline%20link).
 A [preprint is also available on arXiv](https://arxiv.org/abs/2605.15827).
+The [CAV 2026 artifact on Zenodo](https://doi.org/10.5281/zenodo.19838027) includes the verification benchmarks and model checking examples.
 
 The paper reports on five years of Caesar development and presents Caesar as a deductive verifier for probabilistic programs: from its HeyVL/HeyLo foundations and SMT-based workflow via Z3 to the tooling and verification features that have been added around the core infrastructure.
 Compared to our [OOPSLA '23 paper](#oopsla-23), the tool paper focuses on Caesar as a usable verification tool and covers in particular the [*Caesar Verifier* VSCode extension](/docs/caesar/vscode-and-lsp), support for [limited functions and quantifier handling](/docs/caesar/debugging#function-encodings-and-limited-functions), the [model checking backend](/docs/model-checking), and stronger [soundness checks for proof rules](/docs/proof-rules/approximations#what-is-checked).
@@ -106,6 +107,7 @@ See also [our blog post for more details](/blog/2026/01/15/popl26-ast-distribute
 The paper was accepted at [ESOP 2026](https://etaps.org/2026/conferences/esop/), to be held in Turin, Italy.
 
 An **extended version with proofs and additional material** is [available on arXiv](https://arxiv.org/abs/2512.20214).
+The [ESOP 2026 artifact on Zenodo](https://doi.org/10.5281/zenodo.18301089) includes the slicing benchmarks and scripts to reproduce the plots and tables.
 
 The paper presents theoretical foundations and the implementation of our slicing-based user diagnostics in Caesar, dubbed *Brutus*, and introduces different kinds of slices: error-witnessing (for error localization), verification-witnessing (for proof simplification), and verification-preserving (to maintain successful verification results).
 
@@ -151,7 +153,7 @@ This paper introduces HeyLo and HeyVL with formal semantics, and explains how di
 
 An **extended version with proofs, details on encodings, and typo fixes** is [available on arXiv](https://arxiv.org/abs/2309.07781).
 
-**The artifact** for our OOPSLA '23 publication is [available on Zenodo](https://zenodo.org/record/8146987).
+The [OOPSLA 2023 artifact on Zenodo](https://doi.org/10.5281/zenodo.8146987) includes the benchmarks from Table 2.
 [It has received the *Distinguished Artifact* award](/blog/2023/10/27/oopsla23-distinguished-artifact), praising exceptionally high quality of the artifact.
 
 A video of the OOPSLA '23 presentation is available on YouTube:

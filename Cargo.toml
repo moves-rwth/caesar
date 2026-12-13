@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    "scooter",
     "jani",
     "z3rro"
 ]
