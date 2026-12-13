@@ -9,6 +9,14 @@ grammar(
     file: FileId,
 );
 
+match {
+    r"[_a-zA-Z][_a-zA-Z0-9']*" => identifier,
+    r#""[^"]*""# => string,
+    r"[0-9]+" => integer,
+    r"[0-9]+\.[0-9]+" => decimal,
+    _
+}
+
 Comma<T>: Vec<T> = {
     <mut v:(<T> ",")*> <e:T?> => match e {
         None => v,
@@ -35,7 +43,7 @@ Span<Rule>: Span = {
 }
 
 Symbol: Symbol = {
-    r"[_a-zA-Z][_a-zA-Z0-9']*" => Symbol::intern(<>),
+    identifier => Symbol::intern(<>),
 }
 
 Ident: Ident = {
@@ -173,9 +181,9 @@ ExprCall: ExprKind = {
 SymInfty: () = { "∞", "\\infty" }
 
 LitKind: LitKind = {
-    <s:r#""[^"]*""#> => LitKind::Str(Symbol::intern(&s[1..s.len()-1])),
-    <num: r"[0-9]+"> => LitKind::UInt(BigUint::from_str(num).unwrap()),
-    <num: r"[0-9]+\.[0-9]+"> => LitKind::Frac(parse_decimal(num).unwrap()),
+    <s: string> => LitKind::Str(Symbol::intern(&s[1..s.len()-1])),
+    <num: integer> => LitKind::UInt(BigUint::from_str(num).unwrap()),
+    <num: decimal> => LitKind::Frac(parse_decimal(num).unwrap()),
     SymInfty => LitKind::Infinity,
     "true" => LitKind::Bool(true),
     "false" => LitKind::Bool(false),

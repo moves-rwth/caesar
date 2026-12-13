@@ -11,7 +11,8 @@ use std::{
 
 use ariadne::{Cache, Report, ReportBuilder, ReportKind, Source};
 use lsp_types::{
-    DiagnosticTag, NumberOrString, TextDocumentIdentifier, VersionedTextDocumentIdentifier,
+    DiagnosticTag, NumberOrString, Position, Range, TextDocumentIdentifier,
+    VersionedTextDocumentIdentifier,
 };
 use pathdiff::diff_paths;
 
@@ -303,44 +304,23 @@ impl Span {
         Span { variant, ..self }
     }
 
-    pub fn to_lsp(
-        self,
-        files: &Files,
-    ) -> Option<(VersionedTextDocumentIdentifier, lsp_types::Range)> {
+    pub fn to_lsp(self, files: &Files) -> Option<(VersionedTextDocumentIdentifier, Range)> {
         let file = files.get(self.file).unwrap();
-        let char_span = file.char_span(self);
-
-        let mut start_line = 0;
-        let mut start_offset = 0;
-        let mut end_line = 0;
-        let mut end_offset = 0;
-
-        for (i, c) in file.source.chars().enumerate() {
-            if i == char_span.end {
-                break;
+        let mut chars = file.source.char_indices().peekable();
+        let mut pos = Position::default();
+        // advance to each boundary independently, including empty spans at EOF
+        let mut advance_to = |offset| {
+            while let Some((_, c)) = chars.next_if(|(i, _)| *i < offset) {
+                if c == '\n' {
+                    pos.line += 1;
+                    pos.character = 0;
+                } else {
+                    pos.character += c.len_utf16() as u32;
+                }
             }
-            if i == char_span.start {
-                (start_line, start_offset) = (end_line, end_offset);
-            }
-
-            if c == '\n' {
-                end_line += 1;
-                end_offset = 0;
-            } else {
-                end_offset += 1;
-            }
-        }
-
-        let range = lsp_types::Range {
-            start: lsp_types::Position {
-                line: start_line,
-                character: start_offset,
-            },
-            end: lsp_types::Position {
-                line: end_line,
-                character: end_offset,
-            },
+            pos
         };
+        let range = Range::new(advance_to(self.start()), advance_to(self.end()));
         Some((file.path.to_lsp_identifier()?, range))
     }
 }

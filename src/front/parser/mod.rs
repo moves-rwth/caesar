@@ -3,10 +3,11 @@
 pub(crate) mod parser_util;
 mod precedence_update;
 
-use std::mem;
+use std::sync::LazyLock;
 
 use ariadne::ReportKind;
 use clap::ValueEnum;
+use regex::Regex;
 use tracing::instrument;
 
 use crate::ast::{Block, DeclKind, Diagnostic, FileId, Label, Span, SpanVariant, StoredFile};
@@ -30,75 +31,46 @@ pub enum ParserMode {
 
 #[derive(Debug)]
 pub enum ParseError {
-    InvalidToken { span: Span },
-    UnrecognizedEof { span: Span, expected: Vec<String> },
-    UnrecognizedToken { span: Span, expected: Vec<String> },
-    ExtraToken { span: Span },
+    UnterminatedBlockComment { span: Span },
+    Syntax(Diagnostic),
     ChangedPrecedence(Box<precedence_update::ExprMismatch>),
 }
 
 impl ParseError {
-    fn from_grammar_parse_error(file_id: FileId, err: GrammarParseError<'_>) -> ParseError {
-        Self::from_lalrpop_parse_error(file_id, err)
+    fn from_lalrpop_parse_error(file_id: FileId, source: &str, err: GrammarParseError<'_>) -> Self {
+        use lalrpop_util::ParseError::*;
+
+        let span = |start, end| parser_util::span(file_id, start, end);
+        Self::Syntax(match err {
+            InvalidToken { location } => {
+                let character = source[location..].chars().next().unwrap();
+                let span = span(location, location + character.len_utf8());
+                Diagnostic::new(ReportKind::Error, span)
+                    .with_message(format!("Invalid character {character:?}"))
+                    .with_label(Label::new(span).with_message("not a HeyVL token"))
+            }
+            UnrecognizedEof { location, expected } => {
+                unexpected(span(location, location), "end of file", &expected)
+            }
+            UnrecognizedToken {
+                token: (start, token, end),
+                expected,
+            } => unexpected(span(start, end), &format!("{:?}", token.1), &expected),
+            ExtraToken {
+                token: (start, token, end),
+            } => unexpected(span(start, end), &format!("{:?}", token.1), &[]),
+            User { .. } => unreachable!(),
+        })
     }
 
-    pub(crate) fn from_lalrpop_parse_error<Token>(
-        file_id: FileId,
-        err: lalrpop_util::ParseError<usize, Token, &'static str>,
-    ) -> ParseError {
-        match err {
-            lalrpop_util::ParseError::InvalidToken { location } => ParseError::InvalidToken {
-                span: Span::new(
-                    file_id,
-                    location,
-                    location + 1,
-                    crate::ast::SpanVariant::Parser,
-                ),
-            },
-            lalrpop_util::ParseError::UnrecognizedEof { location, expected } => {
-                ParseError::UnrecognizedEof {
-                    span: Span::new(
-                        file_id,
-                        location,
-                        location + 1,
-                        crate::ast::SpanVariant::Parser,
-                    ),
-                    expected,
-                }
-            }
-            lalrpop_util::ParseError::UnrecognizedToken { token, expected } => {
-                ParseError::UnrecognizedToken {
-                    span: Span::new(file_id, token.0, token.2, SpanVariant::Parser),
-                    expected,
-                }
-            }
-            lalrpop_util::ParseError::ExtraToken { token } => ParseError::ExtraToken {
-                span: Span::new(file_id, token.0, token.2, SpanVariant::Parser),
-            },
-            lalrpop_util::ParseError::User { error: _ } => unreachable!(),
-        }
-    }
-
-    pub fn diagnostic(&self) -> Diagnostic {
+    pub fn diagnostic(self) -> Diagnostic {
         match self {
-            ParseError::InvalidToken { span } => Diagnostic::new(ReportKind::Error, *span)
-                .with_message("Invalid token")
-                .with_label(Label::new(*span).with_message("here")),
-            ParseError::UnrecognizedEof { span, expected } => {
-                Diagnostic::new(ReportKind::Error, *span)
-                    .with_message("Unrecognized end of file")
-                    .with_label(Label::new(*span).with_message("here"))
-                    .with_note(fmt_expected(expected))
+            ParseError::Syntax(diagnostic) => diagnostic,
+            ParseError::UnterminatedBlockComment { span } => {
+                Diagnostic::new(ReportKind::Error, span)
+                    .with_message("Unterminated block comment")
+                    .with_label(Label::new(span).with_message("missing `*/` for this comment"))
             }
-            ParseError::UnrecognizedToken { span, expected } => {
-                Diagnostic::new(ReportKind::Error, *span)
-                    .with_message("Unexpected token")
-                    .with_label(Label::new(*span).with_message("here"))
-                    .with_note(fmt_expected(expected))
-            }
-            ParseError::ExtraToken { span } => Diagnostic::new(ReportKind::Error, *span)
-                .with_message("Extra token")
-                .with_label(Label::new(*span).with_message("here")),
             ParseError::ChangedPrecedence(data) => Diagnostic::new(
                 ReportKind::Error,
                 data.subexpr.span,
@@ -128,7 +100,7 @@ pub fn parse_decls_with_mode(
     source: &str,
     parser_mode: ParserMode,
 ) -> Result<Vec<DeclKind>, ParseError> {
-    let clean_source = remove_comments(source);
+    let clean_source = remove_comments(file_id, source)?;
     parse_by_mode(
         parser_mode,
         || parse_new_decls(file_id, &clean_source),
@@ -148,7 +120,7 @@ pub fn parse_raw_with_mode(
     source: &str,
     parser_mode: ParserMode,
 ) -> Result<Block, ParseError> {
-    let clean_source = remove_comments(source);
+    let clean_source = remove_comments(file_id, source)?;
     parse_by_mode(
         parser_mode,
         || parse_new_raw(file_id, &clean_source),
@@ -222,105 +194,84 @@ fn parse_by_mode<T>(
 fn parse_new_decls(file_id: FileId, source: &str) -> Result<Vec<DeclKind>, ParseError> {
     grammar::DeclsParser::new()
         .parse(file_id, source)
-        .map_err(|err| ParseError::from_grammar_parse_error(file_id, err))
+        .map_err(|err| ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 fn parse_new_raw(file_id: FileId, source: &str) -> Result<Block, ParseError> {
     grammar::SpannedStmtsParser::new()
         .parse(file_id, source)
-        .map_err(|err| ParseError::from_grammar_parse_error(file_id, err))
+        .map_err(|err| ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 #[cfg(test)]
 fn parse_new_expr(file_id: FileId, source: &str) -> Result<crate::ast::Expr, ParseError> {
     grammar::ExprParser::new()
         .parse(file_id, source)
-        .map_err(|err| ParseError::from_grammar_parse_error(file_id, err))
+        .map_err(|err| ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 fn parse_new_decl(file_id: FileId, source: &str) -> Result<DeclKind, ParseError> {
     grammar::DeclParser::new()
         .parse(file_id, source)
-        .map_err(|err| ParseError::from_grammar_parse_error(file_id, err))
+        .map_err(|err| ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
-/// Return a string where all comments are replaced by whitespace. The result
-/// can be fed into our parser, and all non-whitespace locations will be the
-/// same as in the original string.
-///
-/// If a block comment is not closed, then there will be no error, and instead
-/// the rest of the file will be treated as whitespace.
-fn remove_comments(source: &str) -> String {
-    let mut res = source.as_bytes().to_owned();
-    let mut iter = res.iter_mut();
-    // iterate over all comment candidates
-    while let Some(ch1) = iter.find(|ch| **ch == b'/') {
-        match iter.next() {
-            // single line comments
-            Some(ch2 @ b'/') => {
-                *ch1 = b' ';
-                *ch2 = b' ';
-                for ch3 in iter.by_ref().take_while(|ch| **ch != b'\n') {
-                    *ch3 = b' ';
-                }
-            }
-            // block comments
-            Some(ch2 @ b'*') => {
-                *ch1 = b' ';
-                *ch2 = b' ';
+/// Mask comments with spaces so both grammars see the original byte offsets.
+/// The built-in lexer can skip regular patterns, but block comments can nest.
+fn remove_comments(file_id: FileId, source: &str) -> Result<String, ParseError> {
+    static COMMENT_OR_STRING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#""[^"]*"?|//[^\r\n]*|/\*"#).unwrap());
+    static BLOCK_DELIMITER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/\*|\*/").unwrap());
 
-                let mut comment_depth = 1;
-                // the peekable iterator will consume one character after the
-                // block comment. this effect is desirable: we require a space
-                // before a new comment can begin again.
-                let mut iter = iter.by_ref().peekable();
-                while let Some(ch1) = iter.next() {
-                    let ch1 = mem::replace(ch1, b' ');
-                    match (ch1, iter.peek()) {
-                        // block comment end
-                        (b'*', Some(b'/')) => {
-                            *iter.next().unwrap() = b' ';
-                            comment_depth -= 1;
-                            if comment_depth == 0 {
-                                break;
-                            }
-                        }
-                        // nested block comment start
-                        (b'/', Some(b'*')) => {
-                            *iter.next().unwrap() = b' ';
-                            comment_depth += 1;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
+    let mut bytes = source.as_bytes().to_vec();
+    let mut pos = 0;
+    while let Some(token) = COMMENT_OR_STRING.find_at(source, pos) {
+        pos = token.end();
+        if token.as_str().starts_with('"') {
+            continue;
         }
+        if token.as_str() == "/*" {
+            let mut depth = 1;
+            while depth > 0 {
+                let Some(delimiter) = BLOCK_DELIMITER.find_at(source, pos) else {
+                    return Err(ParseError::UnterminatedBlockComment {
+                        span: Span::new(file_id, token.start(), token.end(), SpanVariant::Parser),
+                    });
+                };
+                depth += if delimiter.as_str() == "/*" { 1 } else { -1 };
+                pos = delimiter.end();
+            }
+        }
+        bytes[token.start()..pos].fill(b' ');
     }
-
-    let res = String::from_utf8(res).unwrap();
-    assert_eq!(res.len(), source.len());
-    res
+    Ok(String::from_utf8(bytes).unwrap())
 }
 
-fn fmt_expected(expected: &[String]) -> String {
-    if expected.len() == 1 {
-        return format!("Expected {}", expected[0]);
+fn unexpected(span: Span, found: &str, expected: &[String]) -> Diagnostic {
+    let mut names: Vec<_> = expected.iter().map(String::as_str).collect();
+
+    // summarize expression and statement starters but keep alternatives like a closing delimiter
+    if names.contains(&"integer") {
+        names.retain(|s| matches!(s.trim_matches('"'), ")" | "+" | "⊓" | "⊔"));
+        names.insert(0, "an expression");
+    } else if names.contains(&"\"assert\"") {
+        names.retain(|s| matches!(s.trim_matches('"'), "}" | ";" | "=" | "else"));
+        names.insert(0, "a statement");
+    } else if names.contains(&"\"[]\"") {
+        names = vec!["a type"];
+    } else if let Some(name) = names.iter_mut().find(|s| **s == "identifier") {
+        *name = "an identifier";
     }
 
-    let mut buf = String::new();
-    for (i, e) in expected.iter().enumerate() {
-        let sep = match i {
-            0 => "Expected one of",
-            _ if i < expected.len() - 1 => ",",
-            _ if expected.len() >= 3 => ", or",
-            _ => " or",
-        };
-        buf.push_str(sep);
-        buf.push(' ');
-        buf.push_str(e);
-    }
-    buf
+    let message = match names.as_slice() {
+        [] => "Unexpected token".to_owned(),
+        [only] => format!("Expected {only}"),
+        [first, second] => format!("Expected {first} or {second}"),
+        [others @ .., last] => format!("Expected {}, or {last}", others.join(", ")),
+    };
+    Diagnostic::new(ReportKind::Error, span)
+        .with_message(message)
+        .with_label(Label::new(span).with_message(format!("found {found}")))
 }
 
 /// Formatting hack for precedence diagnostics: drop one outer `( … )` pair
@@ -335,7 +286,7 @@ fn strip_outer_parens_once(expr: &str) -> &str {
 
 #[cfg(test)]
 mod test {
-    use ariadne::Config;
+    use lsp_types::{Position, Range, VersionedTextDocumentIdentifier};
 
     use crate::{
         ast::{FileId, Files, SourceFilePath},
@@ -343,55 +294,40 @@ mod test {
         pretty::pretty_string,
     };
 
-    use super::{ParserMode, parse_expr_with_mode, parse_raw, remove_comments};
+    use super::{ParserMode, parse_expr_with_mode, parse_raw};
 
     #[test]
     fn test_remove_comments() {
+        let remove_comments = |source| super::remove_comments(FileId::DUMMY, source).unwrap();
         assert_eq!(remove_comments("/* /* */ */"), "           ");
         assert_eq!(remove_comments("// /* */ */"), "           ");
         assert_eq!(remove_comments("/* */ //"), "        ");
 
         assert_eq!(remove_comments("test //   \ntest"), "test      \ntest");
+        let quoted = r#""https://example/*""#;
+        assert_eq!(remove_comments(quoted), quoted);
+        assert!(matches!(
+            parse_raw(FileId::DUMMY, "assert 1 /* /* nested */"),
+            Err(ParseError::UnterminatedBlockComment { .. })
+        ));
     }
 
     #[test]
     fn test_parse_error() {
         let mut files = Files::new();
-        let source = "if ⊓!";
-        let file = files.add(SourceFilePath::Builtin, source.to_string());
+        let file = files.add(SourceFilePath::Builtin, "if ⊓!".into());
+        let err = parse_raw(file.id, &file.source).unwrap_err().diagnostic();
+        assert_eq!((err.span().start(), err.span().end()), (6, 7));
+        let rendered = err.into_string(&files);
+        assert!(rendered.contains("<builtin>:1:5"));
+        assert!(rendered.contains(r#"Expected "{""#));
 
-        match parse_raw(file.id, &file.source) {
-            Err(ref e @ ParseError::UnrecognizedToken { span, expected: _ }) => {
-                assert_eq!(span.start(), 6);
-                assert_eq!(span.end(), 7);
-
-                let mut buf = Vec::new();
-                e.diagnostic()
-                    .into_ariadne(&files)
-                    .with_config(Config::default().with_color(false))
-                    .finish()
-                    .write(&mut &files, &mut buf)
-                    .unwrap();
-                let buf = String::from_utf8(buf).unwrap();
-                assert_eq!(
-                    buf.lines()
-                        .map(str::trim_end)
-                        .map(|s| s.to_owned() + "\n")
-                        .collect::<String>(),
-                    r#"Error: Unexpected token
-   ╭─[ <builtin>:1:5 ]
-   │
- 1 │ if ⊓!
-   │     ┬
-   │     ╰── here
-   │
-   │ Note: Expected "{"
-───╯
-"#
-                );
-            }
-            res => panic!("unexpected {res:?}"),
-        }
+        let doc = VersionedTextDocumentIdentifier::new("file:///p.heyvl".parse().unwrap(), 1);
+        let file = files.add_or_update_uri(doc, "{\n  assert \"😀\"".into());
+        let eof = parse_raw(file.id, &file.source).unwrap_err().diagnostic();
+        let end = Position::new(1, 13);
+        assert_eq!(eof.span().to_lsp(&files).unwrap().1, Range::new(end, end));
+        assert!(eof.into_string(&files).contains("assert \"😀\""));
     }
 
     #[test]

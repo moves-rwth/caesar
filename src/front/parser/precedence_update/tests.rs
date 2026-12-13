@@ -148,7 +148,7 @@ fn test_nonassoc_relational_and_equality_chains_are_parse_errors() {
 
     for input in invalid {
         match parse_expr(FileId::DUMMY, input) {
-            Err(ParseError::UnrecognizedToken { .. } | ParseError::UnrecognizedEof { .. }) => {}
+            Err(ParseError::Syntax(_)) => {}
             res => panic!("expected parse error for `{input}`, got {res:?}"),
         }
     }
