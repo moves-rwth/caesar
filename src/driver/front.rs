@@ -35,9 +35,8 @@ use crate::{
     pretty::{Doc, SimplePretty},
     procs::monotonicity::MonotonicityVisitor,
     proof_rules::{
-        EncodingVisitor,
-        calculus::{CalculusVisitor, ProcSoundness, find_recursive_procs, get_soundness_map},
-        init_encodings,
+        calculus::{CalculusVisitor, ProcSoundness, find_recursive_procs},
+        encode_body, init_encodings,
     },
     resource_limits::LimitsRef,
     servers::Server,
@@ -208,18 +207,37 @@ impl Module {
 
     /// Keep each procedure together with the premises of its loop summaries.
     pub fn apply_encodings(
-        mut self,
-        tcx: &mut TyCtx,
+        self,
+        tcx: &TyCtx,
         server: &mut dyn Server,
     ) -> Result<EncodedModule, CaesarError> {
-        let mut soundness_map = get_soundness_map(&mut self, tcx);
         let mut items = Vec::with_capacity(self.items.len());
         for mut source in self.items {
-            let soundness = soundness_map.remove(source.name());
-            let mut obligations = source.enter_mut().apply_encodings(tcx, server)?;
-            for check in &mut obligations {
-                server.register_source_unit(check)?;
-            }
+            let encoding = match &mut *source.enter_mut() {
+                SourceUnit::Decl(DeclKind::ProcDecl(decl)) => {
+                    let proc = decl.borrow();
+                    let mut body = proc.body.borrow_mut();
+                    body.as_mut()
+                        .map(|b| encode_body(tcx, Some(&proc), b))
+                        .transpose()?
+                }
+                SourceUnit::Raw(block) => Some(encode_body(tcx, None, block)?),
+                _ => None,
+            };
+            let mut obligations = vec![];
+            let soundness = if let Some(encoding) = encoding {
+                for diagnostic in encoding.diagnostics {
+                    server.add_or_throw_diagnostic(diagnostic)?;
+                }
+                for decl in encoding.obligations {
+                    let mut check = SourceUnit::from_generated_decl(decl, source.name().span());
+                    server.register_source_unit(&mut check)?;
+                    obligations.push(check);
+                }
+                Some(encoding.soundness)
+            } else {
+                None
+            };
             items.push(EncodedUnit {
                 source,
                 obligations,
@@ -467,26 +485,6 @@ impl SourceUnit {
         } else {
             Ok(None)
         }
-    }
-
-    /// Apply encodings given by annotations. This might generate new source
-    /// units for side conditions.
-    pub fn apply_encodings(
-        &mut self,
-        tcx: &mut TyCtx,
-        server: &mut dyn Server,
-    ) -> Result<Vec<Item<SourceUnit>>, CaesarError> {
-        let mut encoding_visitor = EncodingVisitor::new(tcx);
-        match self {
-            SourceUnit::Decl(decl) => encoding_visitor.visit_decl(decl),
-            SourceUnit::Raw(block) => encoding_visitor.visit_block(block),
-        }
-        .map_err(|ann_err| ann_err.diagnostic())?;
-        let (new_source_units, diagnostics) = encoding_visitor.finish();
-        for diagnostic in diagnostics {
-            server.add_or_throw_diagnostic(diagnostic)?;
-        }
-        Ok(new_source_units)
     }
 
     /// If this is a declaration, add the dependencies to the [DepGraph].

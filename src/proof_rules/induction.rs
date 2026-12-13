@@ -18,17 +18,14 @@ use crate::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
-    util::{
-        WhileLoop, encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, lit_u128,
-    },
+    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    util::{encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, lit_u128},
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
@@ -86,19 +83,6 @@ impl Encoding for InvariantAnnotation {
         resolve.visit_exprs(args)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        induction_approximation(fixpoint_kind) & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        default_induction_fixpoint(direction)
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -106,11 +90,7 @@ impl Encoding for InvariantAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(self, tcx, args, loop_stmt, enc_env)
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        transform_k_induction(tcx, args, loop_stmt, enc_env)
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -173,19 +153,6 @@ impl Encoding for KIndAnnotation {
         Ok(())
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        induction_approximation(fixpoint_kind) & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        default_induction_fixpoint(direction)
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -193,11 +160,7 @@ impl Encoding for KIndAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(self, tcx, args, loop_stmt, enc_env)
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        transform_k_induction(tcx, args, loop_stmt, enc_env)
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -205,21 +168,8 @@ impl Encoding for KIndAnnotation {
     }
 }
 
-fn default_induction_fixpoint(direction: Direction) -> FixpointKind {
-    match direction {
-        Direction::Up => FixpointKind::Least,
-        Direction::Down => FixpointKind::Greatest { one_bounded: false },
-    }
-}
-
-fn induction_approximation(kind: FixpointKind) -> ApproximationKind {
-    kind.induction_direction()
-        .map(ApproximationKind::UNDER, ApproximationKind::OVER)
-}
-
 /// Encode both Park induction (k = 1) and k-induction.
 fn transform_k_induction(
-    encoding: &dyn Encoding,
     tcx: &TyCtx,
     args: &[Expr],
     loop_stmt: WhileLoop<'_>,
@@ -239,8 +189,7 @@ fn transform_k_induction(
         });
     }
 
-    let semantics = infer_fixpoint_kind(encoding, enc_env.calculus, enc_env.direction, args);
-    let direction = semantics.induction_direction();
+    let direction = enc_env.induction_direction();
 
     let havoc_vars = loop_stmt
         .variables()
@@ -268,11 +217,10 @@ fn transform_k_induction(
     }
     buf.push(loop_stmt.iteration(enc_env.stmt_span, next));
 
-    Ok(GeneratedEncoding {
-        block: Spanned::new(enc_env.stmt_span, buf),
-        decls: None,
-        diagnostics: vec![],
-    })
+    Ok(GeneratedEncoding::inline(
+        Spanned::new(enc_env.stmt_span, buf),
+        direction,
+    ))
 }
 
 /// Encode the loop "spec call" with respective error messages.

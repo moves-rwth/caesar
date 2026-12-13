@@ -112,6 +112,7 @@ impl ResolveError {
 impl<'tcx> VisitorMut for Resolve<'tcx> {
     type Err = ResolveError;
 
+    #[cfg(test)]
     fn visit_decls(&mut self, decls: &mut Vec<DeclKind>) -> Result<(), ResolveError> {
         // name resolution for declarations is not sequential: we first create
         // all name-ident mappings for all declarations, and then do the

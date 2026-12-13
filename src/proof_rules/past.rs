@@ -24,9 +24,9 @@ use crate::{
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        AnnotationDecl, AnnotationError, AnnotationKind, Calculus, tycheck_annotation_call,
+        AnnotationDecl, AnnotationError, AnnotationKind, tycheck_annotation_call,
     },
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -104,28 +104,6 @@ impl Encoding for PASTAnnotation {
         Ok(vec![])
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        // @past is only sound with @ert; any other explicit calculus yields unknown.
-        if let Some(c) = calculus
-            && !matches!(c.calculus_type, CalculusType::Ert)
-        {
-            return ApproximationKind::UNKNOWN;
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::OVER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -135,7 +113,7 @@ impl Encoding for PASTAnnotation {
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
 
-        if enc_env.direction != Direction::Up {
+        if enc_env.proc_direction != Direction::Up {
             return Err(AnnotationError::WrongProcedureDirection {
                 span: annotation_span,
                 annotation_name: self.name(),
@@ -173,15 +151,12 @@ impl Encoding for PASTAnnotation {
             variables.free_modified().collect(),
         );
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(annotation_span, vec![summary]),
-            decls: Some(vec![bounded_on_exit, k_bounded_by_invariant, decreases]),
-            diagnostics: vec![],
-        })
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        Ok(enc_env.with_obligations(
+            Direction::Up,
+            &[CalculusType::Ert],
+            Spanned::new(annotation_span, vec![summary]),
+            vec![bounded_on_exit, k_bounded_by_invariant, decreases],
+        ))
     }
 
     fn as_any(&self) -> &dyn Any {

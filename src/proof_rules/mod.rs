@@ -27,11 +27,9 @@ use std::{any::Any, fmt, rc::Rc};
 
 use crate::{
     ast::{
-        Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, Files, Ident, Param, ProcDecl,
+        Block, DeclKind, Diagnostic, Direction, Expr, ExprKind, Files, Ident, Param, ProcDecl,
         ProcSpec, Span, Stmt, StmtKind,
-        visit::{VisitorMut, walk_stmt},
     },
-    driver::{front::SourceUnit, item::Item},
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
@@ -39,7 +37,9 @@ use crate::{
     intrinsic::annotations::{
         AnnotationError, AnnotationKind, AnnotationUnsoundnessError, Calculus,
     },
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
+    proof_rules::calculus::{
+        ApproximationKind, ApproximationRecord, CalculusType, ProcSoundness, StmtKindName,
+    },
     tyctx::TyCtx,
 };
 
@@ -53,33 +53,69 @@ pub struct ProcInfo {
     direction: Direction,
 }
 
-/// The result of transforming an annotation call.
-/// It contains generated statements, declarations, and diagnostics.
+/// A loop replacement and the bound it supplies once its obligations hold.
+/// The replacement and obligations are already in core HeyVL with respect to loop rules.
 pub struct GeneratedEncoding {
     block: Block,
-    decls: Option<Vec<DeclKind>>,
+    approximation: ApproximationKind,
+    obligations: Vec<DeclKind>,
     diagnostics: Vec<Diagnostic>,
 }
 
-/// The environment information when the encoding annotation is called
-pub struct EncodingEnvironment {
-    pub base_proc_ident: Ident,
-    pub stmt_span: Span,
-    pub call_span: Span,
-    pub direction: Direction,
-    pub calculus: Option<Calculus>,
+impl GeneratedEncoding {
+    fn inline(block: Block, direction: Direction) -> Self {
+        Self {
+            block,
+            approximation: ApproximationKind::from_direction(direction),
+            obligations: vec![],
+            diagnostics: vec![],
+        }
+    }
 }
 
-/// Determine loop semantics from the calculus annotation, or infer them from the proof rule, direction, and arguments.
-pub fn infer_fixpoint_kind(
-    encoding: &dyn Encoding,
-    calculus: Option<Calculus>,
-    direction: Direction,
-    args: &[Expr],
-) -> FixpointKind {
-    match calculus {
-        Some(calculus) => calculus.calculus_type.fixpoint_kind(),
-        None => encoding.default_fixpoint_kind(direction, args),
+/// Context of one proof rule after its loop body has been encoded.
+pub struct EncodingEnvironment {
+    base_proc_ident: Ident,
+    stmt_span: Span,
+    call_span: Span,
+    proc_direction: Direction,
+    calculus: Option<CalculusType>,
+    body_approximation: ApproximationKind,
+}
+
+impl EncodingEnvironment {
+    fn induction_direction(&self) -> Direction {
+        match self.calculus {
+            Some(c) => c.fixpoint_kind().induction_direction(),
+            None => self.proc_direction,
+        }
+    }
+
+    fn terminator(&self, explicit: Option<&Expr>) -> Terminator {
+        Terminator::resolve(self.calculus, self.proc_direction, explicit, self.call_span)
+    }
+
+    /// The termination and optional stopping rules need an exact body.
+    /// Their premises can use the body in both directions.
+    fn with_obligations(
+        &self,
+        direction: Direction,
+        calculi: &[CalculusType],
+        block: Block,
+        obligations: Vec<DeclKind>,
+    ) -> GeneratedEncoding {
+        let compatible = self.calculus.is_none_or(|c| calculi.contains(&c));
+        let approximation = if compatible && self.body_approximation == ApproximationKind::EXACT {
+            ApproximationKind::from_direction(direction)
+        } else {
+            ApproximationKind::UNKNOWN
+        };
+        GeneratedEncoding {
+            block,
+            approximation,
+            obligations,
+            diagnostics: vec![],
+        }
     }
 }
 
@@ -114,8 +150,7 @@ pub trait Encoding: fmt::Debug {
         Ok(vec![])
     }
 
-    /// Transform the annotated loop into a sequence of statements and
-    /// declarations.
+    /// Replace the loop and report the bound justified by the generated code.
     fn transform(
         &self,
         tyctx: &TyCtx,
@@ -124,22 +159,10 @@ pub trait Encoding: fmt::Debug {
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError>;
 
-    /// Determine the approximation kind given the fixpoint semantics, inner
-    /// approximation, and calculus. Rules that only make sense with a specific
-    /// calculus (e.g. `@past` requires `@ert`) should return
-    /// [ApproximationKind::UNKNOWN] when given an incompatible calculus.
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind;
-
-    /// Infer the fixed-point kind from the direction and arguments when no calculus is annotated.
-    fn default_fixpoint_kind(&self, direction: Direction, args: &[Expr]) -> FixpointKind;
-
-    /// Indicates if the encoding annotation is required to be the last statement of a procedure.
-    fn is_terminator(&self) -> bool;
+    /// Must the annotated loop be the final statement of its procedure?
+    fn must_be_last(&self) -> bool {
+        false
+    }
 
     /// Return an [`Any`] reference for this encoding.
     fn as_any(&self) -> &dyn Any;
@@ -173,228 +196,152 @@ pub fn init_encodings(files: &mut Files, tcx: &mut TyCtx) {
     tcx.declare_global(DeclKind::AnnotationDecl(sublevel));
 }
 
-/// A struct to keep track of current procedure context when visiting the body of a procedure with a ['VisitorMut'].
-pub struct ProcContext {
-    pub name: Ident,
-    pub direction: Direction,
-    pub calculus: Option<Calculus>,
+/// The obligations and approximation of one source body.
+pub struct BodyEncoding {
+    pub obligations: Vec<DeclKind>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub soundness: ProcSoundness,
 }
-/// Walks the AST and transforms encoding annotations into their desugared form.
-/// Correct and sound usage of the encoding annotations are also checked during this process.
-pub struct EncodingVisitor<'tcx> {
-    tcx: &'tcx mut TyCtx,
-    new_source_units: Vec<Item<SourceUnit>>,
+
+/// Encode nested loops bottom-up, collecting evidence only for source statements.
+/// Generated code can duplicate the body or introduce auxiliary calls.
+pub fn encode_body(
+    tcx: &TyCtx,
+    proc: Option<&ProcDecl>,
+    body: &mut Block,
+) -> Result<BodyEncoding, Diagnostic> {
+    let calculus = proc.and_then(|p| get_proc_calculus(p, tcx));
+    let direction = proc.map_or(Direction::Down, |p| p.direction);
+    let mut encoder = BodyEncoder {
+        tcx,
+        proc: proc.map(|p| p.name),
+        direction,
+        calculus: calculus.map(|c| c.calculus_type),
+        obligations: vec![],
+        diagnostics: vec![],
+        approximations: vec![],
+    };
+    encoder.statements(&mut body.node, true)?;
+    Ok(BodyEncoding {
+        obligations: encoder.obligations,
+        diagnostics: encoder.diagnostics,
+        soundness: ProcSoundness::new(direction, encoder.approximations, calculus),
+    })
+}
+
+struct BodyEncoder<'tcx> {
+    tcx: &'tcx TyCtx,
+    proc: Option<Ident>,
+    direction: Direction,
+    calculus: Option<CalculusType>,
+    obligations: Vec<DeclKind>,
     diagnostics: Vec<Diagnostic>,
-    terminator_annotation: Option<Ident>, // The name of the terminator annotation if there is one
-    nesting_level: usize,
-    proc_context: Option<ProcContext>, // The relevant context of the current procedure being visited for soundness
+    approximations: Vec<ApproximationRecord>,
 }
 
-impl<'tcx> EncodingVisitor<'tcx> {
-    pub fn new(tcx: &'tcx mut TyCtx) -> Self {
-        EncodingVisitor {
-            tcx,
-            new_source_units: vec![],
-            diagnostics: vec![],
-            terminator_annotation: None,
-            nesting_level: 0,
-            proc_context: None,
+impl BodyEncoder<'_> {
+    fn statements(&mut self, stmts: &mut [Stmt], top_level: bool) -> Result<(), Diagnostic> {
+        let len = stmts.len();
+        for (i, stmt) in stmts.iter_mut().enumerate() {
+            self.statement(stmt, top_level && i + 1 == len)?;
         }
-    }
-
-    /// Finish this visitor, returning source units generated for side conditions and encoding diagnostics.
-    pub fn finish(self) -> (Vec<Item<SourceUnit>>, Vec<Diagnostic>) {
-        (self.new_source_units, self.diagnostics)
-    }
-}
-
-/// Errors that can occur during the transformation of encoding annotations
-/// AnnotationErrors are thrown when the usage of an annotation is incorrect (e.g. not on a while loop, not in a procedure, etc.)
-/// UnsoundnessError are thrown when the usage of an annotation is unsound (e.g. mismatched calculus, not a terminator, etc.)
-#[derive(Debug)]
-pub enum EncodingVisitorError {
-    Annotation(AnnotationError),
-    Unsoundness(AnnotationUnsoundnessError),
-}
-
-impl EncodingVisitorError {
-    pub fn diagnostic(self) -> Diagnostic {
-        match self {
-            EncodingVisitorError::Annotation(err) => err.diagnostic(),
-            EncodingVisitorError::Unsoundness(err) => err.diagnostic(),
-        }
-    }
-}
-
-impl<'tcx> VisitorMut for EncodingVisitor<'tcx> {
-    type Err = EncodingVisitorError;
-
-    fn visit_proc(&mut self, proc_ref: &mut DeclRef<ProcDecl>) -> Result<(), Self::Err> {
-        let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-        let proc = proc_ref.borrow();
-
-        let curr_calculus = get_proc_calculus(&proc, self.tcx);
-
-        // Store the current procedure context
-        self.proc_context = Some(ProcContext {
-            name: proc.name,
-            direction: proc.direction,
-            calculus: curr_calculus,
-        });
-
-        let mut body = proc.body.borrow_mut();
-        if let Some(block) = &mut *body {
-            self.visit_block(block)?;
-        }
-
-        // Reset the context
-        self.proc_context = None;
-
         Ok(())
     }
 
-    fn visit_stmt(&mut self, s: &mut Stmt) -> Result<(), Self::Err> {
-        match &mut s.node {
-            // If the statement is an annotation, transform it
-            StmtKind::Annotation(annotation_span, ident, inputs, inner_stmt) => {
-                if let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
-                    self.tcx.get(*ident).unwrap().as_ref()
+    fn statement(&mut self, stmt: &mut Stmt, last_in_proc: bool) -> Result<(), Diagnostic> {
+        match &mut stmt.node {
+            StmtKind::Seq(stmts) => self.statements(stmts, false)?,
+            StmtKind::If(_, a, b)
+            | StmtKind::Demonic(a, b)
+            | StmtKind::Angelic(a, b)
+            | StmtKind::Additive(a, b) => {
+                self.statements(&mut a.node, false)?;
+                self.statements(&mut b.node, false)?;
+            }
+            StmtKind::While(_, body) => self.statements(&mut body.node, false)?,
+            StmtKind::Annotation(span, name, args, inner) => {
+                let decl = self.tcx.get(*name).unwrap();
+                let DeclKind::AnnotationDecl(AnnotationKind::Encoding(rule)) = decl.as_ref() else {
+                    return self.statement(inner, false);
+                };
+                let base_proc_ident = self.proc.ok_or_else(|| {
+                    AnnotationError::NotInProcedure {
+                        span: stmt.span,
+                        annotation_name: *name,
+                    }
+                    .diagnostic()
+                })?;
+                let StmtKind::While(guard, body) = &mut inner.node else {
+                    return Err(AnnotationError::NotOnWhile {
+                        span: *span,
+                        annotation_name: *name,
+                        annotated: inner.clone(),
+                    }
+                    .diagnostic());
+                };
+                if rule.must_be_last() && !last_in_proc {
+                    return Err(AnnotationUnsoundnessError::NotTerminator {
+                        span: stmt.span,
+                        enc_name: rule.name(),
+                    }
+                    .diagnostic());
+                }
+
+                // validate the original body before replacing any nested loops
+                self.diagnostics.extend(
+                    rule.validate(self.tcx, *span, args, WhileLoop { guard, body })
+                        .map_err(AnnotationError::diagnostic)?,
+                );
+                let start = self.approximations.len();
+                self.statements(&mut body.node, false)?;
+                let body_approximation = ApproximationKind::infimum(&self.approximations[start..]);
+                let env = EncodingEnvironment {
+                    base_proc_ident,
+                    stmt_span: stmt.span,
+                    call_span: *span,
+                    proc_direction: self.direction,
+                    calculus: self.calculus,
+                    body_approximation,
+                };
+                let encoding = rule
+                    .transform(self.tcx, args, WhileLoop { guard, body }, env)
+                    .map_err(AnnotationError::diagnostic)?;
+                self.approximations.push(ApproximationRecord {
+                    span: stmt.span,
+                    stmt_kind: StmtKindName::Loop,
+                    kind: encoding.approximation & body_approximation,
+                });
+                self.obligations.extend(encoding.obligations);
+                self.diagnostics.extend(encoding.diagnostics);
+                stmt.span = encoding.block.span;
+                stmt.node = StmtKind::Seq(encoding.block.node);
+            }
+            StmtKind::Assign(_, rhs) | StmtKind::Var(_, Some(rhs)) => {
+                if let ExprKind::Call(callee, _) = rhs.kind
+                    && let DeclKind::ProcDecl(proc) = self.tcx.get(callee).unwrap().as_ref()
                 {
-                    let StmtKind::While(guard, body) = &mut inner_stmt.node else {
-                        return Err(EncodingVisitorError::Annotation(
-                            AnnotationError::NotOnWhile {
-                                span: *annotation_span,
-                                annotation_name: *ident,
-                                annotated: inner_stmt.clone(),
-                            },
-                        ));
-                    };
-                    self.diagnostics.extend(
-                        anno_ref
-                            .validate(
-                                self.tcx,
-                                *annotation_span,
-                                inputs,
-                                WhileLoop { guard, body },
-                            )
-                            .map_err(EncodingVisitorError::Annotation)?,
-                    );
-                    self.nesting_level += 1;
-                    self.visit_block(body)?;
-                    self.nesting_level -= 1;
-                    // Try to get the current procedure context
-                    let proc_context = self
-                        .proc_context
-                        .as_ref()
-                        // If there is no procedure context, throw an error
-                        .ok_or(EncodingVisitorError::Annotation(
-                            AnnotationError::NotInProcedure {
-                                span: s.span,
-                                annotation_name: *ident,
-                            },
-                        ))?;
-
-                    // Unpack the current procedure context
-                    let direction = proc_context.direction;
-                    let base_proc_ident = proc_context.name;
-                    let annotation_span = *annotation_span;
-
-                    // A terminator annotation can't be nested in a block
-                    if anno_ref.is_terminator() && self.nesting_level > 0 {
-                        return Err(EncodingVisitorError::Unsoundness(
-                            AnnotationUnsoundnessError::NotTerminator {
-                                span: s.span,
-                                enc_name: anno_ref.name(),
-                            },
-                        ));
-                    }
-
-                    let enc_env = EncodingEnvironment {
-                        base_proc_ident,
-                        stmt_span: s.span,
-                        call_span: annotation_span, // TODO: if I change this to stmt_span, explain core vc works :(
-                        direction,
-                        calculus: proc_context.calculus,
-                    };
-
-                    // Generate new statements (and declarations) from the annotated loop
-                    let mut enc_gen = anno_ref
-                        .transform(self.tcx, inputs, WhileLoop { guard, body }, enc_env)
-                        .map_err(EncodingVisitorError::Annotation)?;
-                    self.diagnostics.append(&mut enc_gen.diagnostics);
-
-                    // Visit generated statements
-                    self.visit_block(&mut enc_gen.block)?;
-
-                    // Replace the annotated loop with the generated statements
-                    s.span = enc_gen.block.span;
-                    s.node = StmtKind::Seq(enc_gen.block.node);
-
-                    // Add the generated declarations to the list of source units of the compilation unit
-                    if let Some(ref mut decls) = enc_gen.decls {
-                        // Visit generated declarations
-                        // Save the current context and reset it after visiting the declarations
-                        let temp = self.proc_context.take();
-                        self.visit_decls(decls)?;
-                        self.proc_context = temp;
-
-                        // Wrap generated declarations in items
-                        let items: Vec<Item<SourceUnit>> = decls
-                            .iter_mut()
-                            .map(|decl| {
-                                SourceUnit::from_generated_decl(
-                                    decl.to_owned(),
-                                    base_proc_ident.span,
-                                )
-                            })
-                            .collect();
-
-                        self.new_source_units.extend(items)
-                    }
-
-                    // Check if the annotation is a terminator annotation and set the flag
-                    if anno_ref.is_terminator() {
-                        self.terminator_annotation = Some(anno_ref.name());
-                    }
-                } else {
-                    self.nesting_level += 1;
-                    self.visit_stmt(inner_stmt)?;
-                    self.nesting_level -= 1;
+                    let direction = proc.borrow().direction;
+                    self.approximations.push(ApproximationRecord {
+                        span: rhs.span,
+                        stmt_kind: StmtKindName::Call(direction),
+                        kind: ApproximationKind::from_direction(direction),
+                    });
                 }
             }
-
-            // If the statement is a block, increase the nesting level and walk the block
-            StmtKind::If(_, _, _)
-            | StmtKind::Angelic(_, _)
-            | StmtKind::Demonic(_, _)
-            | StmtKind::Additive(_, _)
-            | StmtKind::Seq(_) => {
-                if let Some(anno_name) = self.terminator_annotation {
-                    return Err(EncodingVisitorError::Unsoundness(
-                        AnnotationUnsoundnessError::NotTerminator {
-                            span: s.span,
-                            enc_name: anno_name,
-                        },
-                    ));
-                } else {
-                    self.nesting_level += 1;
-                    walk_stmt(self, s)?;
-                    self.nesting_level -= 1;
-                }
-            }
-            _ => {
-                // If there was a terminator annotation before, don't allow further statements
-                if let Some(anno_name) = self.terminator_annotation {
-                    return Err(EncodingVisitorError::Unsoundness(
-                        AnnotationUnsoundnessError::NotTerminator {
-                            span: s.span,
-                            enc_name: anno_name,
-                        },
-                    ));
-                } else {
-                    walk_stmt(self, s)?
-                }
-            }
+            StmtKind::Negate(_) => self.approximations.push(ApproximationRecord {
+                span: stmt.span,
+                stmt_kind: StmtKindName::Stmt,
+                kind: ApproximationKind::UNKNOWN,
+            }),
+            StmtKind::Var(_, None)
+            | StmtKind::Havoc(..)
+            | StmtKind::Assert(..)
+            | StmtKind::Assume(..)
+            | StmtKind::Compare(..)
+            | StmtKind::Validate(..)
+            | StmtKind::Tick(_)
+            | StmtKind::Weigh(_)
+            | StmtKind::Label(_) => {}
         }
         Ok(())
     }

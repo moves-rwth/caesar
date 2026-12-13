@@ -70,6 +70,11 @@ impl FixpointKind {
         }
     }
 
+    /// Finite unfoldings start below a least fixed point and above a greatest fixed point.
+    pub fn unfolding_direction(self) -> Direction {
+        self.induction_direction().toggle()
+    }
+
     /// The starting expectation in Kleene's fixed-point iteration.
     ///
     /// For an ω-continuous transformer F on a complete lattice, `lfp(F) = sup_{n∈ℕ} Fⁿ(⊥)`.

@@ -57,7 +57,7 @@ async fn verify_entailment(
 
     // Desugar encodings from source units. They might generate new source
     // units (for side conditions).
-    let mut module = module.apply_encodings(&mut tcx, server)?;
+    let mut module = module.apply_encodings(&tcx, server)?;
     if let Some(first) = module
         .items
         .iter()

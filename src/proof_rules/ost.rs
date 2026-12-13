@@ -20,8 +20,8 @@ use crate::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -93,27 +93,6 @@ impl Encoding for OSTAnnotation {
         resolve.visit_expr(post)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        if let Some(c) = calculus
-            && !matches!(c.calculus_type, CalculusType::Wp | CalculusType::Ert)
-        {
-            return ApproximationKind::UNKNOWN;
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -150,20 +129,21 @@ impl Encoding for OSTAnnotation {
         let subinvariant = encoding.encode_subinvariant(invariant, initial_invariant, post);
         let block = encoding.encode_call(&subinvariant);
 
-        Ok(GeneratedEncoding {
+        Ok(enc_env.with_obligations(
+            Direction::Down,
+            &[CalculusType::Wp, CalculusType::Ert],
             block,
-            decls: Some(vec![
+            vec![
                 iteration_bound_finite,
                 expected_iterations,
                 difference_bounded,
                 invariant_finite,
                 subinvariant,
-            ]),
-            diagnostics: vec![],
-        })
+            ],
+        ))
     }
 
-    fn is_terminator(&self) -> bool {
+    fn must_be_last(&self) -> bool {
         true
     }
 

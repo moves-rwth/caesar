@@ -8,28 +8,21 @@
 use std::{any::Any, fmt};
 
 use crate::{
-    ast::{
-        Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span, Spanned, Symbol, TyKind,
-        visit::VisitorMut,
-    },
+    ast::{Expr, Files, Ident, SourceFilePath, Span, Spanned, Symbol, TyKind, visit::VisitorMut},
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call_with_optional_args,
+        AnnotationDecl, AnnotationError, tycheck_annotation_call_with_optional_args,
     },
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
     slicing::wrap_with_error_message,
     tyctx::TyCtx,
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
-    util::{
-        WhileLoop, default_fixpoint_kind_from_terminator, hey_const, intrinsic_param, lit_u128,
-        select_terminator, terminator_mismatch_diagnostic,
-    },
+    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    util::{hey_const, intrinsic_param, lit_u128},
 };
 
 pub struct UnrollAnnotation(AnnotationDecl);
@@ -85,23 +78,6 @@ impl Encoding for UnrollAnnotation {
         resolve.visit_exprs(args)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::UNDER,
-            FixpointKind::Greatest { .. } => ApproximationKind::OVER,
-        };
-        approx & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, args: &[Expr]) -> FixpointKind {
-        default_fixpoint_kind_from_terminator(direction, args.get(1))
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -110,30 +86,22 @@ impl Encoding for UnrollAnnotation {
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let k = lit_u128(&args[0]);
-        let explicit_terminator = args.get(1);
-
-        let semantics = infer_fixpoint_kind(self, enc_env.calculus, enc_env.direction, args);
-        let builder = ExprBuilder::new(enc_env.call_span);
-        let terminator = select_terminator(semantics, explicit_terminator, builder);
-        let diagnostic =
-            terminator_mismatch_diagnostic(self.name(), semantics, explicit_terminator, builder);
+        let terminator = enc_env.terminator(args.get(1));
 
         let error_msg = format!("loop unrolling limit might be reached (k = {k})");
-        let [assert, assume] = hey_const(enc_env.call_span, &terminator, enc_env.direction, tcx);
+        // either polarity encodes the same constant, so match the procedure for slicing
+        let [assert, assume] = hey_const(
+            enc_env.call_span,
+            &terminator.value,
+            enc_env.proc_direction,
+            tcx,
+        );
         let terminator_stmts = vec![wrap_with_error_message(assert, &error_msg), assume];
 
-        // Extend the loop k times without intermediate assertions.
+        // extend the loop k times without intermediate assertions
         let buf = loop_stmt.unroll(enc_env.stmt_span, k, terminator_stmts);
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(enc_env.stmt_span, buf),
-            decls: None,
-            diagnostics: diagnostic.into_iter().collect(),
-        })
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        Ok(terminator.finish(self.name(), Spanned::new(enc_env.stmt_span, buf)))
     }
 
     fn as_any(&self) -> &dyn Any {

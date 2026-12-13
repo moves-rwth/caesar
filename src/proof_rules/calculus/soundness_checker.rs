@@ -1,24 +1,11 @@
-use std::{
-    collections::HashMap,
-    fmt,
-    ops::{BitAnd, DerefMut},
-    vec,
-};
+use std::{fmt, ops::BitAnd};
 
 use ariadne::ReportKind;
 use itertools::Itertools;
 
 use crate::{
-    ast::{
-        Block, DeclKind, Diagnostic, Direction, ExprKind, Label, ProcDecl, Span, Stmt, StmtKind,
-    },
-    driver::{
-        front::{Module, SourceUnit},
-        item::SourceUnitName,
-    },
-    intrinsic::annotations::{AnnotationKind, Calculus},
-    proof_rules::{get_proc_calculus, infer_fixpoint_kind},
-    tyctx::TyCtx,
+    ast::{Diagnostic, Direction, Label, Span},
+    intrinsic::annotations::Calculus,
 };
 
 #[derive(Debug, Clone)]
@@ -126,7 +113,7 @@ impl ProcSoundness {
 /// [`OVER`][Self::OVER], and [`UNKNOWN`][Self::UNKNOWN] for the four possible combinations.
 ///
 /// Approximations arise from loop annotations, modular procedure calls, and negations.
-/// The reference semantics is determined by the calculus annotation, or inferred from loop direction and encoding (see [`infer_fixpoint_kind`]).
+/// The loop rule uses the same fixed-point semantics for its encoding and its bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApproximationKind {
     /// True if the vc semantics under-approximates the original program semantics.
@@ -195,147 +182,6 @@ impl fmt::Display for ApproximationKind {
             ApproximationKind::UNKNOWN => write!(f, "unknown approximation"),
         }
     }
-}
-
-/// Get a map from source unit names to their corresponding [`ProcSoundness`].
-pub fn get_soundness_map(
-    module: &mut Module,
-    tcx: &mut TyCtx,
-) -> HashMap<SourceUnitName, ProcSoundness> {
-    let mut soundness_map = HashMap::new();
-    let source_units = &mut module.items;
-
-    for source_unit in source_units {
-        let soundness = match source_unit.enter_mut().deref_mut() {
-            SourceUnit::Decl(decl) => match decl {
-                DeclKind::ProcDecl(proc_decl) => soundness_blame_of_proc(&proc_decl.borrow(), tcx),
-                _ => None,
-            },
-            SourceUnit::Raw(block) => Some(soundness_blame_of_raw(block, tcx)),
-        };
-        if let Some(soundness_blame) = soundness {
-            soundness_map.insert(source_unit.name().clone(), soundness_blame);
-        }
-    }
-    soundness_map
-}
-
-/// Track under-, over- and unknown approximating statements in a block.
-///
-/// Returns a list of spans and their corresponding approximation kinds of non-exact approximating statements.
-fn track_approximation_in_block(
-    block: &Block,
-    direction: Direction,
-    calculus: Option<Calculus>,
-    tcx: &mut TyCtx,
-) -> ApproximationList {
-    block
-        .node
-        .iter()
-        .flat_map(|stmt| track_approximation_in_statement(stmt, direction, calculus, tcx))
-        .collect()
-}
-
-/// Determine the approximation kind of a statement and track approximation in its sub-statements.
-fn track_approximation_in_statement(
-    s: &Stmt,
-    direction: Direction,
-    calculus: Option<Calculus>,
-    tcx: &mut TyCtx,
-) -> ApproximationList {
-    match &s.node {
-        StmtKind::Seq(stmts) => stmts
-            .iter()
-            .flat_map(|stmt| track_approximation_in_statement(stmt, direction, calculus, tcx))
-            .collect(),
-        StmtKind::If(_, block1, block2)
-        | StmtKind::Demonic(block1, block2)
-        | StmtKind::Angelic(block1, block2)
-        | StmtKind::Additive(block1, block2) => {
-            let mut acc = track_approximation_in_block(block1, direction, calculus, tcx);
-            acc.extend(track_approximation_in_block(
-                block2, direction, calculus, tcx,
-            ));
-            acc
-        }
-        // While loops don't introduce approximations themselves — any approximation comes from the
-        // encoding annotation wrapping them. Recurse so the annotation case picks up inner approximations.
-        StmtKind::While(_, block) => track_approximation_in_block(block, direction, calculus, tcx),
-        // Encoding annotations introduce approximations based on direction, calculus, and the loop body's approximation.
-        StmtKind::Annotation(_, ident, args, inner_stmt) => {
-            let mut inner_approximation_list =
-                track_approximation_in_statement(inner_stmt, direction, calculus, tcx);
-
-            if let DeclKind::AnnotationDecl(AnnotationKind::Encoding(anno_ref)) =
-                tcx.get(*ident).unwrap().as_ref()
-            {
-                let semantics_type = infer_fixpoint_kind(
-                    // Qualified because of the RefCell::borrow naming clash
-                    std::borrow::Borrow::borrow(anno_ref),
-                    calculus,
-                    direction,
-                    args,
-                );
-
-                let inner_approximation = ApproximationKind::infimum(&inner_approximation_list);
-
-                // Ask the respective annotation what the resulting approximation(s) will be
-                let approximation =
-                    anno_ref.get_approximation(semantics_type, inner_approximation, calculus);
-                inner_approximation_list.push(ApproximationRecord {
-                    span: s.span,
-                    stmt_kind: StmtKindName::Loop,
-                    kind: approximation,
-                });
-            }
-            inner_approximation_list
-        }
-        StmtKind::Assign(_, rhs) | StmtKind::Var(_, Some(rhs)) => {
-            let ExprKind::Call(callee, _) = rhs.kind else {
-                return vec![];
-            };
-            match tcx.get(callee).unwrap().as_ref() {
-                // The call encoding uses the bound from the callee's specification.
-                DeclKind::ProcDecl(proc) => {
-                    let direction = proc.borrow().direction;
-                    vec![ApproximationRecord {
-                        span: rhs.span,
-                        stmt_kind: StmtKindName::Call(direction),
-                        kind: ApproximationKind::from_direction(direction),
-                    }]
-                }
-                _ => vec![],
-            }
-        }
-        // Negations lead to unknown approximations
-        StmtKind::Negate(_) => vec![ApproximationRecord {
-            span: s.span,
-            stmt_kind: StmtKindName::Stmt,
-            kind: ApproximationKind::UNKNOWN,
-        }],
-        // All other statements are exact (no entry needed).
-        _ => vec![],
-    }
-}
-
-/// Compute the [`ProcSoundness`] of a procedure declaration.
-///
-/// Returns `None` if the procedure has no body.
-pub fn soundness_blame_of_proc(decl: &ProcDecl, tcx: &mut TyCtx) -> Option<ProcSoundness> {
-    let body = decl.body.borrow();
-    let block = body.as_ref()?;
-    let calculus = get_proc_calculus(decl, tcx);
-    let direction = decl.direction;
-    let approx_list = track_approximation_in_block(block, direction, calculus, tcx);
-    Some(ProcSoundness::new(direction, approx_list, calculus))
-}
-
-/// Compute the [`ProcSoundness`] of a raw block (without a procedure declaration).
-///
-/// This assumes no calculus annotation and uses the default fixpoint semantics for loops based on the direction and the encoding used.
-pub fn soundness_blame_of_raw(block: &Block, tcx: &mut TyCtx) -> ProcSoundness {
-    let approx_list = track_approximation_in_block(block, Direction::Down, None, tcx);
-    ProcSoundness::new(Direction::Down, approx_list, None)
 }
 
 #[cfg(test)]

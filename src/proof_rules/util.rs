@@ -18,74 +18,77 @@ use crate::{
     tyctx::TyCtx,
 };
 
-use super::{ProcInfo, calculus::FixpointKind};
+use super::{
+    GeneratedEncoding, ProcInfo,
+    calculus::{CalculusType, FixpointKind},
+};
 
-/// Infer fixed-point semantics from an explicit terminator, falling back to the procedure direction.
-pub fn default_fixpoint_kind_from_terminator(
-    direction: Direction,
-    terminator: Option<&Expr>,
-) -> FixpointKind {
-    if let Some(terminator) = terminator {
-        if is_bot_lit(terminator) {
-            return FixpointKind::Least;
-        }
-        if is_one_lit(terminator) {
-            return FixpointKind::Greatest { one_bounded: true };
-        }
-        if is_top_lit(terminator) {
-            return FixpointKind::Greatest { one_bounded: false };
-        }
-    }
-
-    match direction {
-        Direction::Down => FixpointKind::Least,
-        Direction::Up => FixpointKind::Greatest { one_bounded: false },
-    }
+/// The starting expectation shared by finite unrolling and ω-invariants.
+/// A custom starting value needs an independent justification of its bound.
+pub struct Terminator {
+    pub value: Expr,
+    semantics: FixpointKind,
+    matches_default: bool,
 }
 
-/// Use the explicit terminator when present, or the terminator of the inferred fixed-point semantics.
-pub fn select_terminator(
-    semantics: FixpointKind,
-    terminator: Option<&Expr>,
-    builder: ExprBuilder,
-) -> Expr {
-    terminator
-        .cloned()
-        .unwrap_or_else(|| semantics.terminator(builder))
-}
-
-/// Diagnose explicit terminators that do not match the inferred fixed-point semantics.
-pub fn terminator_mismatch_diagnostic(
-    annotation: Ident,
-    semantics: FixpointKind,
-    terminator: Option<&Expr>,
-    builder: ExprBuilder,
-) -> Option<Diagnostic> {
-    let terminator = terminator?;
-    let expected_terminator = semantics.terminator(builder);
-    let matches = (is_bot_lit(&expected_terminator) && is_bot_lit(terminator))
-        || (is_one_lit(&expected_terminator) && is_one_lit(terminator))
-        || (is_top_lit(&expected_terminator) && is_top_lit(terminator));
-    if matches {
-        return None;
+impl Terminator {
+    pub fn resolve(
+        calculus: Option<CalculusType>,
+        proc_direction: Direction,
+        explicit: Option<&Expr>,
+        span: Span,
+    ) -> Self {
+        // without a calculus, a recognized literal selects the semantics
+        let literal = explicit.and_then(|e| {
+            if is_bot_lit(e) {
+                Some(FixpointKind::Least)
+            } else if is_one_lit(e) {
+                Some(FixpointKind::Greatest { one_bounded: true })
+            } else if is_top_lit(e) {
+                Some(FixpointKind::Greatest { one_bounded: false })
+            } else {
+                None
+            }
+        });
+        let semantics = calculus
+            .map(CalculusType::fixpoint_kind)
+            .or(literal)
+            .unwrap_or_else(|| {
+                proc_direction.map(
+                    FixpointKind::Least,
+                    FixpointKind::Greatest { one_bounded: false },
+                )
+            });
+        Self {
+            value: explicit
+                .cloned()
+                .unwrap_or_else(|| semantics.terminator(ExprBuilder::new(span))),
+            semantics,
+            matches_default: explicit.is_none() || literal == Some(semantics),
+        }
     }
 
-    let expected_terminator = remove_casts(&expected_terminator);
+    pub fn direction(&self) -> Direction {
+        self.semantics.unfolding_direction()
+    }
 
-    Some(
-        Diagnostic::new(ReportKind::Warning, terminator.span)
-            .with_code(lsp_types::NumberOrString::String(
-                "terminator-mismatch".to_owned(),
-            ))
-            .with_message(format!(
-                "Terminator for `@{annotation}` does not match the inferred fixed-point semantics"
-            ))
-            .with_label(
-                Label::new(terminator.span)
-                    .with_message(format!("Expected `{expected_terminator}`")),
-            )
-            .with_note(format!("Inferred fixed-point kind: {semantics}.")),
-    )
+    pub fn finish(self, annotation: Ident, block: Block) -> GeneratedEncoding {
+        let mut encoding = GeneratedEncoding::inline(block, self.direction());
+        if !self.matches_default {
+            let span = self.value.span;
+            let expected = remove_casts(&self.semantics.terminator(ExprBuilder::new(span)));
+            encoding.diagnostics.push(
+                Diagnostic::new(ReportKind::Warning, span)
+                    .with_code(lsp_types::NumberOrString::String("terminator-mismatch".to_owned()))
+                    .with_message(format!(
+                        "Terminator for `@{annotation}` does not match the inferred fixed-point semantics"
+                    ))
+                    .with_label(Label::new(span).with_message(format!("Expected `{expected}`")))
+                    .with_note(format!("Inferred fixed-point kind: {}.", self.semantics)),
+            );
+        }
+        encoding
+    }
 }
 
 /// A loop whose guard and body have been checked by the front end.

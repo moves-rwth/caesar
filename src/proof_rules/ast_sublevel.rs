@@ -20,15 +20,13 @@ use crate::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
     slicing::wrap_with_error_message,
     tyctx::TyCtx,
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, ProcInfo,
-    calculus::{ApproximationKind, CalculusType, FixpointKind},
-    util::*,
+    Encoding, EncodingEnvironment, GeneratedEncoding, ProcInfo, calculus::CalculusType, util::*,
 };
 
 #[derive(Debug)]
@@ -134,25 +132,6 @@ impl Encoding for AstSublevelAnnotation {
         Ok(diagnostics)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        if calculus.is_some_and(|c| c.calculus_type != CalculusType::Wp) {
-            return ApproximationKind::UNKNOWN;
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -161,7 +140,7 @@ impl Encoding for AstSublevelAnnotation {
         env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         // a counterexample to the summary cannot refute a coproc before the certificate checks succeed.
-        if env.direction != Direction::Down {
+        if env.proc_direction != Direction::Down {
             return Err(AnnotationError::WrongProcedureDirection {
                 span: env.call_span,
                 annotation_name: self.name(),
@@ -253,15 +232,12 @@ impl Encoding for AstSublevelAnnotation {
             .map(|check| generate_proc(env.call_span, check, env.base_proc_ident, tcx))
             .collect();
         let exit_state = builder.and(invariant.clone(), exit);
-        Ok(GeneratedEncoding {
-            block: loop_summary(&env, invariant, exit_state, iteration.modified),
-            decls: Some(decls),
-            diagnostics: vec![],
-        })
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        Ok(env.with_obligations(
+            Direction::Down,
+            &[CalculusType::Wp],
+            loop_summary(&env, invariant, exit_state, iteration.modified),
+            decls,
+        ))
     }
 
     fn as_any(&self) -> &dyn Any {

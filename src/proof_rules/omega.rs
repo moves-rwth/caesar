@@ -16,19 +16,15 @@ use crate::{
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call_with_optional_args,
+        AnnotationDecl, AnnotationError, tycheck_annotation_call_with_optional_args,
     },
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
 use super::{
-    Encoding, EncodingEnvironment, GeneratedEncoding, infer_fixpoint_kind,
-    util::{
-        WhileLoop, default_fixpoint_kind_from_terminator, encode_iteration_post, encode_loop_spec,
-        intrinsic_param, select_terminator, terminator_mismatch_diagnostic,
-    },
+    Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
+    util::{encode_iteration_post, encode_loop_spec, intrinsic_param},
 };
 
 pub struct OmegaInvAnnotation(AnnotationDecl);
@@ -109,29 +105,12 @@ impl Encoding for OmegaInvAnnotation {
         tycheck_annotation_call_with_optional_args(tycheck, call_span, &self.0, args, 2)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::UNDER,
-            FixpointKind::Greatest { .. } => ApproximationKind::OVER,
-        };
-        approx & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, args: &[Expr]) -> FixpointKind {
-        default_fixpoint_kind_from_terminator(direction, args.get(2))
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
         loop_stmt: WhileLoop<'_>,
-        mut enc_env: EncodingEnvironment,
+        enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let span = enc_env.call_span;
         let ExprKind::Var(index) = &args[0].kind else {
@@ -139,37 +118,17 @@ impl Encoding for OmegaInvAnnotation {
         };
         let index = *index;
         let invariant = &args[1];
-        let explicit_terminator = args.get(2);
-
-        // The calculus determines the approximation, including when refuting a bound.
-        let semantics = infer_fixpoint_kind(self, enc_env.calculus, enc_env.direction, args);
-        let direction = match semantics {
-            FixpointKind::Least => Direction::Down,
-            FixpointKind::Greatest { .. } => Direction::Up,
-        };
-        enc_env.direction = direction;
-
-        let builder = ExprBuilder::new(span);
-        let terminator = select_terminator(semantics, explicit_terminator, builder);
-        let diagnostic =
-            terminator_mismatch_diagnostic(self.name(), semantics, explicit_terminator, builder);
-        let mut stmts = encode_omega_spec(&enc_env, loop_stmt, index, invariant);
-        let body_post = omega_body_post(tcx, span, index, invariant, terminator);
+        let terminator = enc_env.terminator(args.get(2));
+        let direction = terminator.direction();
+        let mut stmts = encode_omega_spec(span, direction, loop_stmt, index, invariant);
+        let body_post = omega_body_post(tcx, span, index, invariant, terminator.value.clone());
         let relation = direction.map("≰", "≱");
         let inductivity_message =
             format!("ω-invariant might not be inductive (I({index}) {relation} 𝚽(I({index} - 1)))");
         let post = encode_iteration_post(span, &body_post, direction, tcx, &inductivity_message);
         stmts.push(loop_stmt.iteration(enc_env.stmt_span, post));
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(span, stmts),
-            decls: None,
-            diagnostics: diagnostic.into_iter().collect(),
-        })
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
+        Ok(terminator.finish(self.name(), Spanned::new(span, stmts)))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -179,13 +138,12 @@ impl Encoding for OmegaInvAnnotation {
 
 /// Assert the supremum or infimum at loop entry and check the invariant at an arbitrary index.
 fn encode_omega_spec(
-    enc_env: &EncodingEnvironment,
+    span: Span,
+    direction: Direction,
     loop_stmt: WhileLoop<'_>,
     index: Ident,
     invariant: &Expr,
 ) -> Vec<Stmt> {
-    let span = enc_env.call_span;
-    let direction = enc_env.direction;
     let quantifier = direction.map(QuantOpKind::Sup, QuantOpKind::Inf);
     let bound = ExprBuilder::new(span).quant(quantifier, [index], invariant.clone());
     let variables = loop_stmt

@@ -152,7 +152,7 @@ pub(crate) fn single_desugar_test_with_werr(
         .id;
 
     let result = (|| {
-        let (module, mut tcx) = parse_and_tycheck(
+        let (module, tcx) = parse_and_tycheck(
             &options.input_options,
             &options.debug_options,
             &mut server,
@@ -161,7 +161,7 @@ pub(crate) fn single_desugar_test_with_werr(
 
         assert_eq!(module.items.len(), 1);
 
-        let module = module.apply_encodings(&mut tcx, &mut server)?;
+        let module = module.apply_encodings(&tcx, &mut server)?;
 
         Ok(module.to_string())
     })();
@@ -204,7 +204,7 @@ pub fn verify_files_sync(
     // based on the provided calculus annotations
     module.check_calculus_rules(&mut tcx)?;
 
-    let mut module = module.apply_encodings(&mut tcx, server)?;
+    let mut module = module.apply_encodings(&tcx, server)?;
 
     if options.debug_options.print_core_procs {
         println!("HeyVL verification task with generated procs:");

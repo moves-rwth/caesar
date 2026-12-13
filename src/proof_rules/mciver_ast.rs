@@ -20,8 +20,8 @@ use crate::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{AnnotationDecl, AnnotationError, Calculus, tycheck_annotation_call},
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -73,10 +73,6 @@ impl fmt::Debug for ASTAnnotation {
 impl Encoding for ASTAnnotation {
     fn name(&self) -> Ident {
         self.0.name
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
     }
 
     fn resolve(
@@ -152,28 +148,6 @@ impl Encoding for ASTAnnotation {
         Ok(diagnostics)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        // @ast is only sound with @wp; @ert also uses LFP but is not appropriate here.
-        if let Some(c) = calculus
-            && !matches!(c.calculus_type, CalculusType::Wp)
-        {
-            return ApproximationKind::UNKNOWN;
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
@@ -225,27 +199,29 @@ impl Encoding for ASTAnnotation {
         let progress_condition = encoding.encode_progress();
         let invariant_expr = builder.iverson(invariant.clone());
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(
+        let direction = Direction::Down;
+        Ok(enc_env.with_obligations(
+            direction,
+            &[CalculusType::Wp],
+            Spanned::new(
                 annotation_span,
                 encode_loop_spec(
                     annotation_span,
                     &invariant_expr,
                     encoding.modified_vars,
                     &invariant_expr,
-                    Direction::Down,
+                    direction,
                 )
                 .into(),
             ),
-            decls: Some(vec![
+            vec![
                 prob_conditions,
                 decrease_conditions,
                 invariant_condition,
                 variant_bound,
                 progress_condition,
-            ]),
-            diagnostics: vec![],
-        })
+            ],
+        ))
     }
 
     fn as_any(&self) -> &dyn Any {

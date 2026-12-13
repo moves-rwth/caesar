@@ -8,6 +8,7 @@ use super::{
 pub trait VisitorMut: Sized {
     type Err;
 
+    #[cfg(test)]
     fn visit_decls(&mut self, decls: &mut Vec<DeclKind>) -> Result<(), Self::Err> {
         for d in decls {
             self.visit_decl(d)?;

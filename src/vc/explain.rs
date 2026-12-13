@@ -22,8 +22,8 @@ use crate::{
     opt::{constfold::ConstFold, unfolder::Unfolder},
     pretty::Doc,
     proof_rules::{
-        self, InvariantAnnotation, UnrollAnnotation, WhileLoop, get_proc_calculus, hey_const,
-        infer_fixpoint_kind, negations::DirectionTracker, select_terminator,
+        self, InvariantAnnotation, Terminator, UnrollAnnotation, WhileLoop, get_proc_calculus,
+        hey_const, negations::DirectionTracker,
     },
     resource_limits::LimitsRef,
     smt::{DepConfig, SmtCtx, funcs::axiomatic::AxiomaticFunctionEncoder},
@@ -250,10 +250,9 @@ pub(super) fn explain_annotated_while(
             return explain_park_induction(vcgen, &args[0], body);
         }
 
-        if let Some(annotation) = anno_ref.as_any().downcast_ref::<UnrollAnnotation>() {
+        if anno_ref.as_any().is::<UnrollAnnotation>() {
             return explain_unroll(
                 vcgen,
-                annotation,
                 WhileLoop { guard, body },
                 args,
                 stmt.span,
@@ -324,7 +323,6 @@ fn explain_park_induction(
 
 fn explain_unroll(
     vcgen: &mut Vcgen,
-    annotation: &UnrollAnnotation,
     loop_stmt: WhileLoop<'_>,
     args: &[Expr],
     stmt_span: Span,
@@ -334,9 +332,13 @@ fn explain_unroll(
     let k = proof_rules::lit_u128(&args[0]);
     let explanation = vcgen.explanation.as_ref().unwrap();
     let direction = *explanation.direction;
-    let semantics = infer_fixpoint_kind(annotation, explanation.calculus, direction, args);
-    let terminator = select_terminator(semantics, args.get(1), ExprBuilder::new(call_span));
-    let cutoff = hey_const(call_span, &terminator, direction, vcgen.tcx);
+    let terminator = Terminator::resolve(
+        explanation.calculus.map(|c| c.calculus_type),
+        direction,
+        args.get(1),
+        call_span,
+    );
+    let cutoff = hey_const(call_span, &terminator.value, direction, vcgen.tcx);
 
     // 1. generate the explanations for the loop body in k-1 iterations
     if k > 0 {
