@@ -2,7 +2,6 @@ use std::{
     cmp::Reverse,
     collections::HashMap,
     fmt::Write,
-    ops::Deref,
     sync::{Arc, Mutex},
 };
 
@@ -18,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ast::{DeclKind, Diagnostic, FileId, Files, SourceFilePath, StoredFile},
+    ast::{Diagnostic, FileId, Files, SourceFilePath, StoredFile},
     driver::{
         error::CaesarError,
         front::SourceUnit,
@@ -406,14 +405,10 @@ impl Server for LspServer {
             .or_default()
             .verify_statuses;
 
-        // only register source units that are procedures
-        if let SourceUnit::Decl(DeclKind::ProcDecl(decl)) = source_unit.enter_mut().deref() {
-            // ... and they must have a body, otherwise they trivially verify
-            if decl.borrow().body.borrow().is_some() {
-                statuses.update_status(&name, VerifyStatus::Todo);
-                self.publish_document_statuses()
-                    .map_err(CaesarError::ServerError)?;
-            }
+        if source_unit.proc_with_body().is_some() {
+            statuses.update_status(&name, VerifyStatus::Todo);
+            self.publish_document_statuses()
+                .map_err(CaesarError::ServerError)?;
         }
         Ok(())
     }

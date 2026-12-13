@@ -1,11 +1,10 @@
 use std::{
     collections::HashMap,
-    ops::Deref,
     sync::{Arc, Mutex},
 };
 
 use crate::{
-    ast::{DeclKind, Diagnostic, FileId, Files, StoredFile},
+    ast::{Diagnostic, FileId, Files, StoredFile},
     driver::{
         commands::verify::VerifyCommand,
         error::CaesarError,
@@ -74,7 +73,7 @@ impl Server for TestServer {
             .or_default()
             .verify_statuses;
 
-        if let SourceUnit::Decl(DeclKind::ProcDecl(_)) = source_unit.enter_mut().deref() {
+        if source_unit.proc_with_body().is_some() {
             statuses.update_status(&name, VerifyStatus::Todo);
         }
         Ok(())

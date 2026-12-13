@@ -14,8 +14,8 @@ use tracing::{info_span, instrument, trace};
 
 use crate::{
     ast::{
-        Block, DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Files, SourceFilePath, Span,
-        StoredFile, TyKind, visit::VisitorMut,
+        Block, DeclKind, DeclRef, Diagnostic, Direction, ExprBuilder, FileId, Files, ProcDecl,
+        SourceFilePath, Span, StoredFile, TyKind, visit::VisitorMut,
     },
     depgraph::DepGraph,
     driver::{
@@ -311,6 +311,16 @@ pub enum SourceUnit {
 }
 
 impl SourceUnit {
+    /// A procedure declaration with a body to verify.
+    pub fn proc_with_body(&self) -> Option<&DeclRef<ProcDecl>> {
+        match self {
+            Self::Decl(DeclKind::ProcDecl(proc)) if proc.borrow().body.borrow().is_some() => {
+                Some(proc)
+            }
+            _ => None,
+        }
+    }
+
     fn is_verification_target(&self) -> bool {
         matches!(
             self,

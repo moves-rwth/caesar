@@ -1,25 +1,16 @@
-use std::{
-    ops::{Deref, DerefMut},
-    process::ExitCode,
-    sync::Arc,
-    time::Instant,
-};
+use std::{ops::DerefMut, process::ExitCode, sync::Arc, time::Instant};
 
 use ariadne::ReportKind;
 use indexmap::IndexMap;
-use itertools::Itertools;
 use z3rro::{prover::ProveResult, util::ReasonUnknown};
 
 use crate::{
-    ast::{
-        DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl, Span, TyKind,
-    },
+    ast::{Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl, Span, TyKind},
     driver::{
         commands::{mk_cli_server, print_timings, verify::VerifyCommand},
         core_verify::{CoreVerifyTask, lower_core_verify_task},
         error::{CaesarError, finalize_caesar_result},
-        front::{SourceUnit, parse_and_tycheck},
-        item::Item,
+        front::parse_and_tycheck,
         quant_proof::{QuantVcProveTask, lower_quant_prove_task},
         smt_proof::run_smt_prove_task,
     },
@@ -83,42 +74,20 @@ async fn verify_entailment(
     // generate dependency graph
     let mut depgraph = module.generate_depgraph(&options.opt_options.function_encoding)?;
 
-    let mut proc_source_units: Vec<Item<SourceUnit>> = vec![];
-    let mut other_source_units: Vec<Item<SourceUnit>> = vec![];
-    for mut source_unit in module.items {
-        let is_entailment_proc = match source_unit.enter_mut().deref() {
-            SourceUnit::Decl(DeclKind::ProcDecl(decl_ref)) => {
-                decl_ref.borrow().body.borrow().is_some()
-            }
-            _ => false,
-        };
-        if is_entailment_proc {
-            proc_source_units.push(source_unit);
-        } else {
-            other_source_units.push(source_unit);
-        }
-    }
+    let mut procedures = module.items.into_iter().filter_map(|item| {
+        let proc = item.proc_with_body()?.clone();
+        Some((item, proc))
+    });
 
-    for mut source_unit_chunk in proc_source_units.into_iter().chunks(2).into_iter() {
-        let first = source_unit_chunk.next().unwrap();
+    while let Some((first, first_proc)) = procedures.next() {
         let first_name = first.name().clone();
-        let second = source_unit_chunk.next().unwrap();
-        assert!(source_unit_chunk.next().is_none());
-
-        let params = if let (SourceUnit::Decl(first_decl), SourceUnit::Decl(second_decl)) =
-            (first.deref(), second.deref())
-        {
-            if let (DeclKind::ProcDecl(first_proc), DeclKind::ProcDecl(second_proc)) =
-                (first_decl, second_decl)
-            {
-                EntailmentParameterMapping::new(&first_proc.borrow(), &second_proc.borrow())
-                    .map_err(|e| e.diagnostic())?
-            } else {
-                unreachable!();
-            }
-        } else {
-            unreachable!();
-        };
+        let (second, second_proc) = procedures.next().ok_or_else(|| {
+            Diagnostic::new(ReportKind::Error, first_name.span())
+                .with_message("Entailment requires a coproc followed by a proc")
+                .with_label(Label::new(first_name.span()).with_message("missing second procedure"))
+        })?;
+        let params = EntailmentParameterMapping::new(&first_proc.borrow(), &second_proc.borrow())
+            .map_err(|e| e.diagnostic())?;
 
         let mut first_verify_unit = first
             .flat_map(|u| CoreVerifyTask::from_source_unit(u, &mut depgraph))
