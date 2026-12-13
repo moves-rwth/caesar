@@ -38,7 +38,7 @@ export const references = {
 Obtaining several successes from repeated independent trials may take arbitrarily many attempts.
 Our countdown models this with a fair coin: a counter records how many heads are still needed, decreasing on heads and staying unchanged on tails <Citation {...references.termination} locator={undefined} />.
 
-Does the countdown reach zero with probability one, and is the expected number of flips finite?
+Does the countdown reach zero with probability one, and is the expected number of coin flips finite?
 We prove both properties, then derive numerical bounds for two related walks.
 
 ## Countdown with Pauses {#countdown-termination}
@@ -74,13 +74,13 @@ These establish the progress and expected-value conditions of the almost-sure te
 
 ### Positive Almost-Sure Termination {#past-finite-expected-number-of-coin-flips}
 
-The countdown charges `reward 1` per flip, and Caesar verifies that the expected number of flips is at most `3 * init_x + 1`.
+The countdown charges `reward 1` per flip, and Caesar verifies that the expected number of coin flips is at most `3 * init_x + 1`.
 The [`@past` annotation](../../proof-rules/past.md) proves positive almost-sure termination and supplies this upper bound for the `@ert coproc`.
 
 <ExampleSources exampleId="one-sided-random-walks" sources={[
   {
     variantId: 'past', code: pastSource, downloadUrl: pastDownload,
-    title: 'Positive almost-sure termination and an upper bound on flips',
+    title: 'Positive almost-sure termination and an upper bound on coin flips',
     start: '@ert\ncoproc countdown(', end: '\n        var step: Bool', highlight: '1,3-4,9,11',
   },
 ]} />
@@ -96,7 +96,7 @@ The procedure `forward_walk` starts at `init_x` and stops when `x >= init_n`.
 Each fair coin flip either increases `x` by one or leaves it unchanged.
 
 With the [`@ert` annotation](../../proof-rules/approximations.md#calculus-annotations), each `tick 1` counts one flip.
-The `coproc` specification bounds the expected number of flips by `2 * (init_n - init_x)`.
+The `coproc` specification bounds the expected number of coin flips by `2 * (init_n - init_x)`.
 Subtraction on `UInt` stops at zero, so the bound is zero if the target has already been reached.
 
 <ExampleSources exampleId="one-sided-random-walks" sources={[
@@ -121,7 +121,7 @@ At exit the invariant is zero, matching `post 0`.
 The final countdown has no pauses: a biased coin flip decreases `x` by one with probability $1/3$ and by two with probability $2/3$.
 It stops when `x` is zero or one, and each flip still counts as one tick.
 
-The `coproc` specification bounds the expected number of flips by $0.6\cdot\mathtt{init\_x}$.
+The `coproc` specification bounds the expected number of coin flips by $0.6\cdot\mathtt{init\_x}$.
 
 <ExampleSources exampleId="one-sided-random-walks" sources={[
   {
@@ -142,7 +142,7 @@ At exit, $I(x)\ge0$ bounds `post 0`.
 
 ## See Also
 
-- [Geometric Loop](./geometric-loop.mdx) is the countdown with pauses when one head is required, counting tails before that head rather than all coin flips.
+- [Geometric Loop](./geometric-loop.mdx) is the countdown with pauses when just one head is required.
 - [Two-Sided Random Walks](./two-sided-random-walks.mdx) includes steps away from the target and adversarial choices.
 
 ## References

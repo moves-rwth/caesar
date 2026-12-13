@@ -121,7 +121,7 @@ The surrounding collection loops are unchanged, so the excerpt shows only one dr
 
 Starting at `coupon = N`, the sampler accepts each candidate with probability `1 / coupon` and otherwise tries the next smaller index, with `1` as the fallback.
 For each index $j$, reaching it has probability $j/N$, so selecting it has probability $(j/N)\cdot(1/j)=1/N$.
-Its internal flips add no ticks, so the same $N\cdot H_N$ bound still counts coupon draws.
+Its internal coin flips add no ticks, so the same $N\cdot H_N$ bound still counts coupon draws.
 
 The term `N / x` bounds the further draws needed after a duplicate, while `N * harmonic(x - 1)` covers the draws after the next new coupon.
 Before selection, $\max(\mathtt{coupon}-x,0)/\mathtt{coupon}$ is the fraction of remaining indices that are duplicates.
@@ -137,7 +137,7 @@ The [sampling loop above](#uniform-draws) proves the same bound without that lem
 
 ## See Also
 
-- [Geometric Loop](./geometric-loop.mdx) bounds the expected number of tails before the first heads.
+- [Geometric Loop](./geometric-loop.mdx) bounds the expected number of coin flips until the first heads.
 - [One-Sided Random Walks](./one-sided-random-walks.mdx#countdown-termination) distinguishes almost-sure termination from a finite expected number of iterations.
 - [Bounded Retransmission Protocol](./bounded-retransmission.mdx) uses nested retry loops to bound delivery probabilities and costs.
 

@@ -103,17 +103,18 @@ export const examples = [
     category: 'probabilistic',
     title: 'Geometric Loop',
     summary:
-      "How many tails occur before the first heads in a sequence of fair coin flips? " +
-      "Compare proofs that the expected number is one and see how Caesar refutes the upper bound $0.99$.",
-    topics: ['expectation'],
+      "How many times do we need to flip a fair coin to get heads? " +
+      "Prove that the expected number of coin flips is exactly $2$, then generalize the upper bound to biased coins and different rewards.",
+    topics: ['expectation', 'runtime'],
     detailSlug: 'geometric-loop',
     variants: [
-      variant('invariant', 'Expected number of tails: upper bound by Park induction', 'tests/loop-rules/induction/geometric.heyvl', ['invariants']),
-      variant('k-induction', 'Expected number of tails: upper bound by 2-induction', 'tests/loop-rules/k_induction/geo1.heyvl', ['k-induction']),
-      variant('optional-stopping', 'Expected number of tails: lower bound by optional stopping', 'tests/loop-rules/ost2019/annotated.heyvl', ['optional-stopping']),
+      variant('invariant', 'Expected number of coin flips: upper bound by Park induction', 'tests/case-studies/geometric-loop/geometric-invariant.heyvl', ['invariants']),
+      variant('k-induction', 'Expected number of coin flips: upper bound by 2-induction', 'tests/case-studies/geometric-loop/geometric-two-step.heyvl', ['k-induction']),
+      variant('optional-stopping', 'Expected number of coin flips: lower bound by optional stopping', 'tests/case-studies/geometric-loop/geometric-lower-bound.heyvl', ['optional-stopping']),
       variant('omega-invariant', 'Probability of eventually seeing heads', 'tests/loop-rules/omega_invariants/first-heads.heyvl', ['omega-invariants'], ['--werr']),
-      variant('refutation', 'Refuting the upper bound of 0.99 tails', 'tests/loop-rules/bmc/refute-geo2_bmc.heyvl', ['unrolling'], ['--slice-error-first'], 'refutation'),
-      variant('recursive', 'Expected number of tails: recursive specification', 'tests/case-studies/geo-recursive.heyvl', ['recursion']),
+      variant('refutation', 'Refuting the upper bound of 1.99 coin flips', 'tests/case-studies/geometric-loop/geometric-refutation.heyvl', ['unrolling'], ['--slice-error-first'], 'refutation'),
+      variant('recursive', 'Expected number of coin flips: recursive specification', 'tests/case-studies/geometric-loop/geometric-recursive.heyvl', ['recursion']),
+      variant('reward', 'Expected cost for a symbolic probability and reward per coin flip', 'tests/case-studies/geometric-loop/geometric-reward.heyvl', ['invariants'], ['--werr']),
     ],
   },
   {
@@ -260,7 +261,7 @@ export const examples = [
     title: 'One-Sided Random Walks',
     summary:
       "A counter decreases on heads and stays put on tails. " +
-      "How can we prove that it reaches zero almost surely and bound the expected number of flips?",
+      "How can we prove that it reaches zero almost surely and bound the expected number of coin flips?",
     topics: ['termination', 'runtime', 'probability'],
     detailSlug: 'one-sided-random-walks',
     variants: [
@@ -278,7 +279,7 @@ export const examples = [
     title: 'Two-Sided Random Walks',
     summary:
       "A fair coin decides whether to move two steps toward a target or one step away. " +
-      "Bound the expected number of flips, then study termination when an adversary can choose some steps.",
+      "Bound the expected number of coin flips, then study termination when an adversary can choose some steps.",
     topics: ['termination', 'runtime', 'probability'],
     detailSlug: 'two-sided-random-walks',
     variants: [

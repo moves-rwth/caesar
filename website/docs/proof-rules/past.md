@@ -96,7 +96,7 @@ coproc I_decreases(init_vars: ...) -> (vars: ...)
 To bound the procedure's expected reward, set `post 0` and give a finite upper bound in `pre`.
 
 The countdown charges one reward per coin flip and decrements `x` on heads.
-Caesar verifies almost-sure termination and an upper bound of $3 \cdot \mathtt{init\_x} + 1$ on the expected number of flips.
+Caesar verifies almost-sure termination and an upper bound of $3 \cdot \mathtt{init\_x} + 1$ on the expected number of coin flips.
 
 ```heyvl
 @ert

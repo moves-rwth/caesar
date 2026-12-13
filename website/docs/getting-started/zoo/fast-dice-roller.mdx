@@ -41,7 +41,7 @@ Three fair coin flips give eight equally likely bit strings, `000` through `111`
 
 Let $m\in\mathbb N$ be the number of coin flips.
 Starting from `result = 0`, each flip doubles `result` and adds the new bit.
-The counter `left` records the remaining flips.
+The counter `left` records the remaining coin flips.
 
 ```heyvl title="Binary sampling without proof annotations"
 proc sample_bits(m: UInt) -> (result: UInt)
@@ -142,7 +142,7 @@ To sample from zero through five, draw a three-bit number and accept it if it is
 On six or seven, discard the attempt and start over.
 This *rejection sampling* extends the binary sampler to any positive range size `n`.
 
-The program first computes `width`, the smallest power of two at least `n`, and `bits`, the number of flips needed to sample that range.
+The program first computes `width`, the smallest power of two at least `n`, and `bits`, the number of coin flips needed to sample that range.
 Each attempt resets `result` to zero, samples `bits` fair bits, and accepts if `result < n`.
 
 ```heyvl title="Slow Dice Roller without proof annotations"
@@ -210,7 +210,7 @@ $$
 
 #### Lower Bound
 
-Since $A$ terminates after `bits` flips, the same invariant gives $\operatorname{wlp}\llbracket C\rrbracket([\mathtt{result}=k])\ge1/n$ by Park coinduction.
+Since $A$ terminates after `bits` coin flips, the same invariant gives $\operatorname{wlp}\llbracket C\rrbracket([\mathtt{result}=k])\ge1/n$ by Park coinduction.
 
 <ExampleSources exampleId="fast-dice-roller" sources={[{
   variantId: 'slow', code: slowSource, downloadUrl: slowDownload,
@@ -226,7 +226,7 @@ Caesar checks $\mathbb E[T]\le2\cdot n$ by counting each flip with `reward 1`:
 
 <ExampleSources exampleId="fast-dice-roller" sources={[{
   variantId: 'slow', code: slowSource, downloadUrl: slowDownload,
-  title: 'Slow Dice Roller: finite expected number of flips',
+  title: 'Slow Dice Roller: finite expected number of coin flips',
   start: '@wp\ncoproc slow_expected_bits_all_inputs(', end: '\n{', highlight: '3-5',
 }]} />
 
@@ -250,7 +250,7 @@ $$
 ### Program
 
 Suppose we want one of five outcomes, `0` through `4`.
-Three fair flips produce the eight candidates `0` through `7` with equal probability.
+Three fair coin flips produce the eight candidates `0` through `7` with equal probability.
 [Slow Dice Roller](#slow-dice-roller) accepts `0` through `4` and starts over on `5`, `6`, or `7`.
 
 Fast Dice Roller subtracts `5` from a rejected value, leaving one of `0`, `1`, or `2`.

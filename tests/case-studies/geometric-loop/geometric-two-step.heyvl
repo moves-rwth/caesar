@@ -1,0 +1,15 @@
+// RUN: @caesar verify @file
+
+@wp
+coproc geometric() -> (coin_flips: UInt, done: Bool)
+    pre 2
+    post coin_flips
+{
+    coin_flips = 0
+    done = false
+    @k_induction(2, coin_flips + 2)
+    while !done {
+        coin_flips = coin_flips + 1
+        done = flip(0.5)
+    }
+}

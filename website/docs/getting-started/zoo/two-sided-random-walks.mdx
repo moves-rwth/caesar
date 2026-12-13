@@ -30,7 +30,7 @@ export const references = {
 A random walk can move away from its target, so progress made on one step may be lost on the next.
 Our first program moves two places toward a target or one place away, using a fair coin to choose the direction.
 
-We bound the expected number of flips needed to reach the target, then ask whether related walks terminate with probability one when choices are adversarial or steps depend on parity.
+We bound the expected number of coin flips needed to reach the target, then ask whether related walks terminate with probability one when choices are adversarial or steps depend on parity.
 
 ## Positive Drift {#positive-drift-cost}
 
@@ -39,7 +39,7 @@ A fair coin flip increases `x` by two or decreases it by one.
 At zero, the downward step leaves `x` unchanged.
 
 With the [`@ert` annotation](../../proof-rules/approximations.md#calculus-annotations), each `tick 1` counts one flip.
-The `coproc` specification bounds the expected number of flips from above by `2 * ((init_n + 1) - init_x)`.
+The `coproc` specification bounds the expected number of coin flips from above by `2 * ((init_n + 1) - init_x)`.
 
 <ExampleSources exampleId="two-sided-random-walks" sources={[
   {

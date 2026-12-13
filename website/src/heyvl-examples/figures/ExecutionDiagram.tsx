@@ -59,18 +59,18 @@ const diagrams: Record<Kind, Diagram> = {
   'geometric-loop': {
     width: 460, height: 179,
     initial: {path: 'M 128 2 V 29', state: 0},
-    title: 'Geometric loop starting with count zero and running true',
+    title: 'Number of coin flips until the first heads',
     description:
-      'An incoming arrow marks count zero with running true. ' +
-      'Each fair coin flip either advances along the upper row and increments count on tails, or moves to the stopped state at the same count on heads. ' +
-      'The chain continues to arbitrarily large counts.',
+      'The loop starts at zero and counts every coin flip. ' +
+      'Tails moves right along the top row. ' +
+      'Heads moves down to the final count of one, two, three or more coin flips.',
     states: [
       {x: 128, y: 50, label: '0'},
       {x: 240, y: 50, label: '1'},
       {x: 352, y: 50, label: '2'},
-      {x: 128, y: 139, label: '0', terminal: true},
-      {x: 240, y: 139, label: '1', terminal: true},
-      {x: 352, y: 139, label: '2', terminal: true},
+      {x: 128, y: 139, label: '1', terminal: true},
+      {x: 240, y: 139, label: '2', terminal: true},
+      {x: 352, y: 139, label: '3', terminal: true},
     ],
     edges: [
       {path: 'M 149 50 H 219', label: '½', x: 184, y: 31},
@@ -81,7 +81,7 @@ const diagrams: Record<Kind, Diagram> = {
       {path: 'M 352 71 V 114', label: '½', x: 375, y: 94},
     ],
     notes: [
-      {x: 240, y: 10, label: 'count'},
+      {x: 240, y: 10, label: 'coin flips'},
       {x: 42, y: 50, label: 'running'},
       {x: 42, y: 139, label: 'stopped'},
       {x: 435, y: 50, label: '…'},

@@ -1,6 +1,6 @@
 ---
 title: Geometric Loop
-description: Bounds on the expected number of tails before a fair coin first shows heads.
+description: Bounds on the expected number of coin flips until a fair coin first shows heads.
 displayed_sidebar: docsSidebar
 pagination_prev: getting-started/zoo
 pagination_next: null
@@ -12,18 +12,20 @@ import ExecutionDiagram from '@site/src/heyvl-examples/figures/ExecutionDiagram'
 import UnrollingPlot from '@site/src/heyvl-examples/figures/UnrollingPlot';
 import Citation from '@site/src/components/Citation';
 import {references as sources} from '@site/src/data/references';
-import invariantSource from '@site/../tests/loop-rules/induction/geometric.heyvl?raw';
-import invariantDownload from '@site/../tests/loop-rules/induction/geometric.heyvl?download';
-import inductionSource from '@site/../tests/loop-rules/k_induction/geo1.heyvl?raw';
-import inductionDownload from '@site/../tests/loop-rules/k_induction/geo1.heyvl?download';
-import recursiveSource from '@site/../tests/case-studies/geo-recursive.heyvl?raw';
-import recursiveDownload from '@site/../tests/case-studies/geo-recursive.heyvl?download';
-import stoppingSource from '@site/../tests/loop-rules/ost2019/annotated.heyvl?raw';
-import stoppingDownload from '@site/../tests/loop-rules/ost2019/annotated.heyvl?download';
+import invariantSource from '@site/../tests/case-studies/geometric-loop/geometric-invariant.heyvl?raw';
+import invariantDownload from '@site/../tests/case-studies/geometric-loop/geometric-invariant.heyvl?download';
+import inductionSource from '@site/../tests/case-studies/geometric-loop/geometric-two-step.heyvl?raw';
+import inductionDownload from '@site/../tests/case-studies/geometric-loop/geometric-two-step.heyvl?download';
+import recursiveSource from '@site/../tests/case-studies/geometric-loop/geometric-recursive.heyvl?raw';
+import recursiveDownload from '@site/../tests/case-studies/geometric-loop/geometric-recursive.heyvl?download';
+import stoppingSource from '@site/../tests/case-studies/geometric-loop/geometric-lower-bound.heyvl?raw';
+import stoppingDownload from '@site/../tests/case-studies/geometric-loop/geometric-lower-bound.heyvl?download';
 import firstHeadsSource from '@site/../tests/loop-rules/omega_invariants/first-heads.heyvl?raw';
 import firstHeadsDownload from '@site/../tests/loop-rules/omega_invariants/first-heads.heyvl?download';
-import refutationSource from '@site/../tests/loop-rules/bmc/refute-geo2_bmc.heyvl?raw';
-import refutationDownload from '@site/../tests/loop-rules/bmc/refute-geo2_bmc.heyvl?download';
+import refutationSource from '@site/../tests/case-studies/geometric-loop/geometric-refutation.heyvl?raw';
+import refutationDownload from '@site/../tests/case-studies/geometric-loop/geometric-refutation.heyvl?download';
+import rewardSource from '@site/../tests/case-studies/geometric-loop/geometric-reward.heyvl?raw';
+import rewardDownload from '@site/../tests/case-studies/geometric-loop/geometric-reward.heyvl?download';
 
 export const references = {
   runtime: {
@@ -45,38 +47,43 @@ export const references = {
 
 <ExampleMetadata exampleId="geometric-loop" />
 
-The *geometric loop* makes independent flips of a fair coin until the first heads.
-It can make arbitrarily many flips, yet the expected number is finite <Citation {...references.runtime} locator={undefined} />.
-How many tails occur on average before the first heads?
+The *geometric loop* flips a coin until it shows heads.
+For a fair coin, the [first example](../first-proof.mdx) proves that the expected number of coin flips is at most $2$.
+Here we prove that it is exactly $2$ and [generalize the upper bound](#other-probabilities-and-rewards) to biased coins and different costs per coin flip.
 
 ## The Program
 
+We start with the fair coin.
+In the first example, `reward 1` counts each coin flip.
+Here we store the same count in `coin_flips` so that we can use [optional stopping](#optional-stopping) to prove a lower bound on its final value.
+
 ```heyvl title="Unannotated HeyVL program"
-proc geometric(init_count: UInt, init_running: Bool) -> (count: UInt, running: Bool) {
-    count = init_count
-    running = init_running
-    while running {
-        var stop: Bool = flip(0.5)
-        if stop {
-            running = false
-        } else {
-            count = count + 1
-        }
+proc geometric() -> (coin_flips: UInt, done: Bool) {
+    coin_flips = 0
+    done = false
+    while !done {
+        coin_flips = coin_flips + 1
+        done = flip(0.5)
     }
 }
 ```
 
 <ExecutionDiagram kind="geometric-loop">
 
-Each flip showing tails increments `count`, while heads sets `running` to false.
-If `init_running` is false, the loop performs no flips and returns `init_count` unchanged.
-An active loop terminates with probability one.
+Each arrow represents one coin flip.
+On tails we move right and flip again.
+On heads we move down and stop.
+
+The first heads occurs on coin flip $k$ with probability $2^{-k}$.
+For example, two tails followed by heads take three coin flips and have probability $1/8$.
+The loop can run arbitrarily long even though its expected runtime is finite <Citation {...references.runtime} locator={undefined} />.
 
 </ExecutionDiagram>
 
 <details id="omega-invariant">
 <summary>Proof of almost-sure termination</summary>
 
+For termination, only the outcome of the coin flip matters, so we can omit the counter.
 The [ω-invariant](../../proof-rules/omega-invariants.md#first-heads) proves a lower bound of $k/(k+1)$ on the probability of eventually seeing heads for every natural number $k$.
 Taking the supremum gives termination probability one.
 
@@ -86,100 +93,123 @@ Taking the supremum gives termination probability one.
 
 </details>
 
-Starting with `count = 0` and `running = true`, the expected counter is one, as the verification below establishes.
-The expected number of all flips is two, since it also includes the final heads.
-One `tick 1` per flip would measure that second quantity.
-
-Exactly $k$ tails followed by heads has probability $2^{-(k+1)}$.
-Every additional flip showing tails halves the probability of that outcome.
-
 ## Verification
 
-Caesar first bounds the expected counter from above using Park induction, then verifies a simpler candidate with two-step induction.
-The later variants prove a matching lower bound and refute an incorrect upper bound.
-Each specification uses [`@wp`](../../proof-rules/approximations.md#calculus-annotations) to select least fixed point semantics, where nontermination contributes zero.
+We prove an upper bound and a matching lower bound on the expected value of `coin_flips`.
+The [`@wp` annotation](../../proof-rules/approximations.md#calculus-annotations) selects weakest preexpectation semantics, where nontermination contributes zero.
 
 ### Park Induction {#invariant}
 
-For [Park induction](../../proof-rules/induction.md), the `@invariant` annotation bounds the expected final counter by `count + [running]`.
-The term `[running]` bounds the expected number of tails still to come.
+The [first example](../first-proof.mdx) bounds the expected number of *remaining* coin flips by `[!done] * 2`.
+Adding the coin flips we have already made gives the [Park induction](../../proof-rules/induction.md) invariant `coin_flips + [!done] * 2` for the final count.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
   variantId: 'invariant', code: invariantSource, downloadUrl: invariantDownload,
-  title: 'Upper-bound specification and Park induction',
-  start: '@wp\ncoproc geometric(', end: '\n        var stop: Bool', highlight: '1,3-4,9',
+  title: 'Upper bound by Park induction', highlight: '3-4,8,10-11',
 }]} />
 
-From an active state with `count = c`, heads gives invariant value $c$ and tails gives $c+2$.
-Their average is $\tfrac12\cdot c+\tfrac12\cdot(c+2)=c+1$, the invariant's value before the iteration.
-At exit, the invariant equals the postexpectation `count`.
+Suppose we have seen $c$ tails in a row.
+On heads we stop at $c+1$.
+On tails the counter reaches $c+1$ and we still allow $2$ more coin flips in expectation.
+The average is
+$$
+  \tfrac12\cdot(c+1) + \tfrac12\cdot(c+3) = c+2.
+$$
+This is the value of the invariant before the coin flip.
+Initially the invariant equals $2$, and on exit it equals `coin_flips`.
 
 ### Two-Step Induction {#k-induction}
 
-The simpler candidate `count + 1` does not check whether the loop is still running.
+Can we use the simpler candidate `coin_flips + 2`?
+It adds $2$ even after heads, so its value increases by one on both outcomes.
+Park induction fails for this candidate.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
   variantId: 'k-induction', code: inductionSource, downloadUrl: inductionDownload,
-  title: 'Upper-bound specification and @k_induction annotation',
-  start: '@wp\ncoproc geometric(', end: '\n        var stop: Bool', highlight: '1,3-4,9',
+  title: 'Upper bound by two-step induction',
+  start: '    @k_induction', end: '\n}', highlight: '1-2',
 }]} />
 
-Its average value grows by one half after one iteration, because even after heads it still adds one to the counter.
-Park induction therefore fails for this candidate.
-
-[Two-step induction](../../proof-rules/induction.md#using-k-induction), selected by the `@k_induction(2, count + 1)` annotation, checks the loop guard again.
-On the heads branch, the loop has finished, so it uses the postexpectation `count` instead of the candidate <Citation {...references.induction} />.
-If the loop starts inactive, this upper bound is one above the unchanged counter.
+[Two-step induction](../../proof-rules/induction.md#using-k-induction) with `@k_induction(2, coin_flips + 2)` checks the loop guard again <Citation {...references.induction} />.
+On heads the loop has finished, so we can use the postexpectation `coin_flips`, which is $c+1$.
+On tails the candidate gives $c+3$.
+Their average is again $c+2$, so the simpler candidate suffices.
 
 ### Optional Stopping {#optional-stopping}
 
-The `proc` specification gives the matching lower bound, using the same expectation `count + [running]`.
-A subinvariant alone is insufficient, so the [`@ost`](../../proof-rules/ost.md) annotation checks additional side conditions <Citation {...references.stopping} />.
+To prove the matching lower bound, we change `coproc` to `proc` and use the same expression `coin_flips + [!done] * 2`.
+The calculation above shows that its expected value stays the same after one coin flip.
+To conclude that it is a lower bound for the whole loop, [`@ost`](../../proof-rules/ost.md) checks additional conditions <Citation {...references.stopping} />.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
   variantId: 'optional-stopping', code: stoppingSource, downloadUrl: stoppingDownload,
-  title: 'Lower-bound specification and @ost annotation',
-  start: '@wp\nproc geometric(', end: '\n        var stop: Bool', highlight: '1,3-4,12',
+  title: 'Lower bound by optional stopping', highlight: '2-4,8',
 }]} />
 
-- The second argument, `2 * [running]`, bounds the expected number of remaining coin flips by two for an active loop and zero otherwise.
-- The third argument, `1`, bounds each iteration's absolute change to the subinvariant.
+- The first argument is finite and equals the fourth argument, the postexpectation `coin_flips`, on exit.
+- The second argument, `[!done] * 2`, bounds the expected number of remaining iterations.
+  Caesar checks this bound as part of `@ost`.
+- The third argument, `1`, bounds the absolute change in the first argument.
+  Its value falls by one on heads and rises by one on tails.
 
-The upper and lower bounds match for every initial count and value of `running`.
-In particular, an active loop starting at zero has expected count one.
+Together, these bounds prove that the expected number of coin flips is exactly $2$.
 
-### Refuting the Upper Bound `init_count + 0.99` {#refutation}
+### Refuting the Upper Bound `1.99` {#refutation}
 
-Finite unrolling can also reject a proposed bound without first computing the exact expectation <Citation {...references.induction} />.
-The next variant proposes the upper bound `init_count + 0.99`.
+Can we refute a proposed upper bound without knowing the exact expectation?
+[Finite unrolling](../../proof-rules/unrolling.md) counts only runs that finish within the chosen number of unfoldings <Citation {...references.induction} />.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
   variantId: 'refutation', code: refutationSource, downloadUrl: refutationDownload,
-  title: 'Incorrect specification and @unroll annotation',
-  start: '@wp\ncoproc geometric(', end: '\n        var stop: Bool', highlight: '1,3,10',
+  title: 'Incorrect upper bound and @unroll annotation',
+  start: '@wp\ncoproc geometric(', end: '\n    while', highlight: '3,8',
 }]} />
 
 <UnrollingPlot>
 
-For an active loop starting at zero, the [`@unroll(12, 0)`](../../proof-rules/unrolling.md) annotation gives the lower approximation $509/512>0.99$.
-The eleventh unfolding is still below the proposed bound.
-The twelfth refutes it.
+The annotation `@unroll(12, 0)` allows eleven coin flips and a final guard check.
+Longer runs contribute zero, so we obtain a lower bound on the expectation.
+After eleven unfoldings it is still below $1.99$.
+After twelve it is
+$$
+  \sum_{k=1}^{11} k \cdot 2^{-k} = \frac{4083}{2048} > 1.99.
+$$
+These runs alone refute the proposed upper bound.
 
 </UnrollingPlot>
 
 ## Recursive Formulation {#recursion}
 
-The same coin-flipping process can be written using recursive calls in place of the loop.
-Each call uses the procedure specification to bound the expected number of tails still to come.
+We can also pass the number of previous coin flips to a recursive procedure.
+Each call makes one coin flip and calls itself again only on tails.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
   variantId: 'recursive', code: recursiveSource, downloadUrl: recursiveDownload,
-  title: 'Recursive specification',
-  start: '@wp\ncoproc geometric(', highlight: '1,3-4',
+  title: 'Recursive specification', highlight: '3-4,6,9',
 }]} />
 
-An inactive call returns the counter unchanged, while an active call increases it by at most one in expectation over the entire recursive execution.
-The verified upper bound is the same as for Park induction.
+After $c$ previous coin flips, heads gives $c+1$.
+On tails the specification of the recursive call bounds the expected final count by $(c+1)+2$.
+Averaging gives $c+2$, so a call with `previous = 0` gives the same upper bound of $2$.
+
+## Other Probabilities and Rewards
+
+Suppose each coin flip costs $c \geq 0$ and independently shows heads with probability $0 < p \leq 1$.
+Caesar verifies an upper bound of $c/p$ on the expected total cost for all such inputs.
+For example, at $3$ units per coin flip and $p=1/4$, the bound is $12$ units.
+
+<ExampleSources exampleId="geometric-loop" sources={[{
+  variantId: 'reward', code: rewardSource, downloadUrl: rewardDownload,
+  title: 'Expected cost until the first heads', highlight: '2-4,9,11-12',
+}]} />
+
+The [first `pre` clause](../../heyvl/procs.md#usually-you-want-coembed) restricts `p` to the specified range.
+The type `UReal` makes `cost` nonnegative.
+As in the [first example](../first-proof.mdx), `@ert` counts the rewards we specify.
+The invariant gives $0$ on exit, and one iteration preserves the bound because
+$$
+  c + p \cdot 0 + (1-p) \cdot \frac{c}{p} = \frac{c}{p}.
+$$
 
 ## See Also
 
@@ -193,9 +223,9 @@ The verified upper bound is the same as for Park induction.
   </Citation>
 
 - <Citation {...references.induction} variant="full">
-  The geometric loop demonstrates an upper bound that requires two-step induction.
+  We adapt the two-step induction argument for a geometric loop to count every coin flip.
   </Citation>
 
 - <Citation {...references.stopping} variant="full">
-  The paper proves the lower bound by optional stopping.
+  We adapt the optional stopping argument for a geometric loop to count every coin flip.
   </Citation>

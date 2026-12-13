@@ -1,0 +1,15 @@
+// RUN: @caesar verify @file --werr
+
+@ert
+coproc geometric(p: UReal, cost: UReal) -> (done: Bool)
+    pre !?(0 < p && p <= 1)
+    pre cost / p
+    post 0
+{
+    done = false
+    @invariant([!done] * (cost / p))
+    while !done {
+        reward cost
+        done = flip(p)
+    }
+}

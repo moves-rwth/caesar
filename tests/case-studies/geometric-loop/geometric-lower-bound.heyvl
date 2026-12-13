@@ -1,0 +1,15 @@
+// RUN: @caesar verify @file
+
+@wp
+proc geometric() -> (coin_flips: UInt, done: Bool)
+    pre 2
+    post coin_flips
+{
+    coin_flips = 0
+    done = false
+    @ost(coin_flips + [!done] * 2, [!done] * 2, 1, coin_flips)
+    while !done {
+        coin_flips = coin_flips + 1
+        done = flip(0.5)
+    }
+}

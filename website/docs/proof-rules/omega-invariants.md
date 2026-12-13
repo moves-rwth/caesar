@@ -64,10 +64,10 @@ To prove that it terminates with probability one, we use `@wp` with `post 1`, so
 }]} />
 ```
 
-While `heads` is false, the probability of seeing heads within $n$ flips is $1-2^{-n}$.
+While `heads` is false, the probability of seeing heads within $n$ coin flips is $1-2^{-n}$.
 The invariant uses the simpler lower bound $n/(n+1)$.
 For $n=0$ this bound is zero.
-With $n+1$ flips available, heads on the first flip guarantees termination and tails leaves $n$ flips, so the induction step is
+With $n+1$ coin flips available, heads on the first flip guarantees termination and tails leaves $n$ coin flips, so the induction step is
 
 $$
     \frac{n+1}{n+2}

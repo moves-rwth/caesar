@@ -12,7 +12,7 @@ const facets = {
 
 const entries = [
   {
-    id: 'geometric', title: 'Geometric loop', summary: 'Bounds on the expected number of flips showing tails.', category: 'probabilistic', topics: ['probability'], papers: ['example-paper'],
+    id: 'geometric', title: 'Geometric loop', summary: 'Bounds on the expected number of coin flips until the first heads.', category: 'probabilistic', topics: ['probability'], papers: ['example-paper'],
     variants: [
       {id: 'upper', label: 'Two-step upper bound', sourcePath: 'tests/geo-upper.heyvl', techniques: ['induction'], outcome: 'proof', args: []},
       {id: 'refuted', label: 'Twelve-step counterexample', sourcePath: 'tests/geo-refuted.heyvl', techniques: ['unroll'], outcome: 'refutation', args: ['--slice-error-first']},
