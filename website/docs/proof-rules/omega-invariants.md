@@ -50,8 +50,8 @@ The same rule applies to `ert`, and the dual rule proves upper bounds for `wlp` 
 
 ## Usage
 
-Place `@omega_invariant(n, I)` immediately before the loop.
-The expression `I` defines $I_n$ in terms of the program state and the natural-number index `n`.
+Place `@omega_invariant(n, I)` immediately before the loop and annotate the procedure with the intended [calculus](./approximations#calculus-annotations).
+The expression `I` defines $I_n$ in terms of the program state and the index `n` of type `UInt`.
 
 ### Flipping a Coin Until Heads {#first-heads}
 
@@ -183,7 +183,8 @@ For a [compatible loop body](./approximations#proof-rule-approximations), the fo
   The default is the largest expectation in each calculus, `1` for `@wlp` and `\infty` for `@uwlp`.
   Caesar can verify an upper bound in a `coproc` or refute a lower bound in a `proc`.
 
-If you supply a different terminator, you must establish the corresponding bound separately.
+If you supply an expression other than the default literal, Caesar warns and uses your expression in the base case.
+You must establish the corresponding bound separately before you can use the result to verify or refute the specification.
 
 Without a [calculus annotation](./approximations#calculus-annotations), Caesar infers the loop semantics as for [loop unrolling](./unrolling#usage).
 
@@ -249,7 +250,7 @@ For an upper bound the inequality is reversed.
 <details>
 <summary>Local Inductivity of the Countdown</summary>
 
-Suppose `p == 0` at entry to the following loop.
+Suppose `p == 0` at entry to the following loop in a `@wp proc` with `post 1`.
 
 ```heyvl
 @omega_invariant(n, [p > 0 || x <= n])

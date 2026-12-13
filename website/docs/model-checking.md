@@ -212,7 +212,7 @@ In contrast, the complexity of probabilistic model checking scales only in the n
 Therefore, these techniques are somewhat related, but distinct.
 
 For the original non-parametric example from the [Usage section](#usage), we obtain the optimal lower bound in Caesar without using a model checker.
-The annotation `@unroll(22, 0)` for unrolling depth 22 finds the optimal value in this case.
+The annotation `@unroll(22)` for unrolling depth 22 finds the optimal value in this case.
 
 <details>
     <summary>Unrolling Proof Rule Example</summary>
@@ -224,7 +224,7 @@ The annotation `@unroll(22, 0)` for unrolling depth 22 finds the optimal value i
     {
         c = 0
         cont = true
-        @unroll(22, 0)
+        @unroll(22)
         while cont && c <= 20 {
             var prob_choice: Bool = flip(0.5)
             if prob_choice { cont = false } else { c = c + 1 }

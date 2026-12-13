@@ -139,7 +139,7 @@ fn test_unsound_refutation() {
         pre 1
         post 0
     {
-        @unroll(1, 0)
+        @unroll(1)
         while true {}
     }
     "#;

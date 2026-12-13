@@ -10,7 +10,7 @@ coproc geometric(init_count: UInt, init_running: Bool) -> (count: UInt, running:
     running = init_running
     // Unexplored executions contribute zero to the lower approximation.
     // With init_count == 0 and init_running == true, it is 509/512 > 0.99.
-    @unroll(12, 0)
+    @unroll(12)
     while running {
         var stop: Bool = flip(0.5)
         if stop {

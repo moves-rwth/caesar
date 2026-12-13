@@ -53,10 +53,11 @@ Caesar checks the following four conditions:
         post f(vars)
     {
         vars = init_vars // set current state to input values
-        @unroll(1, I(vars))
-        while G {
+        if G {
             Body
-        }
+            assert I(vars)
+            assume 0
+        } else {}
     }
     ```
 

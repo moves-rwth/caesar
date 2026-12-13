@@ -167,8 +167,8 @@ Can we refute a proposed upper bound without knowing the exact expectation?
 
 <UnrollingPlot>
 
-The annotation `@unroll(12, 0)` allows eleven coin flips and a final guard check.
-Longer runs contribute zero, so we obtain a lower bound on the expectation.
+The annotation `@unroll(12)` allows eleven coin flips and a final guard check.
+With `@wp`, longer runs contribute zero, so we obtain a lower bound on the expectation.
 After eleven unfoldings it is still below $1.99$.
 After twelve it is
 $$

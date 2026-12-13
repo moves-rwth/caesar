@@ -422,16 +422,16 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         documentation: `${docs}proof-rules/induction/#using-k-induction`,
     },
     "@unroll": {
-        title: "@unroll(k, terminator) — loop unrolling",
+        title: "@unroll(k) — loop unrolling",
         description: "Expands a loop into `k` guarded copies of its body.",
         details: "`k` is a non-negative integer literal. " +
-            "If the loop continues after those iterations, its remaining computation is replaced by the expectation `terminator`.\n\n" +
+            "If all `k` guard checks succeed, the remaining loop is replaced by the expectation `terminator`.\n\n" +
             "The optional `terminator` defaults to `0` for `@wp` / `@ert`, `1` for `@wlp`, and `∞` for `@uwlp`. " +
             "These defaults give lower bounds on `wp` / `ert` and upper bounds on `wlp` / `uwlp`.",
         documentation: `${docs}proof-rules/unrolling/#usage`,
     },
     "@omega_invariant": {
-        title: "@omega_invariant(n, I, terminator) — ω-invariants",
+        title: "@omega_invariant(n, I) — ω-invariants",
         description: "Proves a loop bound by induction over a sequence of expectations.",
         details: "`n` introduces a natural-number index within `I`; each index gives a candidate bound for a finite loop unrolling. " +
             "Let `Φ(X)` be the pre-expectation of one guarded loop step with continuation `X`, using the loop's post-expectation on exit.\n\n" +

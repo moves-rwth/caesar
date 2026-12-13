@@ -78,14 +78,18 @@ impl Terminator {
         if !self.matches_default {
             let span = self.value.span;
             let expected = remove_casts(&self.semantics.terminator(ExprBuilder::new(span)));
+            let bound = self.direction().map("a lower", "an upper");
             encoding.diagnostics.push(
                 Diagnostic::new(ReportKind::Warning, span)
                     .with_code(lsp_types::NumberOrString::String("terminator-mismatch".to_owned()))
                     .with_message(format!(
-                        "Terminator for `@{annotation}` does not match the inferred fixed-point semantics"
+                        "Terminator for `@{annotation}` differs from the default"
                     ))
-                    .with_label(Label::new(span).with_message(format!("Expected `{expected}`")))
-                    .with_note(format!("Inferred fixed-point kind: {}.", self.semantics)),
+                    .with_label(Label::new(span).with_message(format!("Omit this argument to use `{expected}`")))
+                    .with_note(format!(
+                        "Caesar uses this expression without checking whether it is {bound} bound on the {} fixed point.",
+                        self.semantics
+                    )),
             );
         }
         encoding

@@ -128,7 +128,7 @@ This exceeds the proposed upper bound `init_x`, so Caesar reports a _counterexam
 {
     x = init_x
     var cont: Bool = true
-    @unroll(3, 0)
+    @unroll(3)
     while cont {
         cont = flip(0.5)
         if cont { x = x + 1 } else {}
@@ -453,6 +453,13 @@ Caesar checks the side conditions of these rules in generated procedures.
 For example, once the side conditions of `@ast` hold, its lower bound can prove a <TokProc /> specification or refute a <TokCoproc /> specification.
 If any side condition remains unproved, Caesar cannot use the bound for either conclusion.
 If the procedure's verification condition holds but a side condition remains unproved, Caesar reports `Verification incomplete` and lists the unproved side conditions.
+
+For [unrolling](./unrolling#usage) and [ω-invariants](./omega-invariants#soundness), omit the terminator so the calculus selects the starting value.
+For example, `@wp` starts at `0`, a lower bound on the loop's weakest preexpectation.
+Starting at `1` instead would give `1` after every unfolding of `while true {}`, although its weakest preexpectation is `0`.
+Caesar compares an explicit terminator with the default literal for the calculus.
+If they differ, Caesar warns and still uses the approximation shown in the table.
+You must justify that the terminator bounds the loop's preexpectation from below for `@wp` and `@ert` or from above for `@wlp` and `@uwlp`.
 
 ## What Is Checked By Caesar {#what-is-checked}
 

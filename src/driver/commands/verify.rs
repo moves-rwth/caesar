@@ -105,12 +105,18 @@ pub async fn verify_files_with_limits(
 /// `--werr` option is enabled by default.
 #[cfg(test)]
 pub(crate) fn verify_test(source: &str) -> (Result<bool, CaesarError>, crate::servers::TestServer) {
+    verify_test_with_werr(source, true)
+}
+
+#[cfg(test)]
+pub(crate) fn verify_test_with_werr(
+    source: &str,
+    werr: bool,
+) -> (Result<bool, CaesarError>, crate::servers::TestServer) {
     use crate::ast::SourceFilePath;
 
-    use crate::resource_limits::LimitsRef;
-
     let mut options = VerifyCommand::default();
-    options.input_options.werr = true;
+    options.input_options.werr = werr;
 
     let mut server = crate::servers::TestServer::new(&options);
     let file_id = server

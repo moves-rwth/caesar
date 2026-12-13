@@ -2,7 +2,9 @@ use ariadne::ReportKind;
 use pretty_assertions::assert_eq;
 
 use crate::driver::{
-    commands::verify::{single_desugar_test, single_desugar_test_with_werr, verify_test},
+    commands::verify::{
+        single_desugar_test, single_desugar_test_with_werr, verify_test, verify_test_with_werr,
+    },
     error::CaesarError,
 };
 
@@ -114,9 +116,9 @@ fn test_unroll_transform() {
         "#,
     );
     let source = r#"
-            proc main() -> () {
+            @wlp proc main() -> () {
                 var x: UInt
-                @unroll(1, 1)
+                @unroll(1)
                 while 1 <= x {
                     x = x - 1
                 }
@@ -213,8 +215,11 @@ fn test_explicit_terminator_expressions_are_preserved() {
             text.contains(&format!("Terminator for `@{rule}`")),
             "{text}"
         );
-        assert!(text.contains("Expected `0`"), "{text}");
-        assert!(text.contains("Inferred fixed-point kind: least."), "{text}");
+        assert!(text.contains("Omit this argument to use `0`"), "{text}");
+        assert!(
+            text.contains("a lower bound on the least fixed point"),
+            "{text}"
+        );
     }
 }
 
@@ -231,18 +236,25 @@ fn test_terminator_warning_reports_greatest_fixed_point_kind() {
         let diagnostic = server.diagnostics.pop().unwrap();
         let text = diagnostic.into_string(&server.files.lock().unwrap());
         assert!(
-            text.contains(&format!("Inferred fixed-point kind: {kind}.")),
+            text.contains(&format!("an upper bound on the {kind} fixed point")),
             "{text}"
         );
-        assert!(text.contains(&format!("Expected `{expected}`")), "{text}");
+        assert!(
+            text.contains(&format!("Omit this argument to use `{expected}`")),
+            "{text}"
+        );
     }
 }
 
 #[test]
-fn test_terminator_mismatch_is_fatal_with_werr() {
-    for rule in ["@unroll(0, 1)", "@omega_invariant(n, 0, 1)"] {
-        let source = format!("@wp proc main() -> () {{ {rule} while true {{}} }}");
-        let (result, server) = single_desugar_test_with_werr(&source, true);
+fn test_terminator_mismatch_only_blocks_verification_with_werr() {
+    for rule in ["@unroll(0, 1)", "@omega_invariant(n, 1, 1)"] {
+        let source = format!("@wp proc main() -> () pre 1 post 1 {{ {rule} while false {{}} }}");
+        let (result, server) = verify_test_with_werr(&source, false);
+        assert!(result.unwrap());
+        assert!(diagnostic_text(server).contains("[terminator-mismatch]"));
+
+        let (result, server) = verify_test(&source);
         assert!(matches!(
             result,
             Err(CaesarError::Diagnostic(ref diagnostic))
@@ -347,9 +359,9 @@ fn test_omega_transform() {
         "#,
     );
     let source = r#"
-            proc main() -> () {
+            @wp proc main() -> () {
                 var x: UInt
-                @omega_invariant(n,[n > x])
+                @omega_invariant(n, [n > x])
                 while 1 <= x {
                     x = x - 1
                 }

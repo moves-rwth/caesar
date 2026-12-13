@@ -349,7 +349,7 @@ mod test {
                 post [x == 0]
             {
                 x = 2
-                @unroll(3, 0)
+                @unroll(3)
                 while x > 0 {
                     var y: UInt = dec(x)
                     x = y

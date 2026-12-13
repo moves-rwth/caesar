@@ -1,5 +1,6 @@
 // RUN: @caesar @file
 
+@ert
 proc omega(init_x: UInt) -> (x: UInt)
     pre init_x
     post 0
