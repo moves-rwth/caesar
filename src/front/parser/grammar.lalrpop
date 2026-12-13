@@ -10,7 +10,8 @@ grammar(
 );
 
 match {
-    r"[_a-zA-Z][_a-zA-Z0-9']*" => identifier,
+    // ASCII, Greek math letters without omicron or Latin-shaped capitals, and Fraktur A-Z and a-z.
+    r"(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+" => identifier,
     r#""[^"]*""# => string,
     r"[0-9]+" => integer,
     r"[0-9]+\.[0-9]+" => decimal,
@@ -74,6 +75,14 @@ ExprNode<Rule>: Expr = {
 
 pub Expr = ExprNode<ExprKindOp>;
 
+SymNot: () = { "¬", "!" }
+SymLe: () = { "≤", "<=" }
+SymGe: () = { "≥", ">=" }
+SymNe: () = { "≠", "!=" }
+SymAnd: () = { "∧", "&&" }
+SymOr: () = { "∨", "||" }
+SymForall: () = { "∀", "forall" }
+SymExists: () = { "∃", "exists" }
 SymCap: () = { "⊓", "\\cap" }
 SymCup: () = { "⊔", "\\cup" }
 SymOplus: () = { "+", "⊕", "\\oplus" }
@@ -91,7 +100,7 @@ LitKind: LitKind = {
 }
 
 ExprKindAtomic: ExprKind = {
-    <span: Span<"!">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
+    <span: Span<SymNot>> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
     <span: Span<"~">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Non), expr),
     <span: Span<"?">> <expr: ExprNode<ExprKindAtomic>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Embed), expr),
     ExprKindPostfix,
@@ -142,25 +151,25 @@ ExprKindOp: ExprKind = {
     #[precedence(level="4")]
     #[assoc(side="none")]
     <l: ExprNode<ExprKindOp>> <span: Span<"<">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Lt), l, r),
-    <l: ExprNode<ExprKindOp>> <span: Span<"<=">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
-    <l: ExprNode<ExprKindOp>> <span: Span<">=">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
+    <l: ExprNode<ExprKindOp>> <span: Span<SymLe>> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
+    <l: ExprNode<ExprKindOp>> <span: Span<SymGe>> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
     <l: ExprNode<ExprKindOp>> <span: Span<">">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Gt), l, r),
 
     // level 5: equality operators (==, !=)
     #[precedence(level="5")]
     #[assoc(side="none")]
     <l: ExprNode<ExprKindOp>> <span: Span<"==">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Eq), l, r),
-    <l: ExprNode<ExprKindOp>> <span: Span<"!=">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
+    <l: ExprNode<ExprKindOp>> <span: Span<SymNe>> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
 
     // level 6: conjunction (&&)
     #[precedence(level="6")]
     #[assoc(side="left")]
-    <l: ExprNode<ExprKindOp>> <span: Span<"&&">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
+    <l: ExprNode<ExprKindOp>> <span: Span<SymAnd>> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
 
     // level 7: disjunction (||)
     #[precedence(level="7")]
     #[assoc(side="left")]
-    <l: ExprNode<ExprKindOp>> <span: Span<"||">> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
+    <l: ExprNode<ExprKindOp>> <span: Span<SymOr>> <r: ExprNode<ExprKindOp>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
 
     // level 8: implication/compare family (→/==>, ←/<==, ↘, ↖)
     #[precedence(level="8")]
@@ -179,8 +188,8 @@ ExprKindOp: ExprKind = {
 QuantOp: QuantOp = {
     <span: Span<"inf">> => Spanned::new(span, QuantOpKind::Inf),
     <span: Span<"sup">> => Spanned::new(span, QuantOpKind::Sup),
-    <span: Span<"exists">> => Spanned::new(span, QuantOpKind::Exists),
-    <span: Span<"forall">> => Spanned::new(span, QuantOpKind::Forall),
+    <span: Span<SymExists>> => Spanned::new(span, QuantOpKind::Exists),
+    <span: Span<SymForall>> => Spanned::new(span, QuantOpKind::Forall),
 }
 
 QuantVar: QuantVar = {

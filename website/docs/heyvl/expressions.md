@@ -37,9 +37,10 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Logical And: `Expr && Expr`
   * Logical Or: `Expr || Expr`
   * Equals: `Expr == Expr`
-  * Less Than: `Expr <= Expr`
-  * Not Equals: `Expr != Expr`
-  * Greater Or Equals: `Expr >= Expr`
+  * Less Than: `Expr < Expr`
+  * Less Than or Equal: `Expr <= Expr`
+  * Not Equal: `Expr != Expr`
+  * Greater Than or Equal: `Expr >= Expr`
   * Greater: `Expr > Expr`
 * Binary Lattice and Heyting Algebra Operators (on types [`Bool`](../stdlib/) and [`EUReal`](../stdlib/numbers.md#eureal)):
   * Binary Minimum/Infimum: `Expr ⊓ Expr` or `Expr \cap Expr`
@@ -71,7 +72,11 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Integers: given by regular expression `[0-9]+` (default type: `UInt`)
   * Decimals: given by regular expression `[0-9]+\.[0-9]+` (default type: `UReal`)
   * Boolean Constants: `true` and `false`
-* Identifiers (`Ident`): Names of things, from the language of the regular expression `[_a-zA-Z][_a-zA-Z0-9']*`.
+* Identifiers (`Ident`) such as `x`, `x_1`, and `x'` start with a letter or `_`.
+  After the first character, digits (`0` to `9`) and apostrophes (`'`) are also allowed.
+  HeyVL accepts ASCII and Fraktur letters, the Greek capitals `ΓΔΘΛΞΠΣΦΨΩ`, and unaccented lowercase Greek letters except omicron.
+
+HeyVL also accepts `≤` for `<=`, `≥` for `>=`, `≠` for `!=`, `∧` for `&&`, `∨` for `||`, `¬` for `!`, `∀` for `forall`, and `∃` for `exists`.
 
 Types (`Type`) are types from Caesar's [standard library](../stdlib/) and user-defined types from [domains](domains.md).
 

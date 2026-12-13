@@ -81,6 +81,8 @@ fn test_expr_precedence_matrix() {
         ("a ==> b ↘ c", "(a → (b ↘ c))", "(a → (b ↘ c))"), // unchanged
         ("a ↘ b ↖ c", "(a ↘ (b ↖ c))", "(a ↘ (b ↖ c))"), // unchanged
         ("forall x: Int. a == b < c", "forall x: Int. (a == (b < c))", "forall x: Int. (a == (b < c))"), // unchanged
+        ("∀ δ: UInt. δ ≥ 1 ∧ δ ≠ 2", "forall δ: UInt. ((δ >= 1) && (δ != 2))", "forall δ: UInt. ((δ >= 1) && (δ != 2))"),
+        ("∃ 𝔉_1': UInt. 𝔉_1' ≤ 1 ∨ ¬b", "exists 𝔉_1': UInt. ((𝔉_1' <= 1) || ! (b))", "exists 𝔉_1': UInt. ((𝔉_1' <= 1) || ! (b))"),
     ];
 
     #[rustfmt::skip]

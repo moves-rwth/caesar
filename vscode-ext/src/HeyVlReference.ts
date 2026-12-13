@@ -189,16 +189,16 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "`vc[if + { S } else { T }](f) = vc[S](f) + vc[T](f)`.",
         documentation: `${statements}#nondeterministic-choices`,
     }),
-    forall: {
-        title: "forall — universal quantifier",
+    ...aliases(["forall", "∀"], {
+        title: "forall / ∀ — universal quantifier",
         description: "`forall x: T. b` is true when `b` holds for every value of `x` of type `T`.",
         documentation: `${expressions}#quantifiers`,
-    },
-    exists: {
-        title: "exists — existential quantifier",
+    }),
+    ...aliases(["exists", "∃"], {
+        title: "exists / ∃ — existential quantifier",
         description: "`exists x: T. b` is true when `b` holds for some value of `x` of type `T`.",
         documentation: `${expressions}#quantifiers`,
-    },
+    }),
     "@trigger": {
         title: "@trigger(expr, ...) — quantifier instantiation pattern",
         description: "Tells the SMT solver to instantiate a Boolean quantifier when it finds terms matching the given pattern.",
@@ -234,23 +234,23 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "In a `proc`, use `?(b)` for Boolean `pre` / `post` conditions and in `assert ?(b)` or `assume ?(b)`.",
         documentation: `${procedures}#embedding-boolean-specifications`,
     },
-    "!?": {
-        title: "!?(b) — dual Boolean embedding",
+    ...aliases(["!?", "¬?"], {
+        title: "!?(b) / ¬?(b) — dual Boolean embedding",
         description: "Embeds a Boolean expression into `EUReal`: `!?(b)` is `0` when `b` is true and `∞` otherwise.",
         details: "In a `coproc`, use `!?(b)` for Boolean `pre` / `post` conditions and in `coassert !?(b)` or `coassume !?(b)`.",
         documentation: `${procedures}#usually-you-want-coembed`,
-    },
+    }),
     ...aliases(["[", "]"], {
         title: "[b] — Iverson bracket",
         description: "The `EUReal` indicator of a Boolean expression: `[b]` is `1` when `b` is true and `0` otherwise.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    "!": {
-        title: "! — negation",
+    ...aliases(["!", "¬"], {
+        title: "! / ¬ — negation",
         description: "On `Bool`, negates truth. " +
             "On `EUReal`: `!e == ite(e == 0, ∞, 0)`.",
         documentation: `${expressions}#semantics-and-under-specified-expressions`,
-    },
+    }),
     "~": {
         title: "~ — conegation",
         description: "On `Bool`, negates truth. " +
@@ -304,27 +304,27 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         description: "The greatest value of `EUReal`.",
         documentation: `${numbers}#eureal`,
     }),
-    ...aliases(["<", "<=", ">", ">="], {
-        title: "<, <=, >, >= — numeric comparison",
-        description: "Numeric comparisons `<`, `<=`, `>`, `>=` returning `Bool`.",
+    ...aliases(["<", "<=", "≤", ">", ">=", "≥"], {
+        title: "<, <=, ≤, >, >=, ≥ — numeric comparison",
+        description: "Compare two numbers and return a `Bool`.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    ...aliases(["==", "!="], {
-        title: "== / != — equality / inequality",
+    ...aliases(["==", "!=", "≠"], {
+        title: "== / != / ≠ — equality / inequality",
         description: "`a == b` tests equality; `a != b` tests inequality. " +
             "Both return `Bool`.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    "&&": {
-        title: "&& — Boolean conjunction",
+    ...aliases(["&&", "∧"], {
+        title: "&& / ∧ — Boolean conjunction",
         description: "`a && b` holds iff both Boolean operands are true.",
         documentation: `${expressions}#expression-syntax`,
-    },
-    "||": {
-        title: "|| — Boolean disjunction",
+    }),
+    ...aliases(["||", "∨"], {
+        title: "|| / ∨ — Boolean disjunction",
         description: "`a || b` holds iff at least one Boolean operand is true.",
         documentation: `${expressions}#expression-syntax`,
-    },
+    }),
     Bool: {
         title: "Bool — Boolean type",
         description: "The two truth values `false` and `true`.",

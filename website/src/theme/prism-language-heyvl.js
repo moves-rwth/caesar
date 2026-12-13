@@ -15,42 +15,42 @@
       greedy: true
     },
     'annotation': {
-      pattern: /@[ \t]*[_a-zA-Z][_a-zA-Z0-9']*/,
+      pattern: /@[ \t]*(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+/u,
       alias: 'keyword'
     },
     'keyword': [
       {
-        pattern: /(^|[^\\_a-zA-Z0-9'])(?:var|(?:co)?assume|(?:co)?assert|(?:co)?negate|(?:co)?validate|if|else|(?:co)?proc|pre|post|(?:co)?compare|tick|reward|weigh|while|(?:co)?havoc|domain|func|axiom|label)(?![_a-zA-Z0-9'])/,
+        pattern: /(^|[^\\\p{L}_0-9'])(?:var|(?:co)?assume|(?:co)?assert|(?:co)?negate|(?:co)?validate|if|else|(?:co)?proc|pre|post|(?:co)?compare|tick|reward|weigh|while|(?:co)?havoc|domain|func|axiom|label)(?![\p{L}_0-9'])/u,
         lookbehind: true
       },
       /->/
     ],
     'boolean': {
-      pattern: /(^|[^\\_a-zA-Z0-9'])(?:false|true)(?![_a-zA-Z0-9'])/,
+      pattern: /(^|[^\\\p{L}_0-9'])(?:false|true)(?![\p{L}_0-9'])/u,
       lookbehind: true
     },
     'number': [
       {
         // Keep integer fractions together without consuming part of a decimal denominator.
-        pattern: /(^|[^\\_a-zA-Z0-9'])(?:[0-9]+\/[0-9]+(?![0-9.])|[0-9]+(?:\.[0-9]+)?)/,
+        pattern: /(^|[^\\\p{L}_0-9'])(?:[0-9]+\/[0-9]+(?![0-9.])|[0-9]+(?:\.[0-9]+)?)/u,
         lookbehind: true
       },
-      /∞|\\infty(?![_a-zA-Z0-9'])/
+      /∞|\\infty(?![\p{L}_0-9'])/u
     ],
     'builtin': [
       {
-        pattern: /(^|[^\\_a-zA-Z0-9'])(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus|ite|let|flip)(?![_a-zA-Z0-9'])/,
+        pattern: /(^|[^\\\p{L}_0-9'])(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus|ite|let|flip)(?![\p{L}_0-9'])/u,
         lookbehind: true
       },
       /\[\]/
     ],
     'operator': [
       {
-        pattern: /(^|[^\\_a-zA-Z0-9'])(?:forall|exists|inf|sup)(?![_a-zA-Z0-9'])/,
+        pattern: /(^|[^\\\p{L}_0-9'])(?:forall|exists|inf|sup)(?![\p{L}_0-9'])/u,
         lookbehind: true
       },
-      /\\(?:cap|cup|oplus)(?![_a-zA-Z0-9'])/,
-      /![ \t]*\?|==>|<==|!=|==|<=|>=|&&|\|\||[!?~+*%<>=→←↘↖⊓⊔⊕-]|\/(?![/*])|\[(?!\])|\]/
+      /\\(?:cap|cup|oplus)(?![\p{L}_0-9'])/u,
+      /[!¬][ \t]*\?|==>|<==|!=|==|<=|>=|&&|\|\||[!?~+*%<>=≤≥≠∧∨¬∀∃→←↘↖⊓⊔⊕-]|\/(?![/*])|\[(?!\])|\]/
     ],
     'punctuation': /[{}(),:;.]/
   };

@@ -29,12 +29,12 @@
       "patterns": [
         {
           "name": "keyword.control.heyvl",
-          "match": "if(?![_a-zA-Z0-9'])[ \\t]*(?:\\+|⊕|⊓|⊔|\\\\(?:oplus|cap|cup)(?![_a-zA-Z0-9']))",
+          "match": "if(?![\\w'])[ \\t]*(?:\\+|⊕|⊓|⊔|\\\\(?:oplus|cap|cup)(?![\\w']))",
           "comment": "Keep the choice symbol with if so its hover explains the whole construct, including spellings without a space."
         },
         {
           "name": "keyword.control.heyvl",
-          "match": "(?:var|(?:co)?assume|(?:co)?assert|(?:co)?negate|(?:co)?validate|if|else|(?:co)?proc|pre|post|(?:co)?compare|tick|reward|weigh|while|(?:co)?havoc|domain|func|axiom)(?![_a-zA-Z0-9'])"
+          "match": "(?:var|(?:co)?assume|(?:co)?assert|(?:co)?negate|(?:co)?validate|if|else|(?:co)?proc|pre|post|(?:co)?compare|tick|reward|weigh|while|(?:co)?havoc|domain|func|axiom)(?![\\w'])"
         },
         {
           "name": "keyword.control.heyvl",
@@ -42,19 +42,19 @@
         },
         {
           "name": "keyword.operator.heyvl",
-          "match": "(?:forall|exists|inf|sup|ite|let)(?![_a-zA-Z0-9'])"
+          "match": "(?:forall|exists|inf|sup|ite|let)(?![\\w'])"
         },
         {
           "name": "keyword.operator.heyvl",
-          "match": "![ \\t]*\\?|==>|<==|!=|==|<=|>=|&&|\\|\\||[!?~+*%<>=→←↘↖⊓⊔⊕]|-|/(?![/\\*])|\\[(?!\\])|\\]"
+          "match": "[!¬][ \\t]*\\?|==>|<==|!=|==|<=|>=|&&|\\|\\||[!?~+*%<>=≤≥≠∧∨¬∀∃→←↘↖⊓⊔⊕]|-|/(?![/\\*])|\\[(?!\\])|\\]"
         },
         {
           "name": "keyword.operator.heyvl",
-          "match": "\\\\(?:cup|cap|oplus)(?![_a-zA-Z0-9'])"
+          "match": "\\\\(?:cup|cap|oplus)(?![\\w'])"
         },
         {
           "name": "support.function.builtin",
-          "match": "flip(?![_a-zA-Z0-9'])"
+          "match": "flip(?![\\w'])"
         }
       ],
       "comment": "Guard keyword suffixes, including apostrophes, because keyword matches take priority over the identifier fallback at the same position."
@@ -68,7 +68,7 @@
         },
         {
           "name": "entity.name.type",
-          "match": "(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus)(?![_a-zA-Z0-9'])"
+          "match": "(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus)(?![\\w'])"
         }
       ]
     },
@@ -112,11 +112,11 @@
         },
         {
           "name": "constant.numeric.heyvl",
-          "match": "∞|\\\\infty(?![_a-zA-Z0-9'])"
+          "match": "∞|\\\\infty(?![\\w'])"
         },
         {
           "name": "constant.language.heyvl",
-          "match": "(?:true|false)(?![_a-zA-Z0-9'])",
+          "match": "(?:true|false)(?![\\w'])",
           "comment": "Keep true' and false' as identifiers by guarding apostrophes as well as the usual word characters."
         }
       ]
@@ -125,7 +125,7 @@
       "patterns": [
         {
           "name": "entity.name.tag",
-          "match": "@[ \\t]*[_a-zA-Z][_a-zA-Z0-9']*"
+          "match": "@[ \\t]*(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+"
         }
       ]
     },
@@ -133,7 +133,7 @@
       "patterns": [
         {
           "name": "meta.identifier.heyvl",
-          "match": "\\\\?[_a-zA-Z][_a-zA-Z0-9']*"
+          "match": "\\\\?(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+"
         }
       ],
       "comment": "Consume unknown identifiers and backslash aliases as complete tokens without keyword coloring to prevent matching embedded keywords."

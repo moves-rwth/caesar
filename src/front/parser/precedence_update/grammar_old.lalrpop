@@ -10,7 +10,8 @@ grammar(
 );
 
 match {
-    r"[_a-zA-Z][_a-zA-Z0-9']*" => identifier,
+    // ASCII, Greek math letters without omicron or Latin-shaped capitals, and Fraktur A-Z and a-z.
+    r"(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+" => identifier,
     r#""[^"]*""# => string,
     r"[0-9]+" => integer,
     r"[0-9]+\.[0-9]+" => decimal,
@@ -85,8 +86,8 @@ ExprKindQuant: ExprKind = {
 QuantOp: QuantOp = {
     <span: Span<"inf">> => Spanned::new(span, QuantOpKind::Inf),
     <span: Span<"sup">> => Spanned::new(span, QuantOpKind::Sup),
-    <span: Span<"exists">> => Spanned::new(span, QuantOpKind::Exists),
-    <span: Span<"forall">> => Spanned::new(span, QuantOpKind::Forall),
+    <span: Span<SymExists>> => Spanned::new(span, QuantOpKind::Exists),
+    <span: Span<SymForall>> => Spanned::new(span, QuantOpKind::Forall),
 }
 
 QuantVar: QuantVar = {
@@ -103,25 +104,33 @@ Trigger: Trigger = {
 }
 
 ExprKindOr: ExprKind = {
-    <l: ExprTier<ExprKindOr>> <span: Span<"||">> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
+    <l: ExprTier<ExprKindOr>> <span: Span<SymOr>> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
     ExprKindAnd,
 }
 
 ExprKindAnd: ExprKind = {
-    <l: ExprTier<ExprKindCompare>> <span: Span<"&&">> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
+    <l: ExprTier<ExprKindCompare>> <span: Span<SymAnd>> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
     ExprKindCompare,
 }
 
 ExprKindCompare: ExprKind = {
     <l: ExprTier<ExprKindLattice>> <span: Span<"==">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Eq), l, r),
     <l: ExprTier<ExprKindLattice>> <span: Span<"<">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Lt), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<"<=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<"!=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<">=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymLe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymNe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymGe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
     <l: ExprTier<ExprKindLattice>> <span: Span<">">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Gt), l, r),
     ExprKindLattice,
 }
 
+SymNot: () = { "¬", "!" }
+SymLe: () = { "≤", "<=" }
+SymGe: () = { "≥", ">=" }
+SymNe: () = { "≠", "!=" }
+SymAnd: () = { "∧", "&&" }
+SymOr: () = { "∨", "||" }
+SymForall: () = { "∀", "forall" }
+SymExists: () = { "∃", "exists" }
 SymCap: () = { "⊓", "\\cap" }
 SymCup: () = { "⊔", "\\cup" }
 SymOplus: () = { "+", "⊕", "\\oplus" }
@@ -152,7 +161,7 @@ ExprKindFactor: ExprKind = {
 }
 
 ExprKindTerm: ExprKind = {
-    <span: Span<"!">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
+    <span: Span<SymNot>> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
     <span: Span<"~">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Non), expr),
     <span: Span<"?">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Embed), expr),
     ExprKindPostfix,
