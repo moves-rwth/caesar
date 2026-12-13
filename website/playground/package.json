@@ -1,0 +1,25 @@
+{
+  "name": "caesar-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@codingame/monaco-vscode-api": "41.0.0",
+    "@codingame/monaco-vscode-configuration-service-override": "41.0.0",
+    "@codingame/monaco-vscode-languages-service-override": "41.0.0",
+    "@codingame/monaco-vscode-model-service-override": "41.0.0",
+    "@codingame/monaco-vscode-textmate-service-override": "41.0.0",
+    "@codingame/monaco-vscode-theme-defaults-default-extension": "41.0.0",
+    "@codingame/monaco-vscode-theme-service-override": "41.0.0",
+    "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@41.0.0",
+    "vscode": "npm:@codingame/monaco-vscode-extension-api@41.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "typescript": "6.0.3",
+    "vite": "^8.0.0"
+  }
+}

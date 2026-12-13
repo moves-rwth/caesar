@@ -239,7 +239,7 @@ export class CaesarClient {
         this.notifyStatusUpdate(ServerStatus.Stopped);
     }
 
-    private async verify(document: TextDocument, manual = false) {
+    public async verify(document: TextDocument, manual = false) {
         const start = performance.now();
         if (document.languageId !== 'heyvl') {
             void vscode.window.showErrorMessage("Caesar can only verify HeyVL files");
