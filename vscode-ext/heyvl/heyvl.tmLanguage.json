@@ -54,7 +54,7 @@
         },
         {
           "name": "support.function.builtin",
-          "match": "flip(?![\\w'])"
+          "match": "(?:flip|pow)(?![\\w'])"
         }
       ],
       "comment": "Guard keyword suffixes, including apostrophes, because keyword matches take priority over the identifier fallback at the same position."

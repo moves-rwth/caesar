@@ -39,7 +39,7 @@
     ],
     'builtin': [
       {
-        pattern: /(^|[^\\\p{L}_0-9'])(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus|ite|let|flip)(?![\p{L}_0-9'])/u,
+        pattern: /(^|[^\\\p{L}_0-9'])(?:Bool|Int|UInt|Uint|Real|UReal|EUReal|Realplus|ite|let|flip|pow)(?![\p{L}_0-9'])/u,
         lookbehind: true
       },
       /\[\]/

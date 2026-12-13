@@ -86,6 +86,11 @@
     ],
     "description": "A variable declaration statement with an initializer."
   },
+  "Exponentiation": {
+    "prefix": ["pow"],
+    "body": ["pow(${1:base}, ${2:exponent})"],
+    "description": "Raise a number to a nonnegative power."
+  },
   "Coin Flip Statement": {
     "prefix": [
       "flip"

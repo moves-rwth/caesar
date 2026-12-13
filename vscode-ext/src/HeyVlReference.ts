@@ -479,6 +479,14 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
             "Both expressions may also use variables unchanged by the loop.",
         documentation: `${docs}proof-rules/ast-sublevel/#usage`,
     },
+    pow: {
+        title: "pow(x, n) — exponentiation",
+        description: "Raises `x` to the power `n`. " +
+            "A `UInt` exponent preserves the type of the base (`UInt`, `Int`, `UReal` or `Real`). " +
+            "A `UReal` exponent requires a `UInt` or `UReal` base and gives a `UReal` result.",
+        example: "var probability: UReal = pow(0.5, n)",
+        documentation: `${docs}stdlib/powers/`,
+    },
     flip: {
         title: "flip(p) — Bernoulli sampling",
         description: "Returns `true` with probability `p`, `false` with probability `1 - p`; requires `0 <= p && p <= 1`.",
