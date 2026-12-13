@@ -1,0 +1,73 @@
+// RUN: @caesar verify @file --werr
+
+// Klinkenberg (2025), Program 4.5 and Example 4.6.
+// Starting with n roots, count the nodes in a random forest.
+
+@wp
+coproc size_upper(n: UInt, z: UReal) -> (x: UInt, c: UInt)
+    pre !?(z <= 1)
+    pre pow(1 - pow(1 - z, 0.5), n)
+    post pow(z, c)
+{
+    x = n
+    c = 0
+    var r: UReal = 1 - pow(1 - z, 0.5)
+    @invariant(pow(z, c) * pow(r, x))
+    while x > 0 {
+        var done: Bool = false
+        @invariant(!?(x > 0) ⊔ ite(done,
+            pow(z, c + 1) * pow(r, x - 1),
+            pow(z, c) * pow(r, x)))
+        while !done {
+            done = flip(0.5)
+            if !done { x = x + 1 } else {}
+        }
+        x = x - 1
+        c = c + 1
+    }
+}
+
+@wlp
+proc size_lower(n: UInt, z: UReal) -> (x: UInt, c: UInt)
+    pre ?(z <= 1)
+    pre pow(1 - pow(1 - z, 0.5), n)
+    post pow(z, c)
+{
+    x = n
+    c = 0
+    var r: UReal = 1 - pow(1 - z, 0.5)
+    @invariant(pow(z, c) * pow(r, x))
+    while x > 0 {
+        var done: Bool = false
+        @invariant([x > 0] * ite(done,
+            pow(z, c + 1) * pow(r, x - 1),
+            pow(z, c) * pow(r, x)))
+        while !done {
+            done = flip(0.5)
+            if !done { x = x + 1 } else {}
+        }
+        x = x - 1
+        c = c + 1
+    }
+}
+
+// One iteration per flip.
+// Completing a node is the only step that can bring x to zero.
+@wp
+proc terminates(n: UInt) -> (x: UInt, c: UInt)
+    pre 1
+    post 1
+{
+    x = n
+    c = 0
+    @ast(true, x, v, 0.5, 1)
+    while x > 0 {
+        var done: Bool = flip(0.5)
+        if done {
+            x = x - 1
+            c = c + 1
+        } else {
+            x = x + 1
+        }
+    }
+}

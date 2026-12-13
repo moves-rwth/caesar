@@ -1,55 +1,74 @@
-// RUN: @caesar @file --werr
+// RUN: @caesar verify @file --werr
 
-// The probability generating function of the number of heads in n fair coin flips is E[X^res] = (0.5 + 0.5 * X)^n.
-// These procedures check the lower bound for every X >= 0.
+// The PGF of the number of heads in n fair coin flips is (0.5 + 0.5 * z)^n.
+// For z > 1 the postexpectation can exceed one, so we use @uwlp for the loop lower bounds.
+
 domain Pgf {
-    func pgf_bernoulli(X: UReal, p: UReal): UReal = (1 - p) + (p * X)
-    func pgf_binomial(X: UReal, p: UReal, n: UInt): UReal = pow(pgf_bernoulli(X, p), n)
+    func bernoulli_pgf(z: UReal, p: UReal): UReal = (1 - p) + p * z
+    func binomial_pgf(z: UReal, p: UReal, n: UInt): UReal = pow(bernoulli_pgf(z, p), n)
 }
 
-proc convolve(X: UReal) -> (res: UInt)
-    pre pgf_binomial(X, 0.5, 2)
-    post pow(X, res)
+@wp
+proc two_flips(z: UReal) -> (heads: UInt)
+    pre binomial_pgf(z, 0.5, 2)
+    post pow(z, heads)
 {
-    var a: Bool = flip(0.5)
-    var b: Bool = flip(0.5)
-    res = ite(a, 1, 0) + ite(b, 1, 0)
+    var first: Bool = flip(0.5)
+    var second: Bool = flip(0.5)
+    heads = ite(first, 1, 0) + ite(second, 1, 0)
 }
 
-proc binomial_step(X: UReal, p: UReal, n: UInt) -> ()
+// Each additional flip contributes one Bernoulli factor.
+proc binomial_step(z: UReal, p: UReal, n: UInt) -> ()
     pre ?(p <= 1)
 {
-    assert ?(pgf_binomial(X, p, n + 1) == pgf_bernoulli(X, p) * pgf_binomial(X, p, n))
+    assert ?(binomial_pgf(z, p, n + 1) == bernoulli_pgf(z, p) * binomial_pgf(z, p, n))
 }
 
-// Both loops terminate after exactly n flips.
-// The invariant multiplies the contribution of the heads so far by the generating function of the remaining flips.
-@wlp
-proc convolve_n(X: UReal, n: UInt) -> (res: UInt)
-    pre pgf_binomial(X, 0.5, n)
-    post pow(X, res)
+// Multiply the contribution of the heads so far by the PGF of the remaining flips.
+// The loop terminates after exactly n flips, so the matching bounds give equality.
+@wp
+coproc heads_upper(z: UReal, n: UInt) -> (heads: UInt)
+    pre binomial_pgf(z, 0.5, n)
+    post pow(z, heads)
 {
-    var i: UInt = 0
-    res = 0
-    @invariant([i <= n] * pow(X, res) * pgf_binomial(X, 0.5, n - i))
-    while i < n {
-        var heads: Bool = flip(0.5)
-        if heads { res = res + 1 } else {}
-        i = i + 1
+    var remaining: UInt = n
+    heads = 0
+    @invariant(pow(z, heads) * binomial_pgf(z, 0.5, remaining))
+    while remaining > 0 {
+        var is_head: Bool = flip(0.5)
+        if is_head { heads = heads + 1 } else {}
+        remaining = remaining - 1
     }
 }
 
-@wlp
-proc convolve_count_down(X: UReal, n: UInt) -> (res: UInt)
-    pre pgf_binomial(X, 0.5, n)
-    post pow(X, res)
+@uwlp
+proc heads_lower(z: UReal, n: UInt) -> (heads: UInt)
+    pre binomial_pgf(z, 0.5, n)
+    post pow(z, heads)
 {
-    var i: UInt = n
-    res = 0
-    @invariant([i <= n] * pow(X, res) * pgf_binomial(X, 0.5, i))
-    while i > 0 {
-        var heads: Bool = flip(0.5)
-        if heads { res = res + 1 } else {}
-        i = i - 1
+    var remaining: UInt = n
+    heads = 0
+    @invariant(pow(z, heads) * binomial_pgf(z, 0.5, remaining))
+    while remaining > 0 {
+        var is_head: Bool = flip(0.5)
+        if is_head { heads = heads + 1 } else {}
+        remaining = remaining - 1
+    }
+}
+
+// When counting up, n - flips is the number of remaining flips.
+@uwlp
+proc heads_lower_count_up(z: UReal, n: UInt) -> (heads: UInt)
+    pre binomial_pgf(z, 0.5, n)
+    post pow(z, heads)
+{
+    var flips: UInt = 0
+    heads = 0
+    @invariant([flips <= n] * pow(z, heads) * binomial_pgf(z, 0.5, n - flips))
+    while flips < n {
+        var is_head: Bool = flip(0.5)
+        if is_head { heads = heads + 1 } else {}
+        flips = flips + 1
     }
 }

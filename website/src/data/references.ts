@@ -97,6 +97,14 @@ export const references = {
     year: 2019,
     venue: "PhD thesis, RWTH Aachen University",
   },
+  klinkenberg2025: {
+    href: "https://doi.org/10.18154/RWTH-2025-07571",
+    title: "Analysis of Probabilistic Programs Using Generating Functions",
+    authors: "Lutz Klinkenberg",
+    label: "Klinkenberg",
+    year: 2025,
+    venue: "PhD thesis, RWTH Aachen University",
+  },
   batz2024: {
     href: "https://publications.rwth-aachen.de/record/1002329/",
     title: "Automated deductive verification of probabilistic programs",

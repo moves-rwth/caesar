@@ -55,6 +55,7 @@ export const papers = [
   {id: 'helmink-1994', label: 'Helmink et al. 1994', title: 'Proof-Checking a Data Link Protocol', url: 'https://doi.org/10.1007/3-540-58085-9_75'},
   {id: 'kaminski-2016', label: 'Kaminski et al. 2016', title: 'Weakest Precondition Reasoning for Expected Run-Times of Probabilistic Programs', url: 'https://users.dcc.uchile.cl/~folmedo/pubs/2016.ESOP.pdf'},
   {id: 'kaminski-2018', label: 'Kaminski et al. 2018', title: 'Weakest Precondition Reasoning for Expected Runtimes of Randomized Algorithms', url: 'https://doi.org/10.1145/3208102'},
+  {id: 'klinkenberg-2025', label: 'Klinkenberg 2025', title: 'Analysis of Probabilistic Programs Using Generating Functions', url: 'https://doi.org/10.18154/RWTH-2025-07571'},
   {id: 'kushilevitz-rabin-1992', label: 'Kushilevitz and Rabin 1992', title: 'Randomized Mutual Exclusion Algorithms Revisited', url: 'https://doi.org/10.1145/135419.135468'},
   {id: 'kwiatkowska-2006', label: 'Kwiatkowska et al. 2006', title: 'Performance Analysis of Probabilistic Timed Automata Using Digital Clocks', url: 'https://www.prismmodelchecker.org/papers/fmsd06.pdf'},
   {id: 'schroer-2023', label: 'Schröer et al. 2023', title: 'A Deductive Verification Infrastructure for Probabilistic Programs', url: 'https://arxiv.org/abs/2309.07781'},
@@ -165,6 +166,19 @@ export const examples = [
       variant('power-of-two', 'Binary sampler: matching probability bounds and termination', 'tests/case-studies/power-of-two-sampling.heyvl', ['invariants', 'ast'], ['--timeout', '20', '--werr'], 'proof', ['ast']),
       variant('main', 'Arbitrary ranges: matching probability bounds and termination', 'tests/case-studies/fast-dice-roller.heyvl', ['invariants', 'ast'], ['--timeout', '30', '--max-fuel', '4', ...eMatching, '--werr'], 'proof', ['ast']),
     ],
+  },
+  {
+    id: 'probability-generating-functions',
+    group: 'sampling',
+    papers: ['klinkenberg-2025'],
+    category: 'probabilistic',
+    title: 'Probability Generating Functions',
+    summary:
+      "How likely is a random tree to have exactly three nodes? " +
+      "Use a probability generating function (PGF) to verify the distribution of all tree sizes.",
+    topics: ['sampling', 'trees', 'powers', 'ast'],
+    detailSlug: 'probability-generating-functions',
+    variants: [variant('main', 'Catalan distribution of tree sizes', 'tests/case-studies/tree-size-pgf.heyvl', ['invariants', 'ast'], ['--werr'])],
   },
   {
     id: 'morris-counting',

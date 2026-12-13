@@ -1,0 +1,100 @@
+---
+title: Probability Generating Functions
+description: Verify the Catalan distribution of random tree sizes using a probability generating function.
+displayed_sidebar: docsSidebar
+pagination_prev: getting-started/zoo
+pagination_next: null
+---
+
+import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
+import ExampleMetadata from '@site/src/heyvl-examples/ExampleMetadata';
+import Citation from '@site/src/components/Citation';
+import {references as sources} from '@site/src/data/references';
+import source from '@site/../tests/case-studies/tree-size-pgf.heyvl?raw';
+import download from '@site/../tests/case-studies/tree-size-pgf.heyvl?download';
+import binomialDownload from '@site/../tests/case-studies/pgf.heyvl?download';
+
+export const references = {
+  nested: {
+    ...sources.klinkenberg2025,
+    href: "https://publications.rwth-aachen.de/record/1017915/files/1017915.pdf#page=142",
+    locator: "Program 4.5 and Example 4.6, pp. 120–121",
+  },
+};
+
+<ExampleMetadata exampleId="probability-generating-functions" />
+
+How likely is a randomly generated tree to have exactly three nodes?
+It could be a chain or a root with two children.
+
+Start at the root and flip a fair coin.
+On heads, add a child and flip again for the same node.
+On tails, finish the node.
+Repeat for each new child.
+
+## Counting Nodes
+
+The nested loops from <Citation {...references.nested} locator={undefined} /> count nodes without storing the tree.
+Starting with `n` roots, we track unfinished nodes in `x` and finished nodes in `c`.
+The inner loop increments `x` for each new child.
+Each outer iteration moves one node from `x` to `c`.
+
+<ExampleSources exampleId="probability-generating-functions" sources={[{
+  variantId: 'main', code: source, downloadUrl: download,
+  title: 'Upper bound on the probability generating function',
+  start: '@wp\ncoproc size_upper', end: '\n\n@wlp', highlight: '4-5,9-10',
+}]} />
+
+## The Distribution of Tree Sizes
+
+Let $C$ be the final value of `c`.
+The input `z` ranges over $[0,1]$ and has no effect on the tree.
+With [`post pow(z, c)`](../../stdlib/powers.md), we specify the *probability generating function* (PGF)
+
+$$
+G_C(z)=\mathbb E[z^C]=\sum_{k\ge 0}\Pr(C=k)\cdot z^k.
+$$
+
+The coefficient of $z^k$ gives the probability of exactly $k$ nodes.
+
+Let $r(z)$ be the PGF for one root.
+Tails finishes the root immediately, contributing $z$.
+Heads leaves the root and its new child to grow independently, so their PGFs multiply.
+Averaging gives
+
+$$
+r(z)=\tfrac12\cdot z+\tfrac12\cdot r(z)^2.
+$$
+
+The solution in $[0,1]$ is $r(z)=1-\sqrt{1-z}$, the PGF of the Catalan distribution.
+In HeyVL, `pow(1 - z, 0.5)` computes the square root.
+
+## Verification
+
+For $n$ independent roots we verify $G_C(z)=r(z)^n$.
+The outer [loop invariant](../../proof-rules/induction.md) `pow(z, c) * pow(r, x)` combines the $c$ finished nodes with the $x$ trees still to grow.
+When `done` is true, the inner invariant counts the current node as finished.
+
+Caesar checks an upper bound with [`@wp coproc`](../../proof-rules/approximations.md#calculus-annotations) and a matching lower bound with `@wlp proc` in the complete source.
+These bounds give equality because the program terminates almost surely.
+The procedure `terminates` proves this with [`@ast`](../../proof-rules/ast.md#new-proof-rule) for a single loop that checks `x > 0` after every flip.
+The extra checks preserve every run because only finishing a node can bring `x` to zero.
+
+Equal PGFs on $[0,1]$ have identical power series coefficients.
+For one root we get
+
+$$
+r(z)=\tfrac12\cdot z+\tfrac18\cdot z^2+\tfrac1{16}\cdot z^3+\cdots.
+$$
+
+The probability of generating a three-node tree is therefore $1/16$ for both shapes combined.
+
+## See Also
+
+- For $n$ fair coin flips, <a href={binomialDownload} download><code>pgf.heyvl</code></a> verifies that the PGF of the number of heads is $(0.5+0.5\cdot z)^n$.
+
+## References
+
+- <Citation {...references.nested} variant="full">
+  We interpret the outer iteration count in Klinkenberg’s example with `c = 0` as the number of nodes.
+  </Citation>
