@@ -48,7 +48,7 @@ export const references = {
 <ExampleMetadata exampleId="geometric-loop" />
 
 The *geometric loop* flips a coin until it shows heads.
-For a fair coin, the [first example](../first-proof.mdx) proves that the expected number of coin flips is at most $2$.
+For a fair coin, the [first example](../first-example.mdx) proves that the expected number of coin flips is at most $2$.
 Here we prove that it is exactly $2$ and [generalize the upper bound](#other-probabilities-and-rewards) to biased coins and different costs per coin flip.
 
 ## The Program
@@ -100,7 +100,7 @@ The [`@wp` annotation](../../proof-rules/approximations.md#calculus-annotations)
 
 ### Park Induction {#invariant}
 
-The [first example](../first-proof.mdx) bounds the expected number of *remaining* coin flips by `[!done] * 2`.
+The [first example](../first-example.mdx) bounds the expected number of *remaining* coin flips by `[!done] * 2`.
 Adding the coin flips we have already made gives the [Park induction](../../proof-rules/induction.md) invariant `coin_flips + [!done] * 2` for the final count.
 
 <ExampleSources exampleId="geometric-loop" sources={[{
@@ -205,7 +205,7 @@ For example, at $3$ units per coin flip and $p=1/4$, the bound is $12$ units.
 
 The [first `pre` clause](../../heyvl/procs.md#usually-you-want-coembed) restricts `p` to the specified range.
 The type `UReal` makes `cost` nonnegative.
-As in the [first example](../first-proof.mdx), `@ert` counts the rewards we specify.
+As in the [first example](../first-example.mdx), `@ert` counts the rewards we specify.
 The invariant gives $0$ on exit, and one iteration preserves the bound because
 $$
   c + p \cdot 0 + (1-p) \cdot \frac{c}{p} = \frac{c}{p}.

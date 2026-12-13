@@ -53,7 +53,7 @@ function HomepageHeader({latestRelease}) {
         </div>
         <aside className={styles.program} aria-labelledby="program-title">
           <h2 id="program-title">A Probabilistic Program</h2>
-          <p>Each iteration ends the loop with probability ½.</p>
+          <p>Flip a fair coin until it shows heads.</p>
           <CodeBlock language="heyvl">{geometricLoop}</CodeBlock>
           <div className={styles.proofStep}>
             <span aria-hidden="true">↓</span>
@@ -62,8 +62,8 @@ function HomepageHeader({latestRelease}) {
           <div className={styles.guarantee}>
             <span className={styles.check} aria-hidden="true">✓</span>
             <div>
-              <strong className={styles.guaranteeFormula} aria-hidden="true">𝔼[iterations] ≤ 2</strong>
-              <p className={styles.guaranteeDescription}>The expected number of iterations is at most 2.</p>
+              <strong className={styles.guaranteeFormula} aria-hidden="true">𝔼[coin flips] ≤ 2</strong>
+              <p className={styles.guaranteeDescription}>The expected number of coin flips is at most 2.</p>
               <Link to="#example">See the specification and proof →</Link>
             </div>
           </div>

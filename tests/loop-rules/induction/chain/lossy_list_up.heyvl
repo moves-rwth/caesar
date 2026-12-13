@@ -1,0 +1,26 @@
+// RUN: @caesar verify @file --quantifier-instantiation e-matching
+
+domain List {
+    func len(l: List): UInt
+    func pop(l: List): List
+
+    axiom list_pop forall l: List @trigger(len(pop(l))).
+        len(pop(l)) == len(l) - 1
+}
+
+@wp
+coproc lossy_list_up(init_l: List) -> (l: List)
+    pre 0
+    post len(l)
+{
+    l = init_l
+    @invariant(0)
+    while len(l) > 0 {
+        var read_succeeds: Bool = flip(0.5)
+        if read_succeeds {
+            l = pop(l)
+        } else {
+            assert 0
+        }
+    }
+}

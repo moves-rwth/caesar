@@ -12,8 +12,8 @@ const explanations = [
     lines: '{6,8-11}',
     content: (
       <p>
-        Each iteration samples a fair coin with <code>flip(0.5)</code> and records one unit of cost with <code>reward 1</code>.
-        The loop ends when <code>done</code> becomes true.
+        Each <code>reward 1</code> counts one coin flip, including the final heads.
+        On heads, <code>flip(0.5)</code> returns true and the loop stops.
       </p>
     ),
   },
@@ -36,8 +36,8 @@ const explanations = [
     content: (
       <>
         <p>
-          The user supplies <code>[!done] * 2</code> as a bound on the remaining expected cost: 2 before success and 0 afterward.
-          One iteration preserves this bound:
+          The invariant <code>[!done] * 2</code> bounds the expected number of remaining coin flips by 2 while the loop runs and by 0 once it stops.
+          One iteration preserves the bound.
         </p>
         <p className={styles.equation}>1 + ½ · 0 + ½ · 2 = 2</p>
       </>
@@ -49,9 +49,7 @@ const explanations = [
     lines: '{1-4,7}',
     content: (
       <p>
-        Caesar checks that the supplied invariant establishes the specification.
-        The expected number of iterations is at most 2.
-        Individual executions can take more than two iterations.
+        Caesar checks that the invariant holds initially, that one iteration preserves it, and that it covers the cost on exit.
       </p>
     ),
   },
@@ -67,9 +65,9 @@ export default function HomepageExample() {
         <div className={styles.heading}>
           <Heading as="h2" id="example">Example: Expected Runtime of the Geometric Loop</Heading>
           <p>
-            The number of iterations follows a geometric distribution: each iteration terminates the loop with probability ½, but the loop can run for arbitrarily many iterations.
-            There are infinitely many possible execution paths.
-            Caesar checks a supplied loop invariant to bound the expected number of iterations without enumerating these paths.
+            We flip a fair coin until it shows heads.
+            There is no limit on how many tails we might see first.
+            How many coin flips do we need on average?
           </p>
         </div>
         <div className={styles.controls} role="group" aria-label="Highlight example lines">
@@ -89,12 +87,9 @@ export default function HomepageExample() {
             </div>
             <div className={styles.result}>
               <span className={styles.check} aria-hidden="true">✓</span>
-              <div><strong>Verified example</strong><br />The expected number of iterations is at most 2.</div>
+              <div><strong>Verified example</strong><br />The expected number of coin flips is at most 2.</div>
             </div>
-            <div className={styles.links}>
-              <Link to="/docs/getting-started/first-proof">Example walkthrough →</Link>
-              <a href="/examples/geometric-runtime.heyvl" download>Download HeyVL file ↓</a>
-            </div>
+            <Link className="button button--primary" to="/docs/getting-started/first-example">Try the first example</Link>
           </div>
           <div>
             {explanations.map(({id, title, content}, index) => (

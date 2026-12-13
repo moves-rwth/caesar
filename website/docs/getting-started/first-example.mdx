@@ -1,0 +1,109 @@
+---
+description: Find and verify an upper bound on the expected number of coin flips until the first heads.
+sidebar_label: First Example
+sidebar_position: 1
+---
+
+import WithPlayground from '@site/src/components/WithPlayground';
+import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
+import ExecutionDiagram from '@site/src/heyvl-examples/figures/ExecutionDiagram';
+import geometricRuntime from '@site/static/examples/geometric-runtime.heyvl?raw';
+
+# Counting Coin Flips
+
+We flip a fair coin until it shows heads.
+There is no limit on how many tails we might see first.
+Can we prove that we need **at most two coin flips on average**?
+
+We write this *geometric loop* in HeyVL, Caesar's verification language.
+
+<div id="run-the-example">
+
+<ExampleSources exampleId="geometric-runtime" sources={[{
+  variantId: 'main', code: geometricRuntime, downloadUrl: '/examples/geometric-runtime.heyvl',
+  title: 'The geometric loop', highlight: '3,7',
+}]} />
+
+</div>
+
+- **Line 3** states the claim about the *whole program*.
+  With `pre 2`, we ask Caesar to prove an upper bound of $2$ on the expected number of coin flips.
+- **Line 7** supplies a [loop invariant](../proof-rules/induction.md) to prove that claim.
+  It bounds the expected number of coin flips *still needed* each time we check the loop condition.
+
+## Following a Run
+
+On **line 6**, we set `done` to `false`.
+The condition `!done` on **line 8** keeps the loop running until `done` becomes `true`.
+Each call to `flip(0.5)` on **line 10** independently returns `true` for heads or `false` for tails with equal probability.
+
+<ExecutionDiagram kind="geometric-loop">
+
+Each arrow represents one coin flip.
+On tails we move right and flip again.
+On heads we move down and stop.
+
+Two tails in a row have probability $\tfrac12\cdot\tfrac12=\tfrac14$.
+So one run in four needs a third coin flip.
+The bound concerns the average over all runs.
+
+</ExecutionDiagram>
+
+## Specifying the Bound
+
+[`@ert`](../proof-rules/approximations.md#calculus-annotations) on **line 1** tells Caesar to reason about expected runtime.
+On **line 9**, [`reward 1`](../heyvl/statements.md#reward-and-weigh) charges one unit per coin flip, including the final heads.
+`post 0` on **line 4** adds no cost on exit.
+
+The keyword on **line 2** determines the direction of the bound.
+
+- A [`coproc`](../heyvl/procs.md) checks an **upper bound**.
+  With `pre 2`, the expected cost must be *at most* $2$.
+- A `proc` checks a **lower bound**.
+  The same `pre 2` would require *at least* $2$.
+
+## Finding the Invariant {#the-bound-and-its-proof}
+
+Even after ten tails, the next coin flip is still fair.
+So we can use the same bound $b$ on the expected remaining cost every time the loop continues.
+
+One iteration costs one unit.
+On heads we stop, and on tails we allow another $b$ units in expectation.
+For the invariant to hold, the total must fit within $b$.
+
+$$
+  \underbrace{1}_{\text{one coin flip}}
+  + \underbrace{\tfrac12\cdot 0}_{\text{heads}}
+  + \underbrace{\tfrac12\cdot b}_{\text{tails}}
+  \ \leq\ b
+  \quad\Longleftrightarrow\quad b \geq 2.
+$$
+
+The smallest choice is $b=2$.
+The [Iverson bracket](../heyvl/expressions.md) `[!done]` is $1$ while we wait for heads and $0$ afterwards.
+So `[!done] * 2` on **line 7** gives us the bound $2$ while the loop runs and $0$ once it stops.
+
+Caesar checks that the invariant matches `pre 2` initially and `post 0` on exit.
+It checks the inequality above for an arbitrary iteration with $b=2$.
+Together, these checks establish the upper bound for the whole loop.
+
+## What If the Coin Is Biased?
+
+Suppose heads has probability $1/4$, written `flip(0.25)` on **line 10**.
+The loop now continues with probability $3/4$, so we need $1+\tfrac34\cdot b\leq b$.
+The smallest choice is $b=4$.
+
+Changing only `pre 2` to `pre 4` leaves the old invariant in place.
+Caesar reports that the **invariant might not be inductive**.
+Line 7 still promises a bound of $2$, but one iteration gives $1+\tfrac34\cdot 2=2.5$.
+Even a correct claim can fail verification with an unsuitable invariant.
+
+With `pre 4` on **line 3** and `@invariant([!done] * 4)` on **line 7**, Caesar verifies the new bound of four coin flips in expectation.
+
+<WithPlayground>
+  <p>To try these changes in your browser, select <strong>Edit &amp; Verify</strong> above the program.</p>
+</WithPlayground>
+
+The [Geometric Loop](./zoo/geometric-loop.mdx#other-probabilities-and-rewards) generalizes this bound to any probability of heads $0 < p \leq 1$ and any nonnegative reward per coin flip.
+
+**Continue to the [Guide to HeyVL](./heyvl-guide.md)** to prove a probability bound that depends on the length of an input list.

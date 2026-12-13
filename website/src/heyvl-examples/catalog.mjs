@@ -1,5 +1,5 @@
 /**
- * The catalog describes the examples whose source code lives in the test suite.
+ * The gallery and proof-rule examples use source code from the test suite.
  * Variant IDs are local to an example, and techniques and outcomes describe each variant.
  */
 export const categories = [
@@ -398,11 +398,26 @@ export const examples = [
       "Each read of a list node succeeds with probability $1/2$. " +
       "For a list of length $n$, Caesar verifies that the probability of reading the entire list is at least $2^{-n}$.",
     topics: ['lists', 'probability', 'axioms', 'functions'],
-    variants: [variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching)],
+    variants: [
+      variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching),
+      variant('upper-bound', 'Unread nodes after a successful traversal', 'tests/loop-rules/induction/chain/lossy_list_up.heyvl', ['invariants'], eMatching),
+    ],
   },
 ];
 
+// The Playground opens with the same program as the homepage and first example.
+const firstExample = {
+  id: 'geometric-runtime',
+  title: 'Counting Coin Flips',
+  docSection: 'getting-started/first-example',
+  category: 'probabilistic',
+  topics: ['runtime'],
+  summary: 'The first example counts every coin flip up to and including the first heads.',
+  variants: [variant('main', 'Expected runtime of the geometric loop', 'website/static/examples/geometric-runtime.heyvl', ['invariants'])],
+};
+
 export const playgroundExamples = [
+  firstExample,
   ...examples,
   ...ruleExamples.map(entry => ({...entry, title: 'Proof Rules', topics: []})),
 ];
@@ -430,7 +445,8 @@ export function getExample(id) {
 }
 
 export function getSourceVariant(exampleId, variantId) {
-  const example = ruleExamples.find((entry) => entry.id === exampleId) ?? getExample(exampleId);
+  const example = playgroundExamples.find((entry) => entry.id === exampleId);
+  if (!example) throw new Error(`Unknown example: ${exampleId}`);
   const variant = example.variants.find((candidate) => candidate.id === variantId);
   if (!variant) throw new Error(`Unknown variant ${variantId} for example ${exampleId}`);
   return variant;

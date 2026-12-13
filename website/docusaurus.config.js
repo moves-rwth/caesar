@@ -40,6 +40,7 @@ const config = {
     mermaid: true,
   },
   themes: ['@docusaurus/theme-mermaid'],
+  clientModules: [require.resolve('./src/scroll.ts')],
   plugins: [
     require.resolve('./plugins/homepage-metadata'),
     require.resolve('./plugins/heyvl-examples/index.cjs'),

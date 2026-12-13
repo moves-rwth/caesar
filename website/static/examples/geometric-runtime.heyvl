@@ -1,5 +1,5 @@
 @ert
-coproc geo_expected_runtime() -> (done: Bool)
+coproc geometric() -> (done: Bool)
     pre 2
     post 0
 {

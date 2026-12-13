@@ -25,7 +25,7 @@ function Motivation() {
         <h2 id="motivation-title">Reasoning About Unbounded Executions</h2>
         <div>
           <p>
-            The loop above has no finite worst-case iteration bound, although its expected number of iterations is at most 2.
+            The loop above can run arbitrarily long, although the expected number of coin flips is at most 2.
             Proving this requires reasoning about the whole distribution of execution lengths, including arbitrarily long runs.
           </p>
           <p>

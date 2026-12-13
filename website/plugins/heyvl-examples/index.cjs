@@ -29,6 +29,7 @@ module.exports = function heyvlExamples(context) {
     getPathsToWatch() {
       return [
         catalogPath,
+        path.join(context.siteDir, 'static/examples/*.heyvl'),
         path.join(context.siteDir, 'docs/getting-started/zoo/*.mdx'),
         path.join(context.siteDir, '../tests/**/*.heyvl'),
       ];

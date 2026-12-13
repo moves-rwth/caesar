@@ -1,6 +1,6 @@
 ---
 description: Install the VS Code extension or use Caesar from the command line.
-sidebar_position: 1
+sidebar_position: 2.5
 ---
 
 # Installing Caesar
@@ -10,9 +10,14 @@ For command-line use, [download a binary](#download-binaries), [use Docker](#dow
 
 ```mdx-code-block
 import Link from '@docusaurus/Link';
+import WithPlayground from '@site/src/components/WithPlayground';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import styles from './installation.module.css';
+
+<WithPlayground>
+  <p>You can also <Link to="/docs/getting-started/first-example">try the first example in your browser</Link> without installing Caesar.</p>
+</WithPlayground>
 ```
 
 ## Option A: VS Code Extension (Recommended) {#option-a-download-caesar-verifier-for-vscode-recommended}
@@ -26,7 +31,7 @@ import styles from './installation.module.css';
 1. Install *Caesar Verifier* from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rwth-moves.caesar) or, for [VSCodium](https://vscodium.com/), the [Open VSX Registry](https://open-vsx.org/extension/rwth-moves/caesar).
 2. Follow the extension's getting-started page to download the Caesar binary.
    You can reopen it from the command palette with **Caesar: Show Getting Started**.
-3. Open the HeyVL file from [First Example: Expected Runtime](./first-proof.mdx) and save it to run verification.
+3. Open <a href="/examples/geometric-runtime.heyvl" download>geometric-runtime.heyvl</a> from the [first example](./first-example.mdx) and save it to run verification.
 
 The extension shows verification results next to the code, reports diagnostics, and explains verification conditions inline.
 It also provides syntax highlighting, snippets, and automatic updates of Caesar.
@@ -61,7 +66,11 @@ The following installation methods are alternatives for using Caesar from a term
     </small>
     </div>
 
-Continue with [First Example: Expected Runtime](./first-proof.mdx) to verify a program with `caesar verify`.
+To verify the [first example](./first-example.mdx), <a href="/examples/geometric-runtime.heyvl" download>download geometric-runtime.heyvl</a> and run the following command in the same directory.
+
+```bash
+caesar verify geometric-runtime.heyvl
+```
 
 ### Option B.2: Docker Image {#download-docker}
 
@@ -73,7 +82,7 @@ docker pull ghcr.io/moves-rwth/caesar:latest
 
 You can use this Docker image just like the `caesar` binary.
 To access files from your system you need to mount them as volumes.
-For the [first example](./first-proof.mdx), save `geometric-runtime.heyvl` in a directory named `programs`, then run:
+For the [first example](./first-example.mdx), save `geometric-runtime.heyvl` in a directory named `programs`, then run:
 
 ```bash
 docker run --rm -v "$PWD/programs:/programs" ghcr.io/moves-rwth/caesar:latest verify /programs/geometric-runtime.heyvl
@@ -148,13 +157,13 @@ You might need to restart your terminal after installing Rust.
   Because this will compile a large number of dependencies, this might take a couple of minutes (especially Z3 takes some time).
   Using `cargo install` makes `caesar` available on the command-line.
 
-From the repository root, verify the [first example](./first-proof.mdx):
+From the repository root, verify the [first example](./first-example.mdx):
 
 ```bash
 caesar verify website/static/examples/geometric-runtime.heyvl
 ```
 
-Caesar reports that `geo_expected_runtime` is verified.
+Caesar reports that `geometric` is verified.
 
 ### Option C.2: Build Docker Image
 
@@ -188,4 +197,4 @@ From the repository root, verify the same example by mounting its directory into
 docker run --rm -v "$PWD/website/static/examples:/examples" caesar verify /examples/geometric-runtime.heyvl
 ```
 
-Continue with [First Example: Expected Runtime](./first-proof.mdx) for an explanation of the program, its annotations, and the verification result.
+Continue with the [first example](./first-example.mdx) for an explanation of the program, its annotations, and the verification result.

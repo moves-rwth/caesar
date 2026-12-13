@@ -7,8 +7,8 @@ import {validateCatalog} from '../plugins/heyvl-examples/validate.mjs';
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = path.resolve(siteDir, '..');
 validateCatalog(catalog, siteDir);
-const variants = [...catalog.examples, ...catalog.ruleExamples].flatMap((entry) => entry.variants);
-console.log(`Validated ${catalog.examples.length} gallery examples, ${catalog.ruleExamples.length} proof-rule examples, and ${variants.length} source variants.`);
+const variants = catalog.playgroundExamples.flatMap((entry) => entry.variants);
+console.log(`Validated ${catalog.examples.length} gallery examples and ${catalog.ruleExamples.length} proof-rule examples.`);
 
 // An optional binary verifies the documented commands, including their expected outcomes.
 const binary = process.argv[2] ? path.resolve(process.argv[2]) : undefined;

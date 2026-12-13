@@ -106,13 +106,6 @@
   font-weight: bold;
 }
 
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem 1.5rem;
-  font-size: 0.9rem;
-}
-
 .explanation {
   position: relative;
   border-left: 2px solid var(--landing-border);

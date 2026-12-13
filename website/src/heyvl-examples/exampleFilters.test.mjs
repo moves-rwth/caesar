@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {examples, exampleUrl, getExample, getSourceVariant, groups, ruleExamples, techniques, topics} from './catalog.mjs';
+import {examples, exampleUrl, getExample, getSourceVariant, groups, playgroundExamples, ruleExamples, techniques, topics} from './catalog.mjs';
 import {EMPTY_FILTERS, exampleCommand, filterExamples, readFilters, writeFilters} from './exampleFilters.mjs';
 
 const facets = {
@@ -36,6 +36,12 @@ test('filtering preserves the editorial catalog order and does not mutate entrie
   assert.deepEqual(entries.map((entry) => entry.id), ['geometric', 'binary-tree']);
   assert.equal(result[0].variants.length, 2);
   assert.notEqual(result[0], entries[0]);
+});
+
+test('the Playground starts with the program from the first example', () => {
+  const [first] = filterExamples(playgroundExamples);
+  assert.equal(exampleUrl(first), '/docs/getting-started/first-example');
+  assert.equal(getSourceVariant(first.id, first.variants[0].id).sourcePath, 'website/static/examples/geometric-runtime.heyvl');
 });
 
 test('the gallery opens with the four introductory walkthroughs and links to the list guide', () => {

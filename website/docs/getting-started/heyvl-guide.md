@@ -21,11 +21,14 @@ export const references = {
   },
 };
 import ExampleSources from '@site/src/heyvl-examples/ExampleSources';
+import WithPlayground from '@site/src/components/WithPlayground';
+import upperSource from '@site/../tests/loop-rules/induction/chain/lossy_list_up.heyvl?raw';
+import upperDownload from '@site/../tests/loop-rules/induction/chain/lossy_list_up.heyvl?download';
 import lossySource from '@site/../tests/loop-rules/induction/chain/lossy_list.heyvl?raw';
 import lossyDownload from '@site/../tests/loop-rules/induction/chain/lossy_list.heyvl?download';
 ```
 
-For a short introduction to running Caesar and interpreting a verification result, start with [First Example: Expected Runtime](./first-proof.mdx).
+The [first example](./first-example.mdx) shows how Caesar bounds the expected number of coin flips until the first heads.
 This guide explains HeyVL in more detail, using a *lossy list traversal* to introduce user-defined types and functions, quantitative specifications, and loop invariants.
 It then explains the verification statements used to encode proofs in HeyVL.
 
@@ -102,9 +105,9 @@ Here's an incomplete list of features:
 
 ## Example: Lossy List Traversal {#verifying-our-first-program-lossy-list-traversal}
 
-The geometric loop in the [first example](./first-proof.mdx) uses a Boolean variable and a constant bound on expected runtime.
-Here, we introduce a list type and prove a bound on the probability that a traversal succeeds, expressed as a function of the list's length.
-The [full example can be found below](#full-example).
+Each time we read a node, the read fails with probability $1/2$.
+How does the probability of reading the entire list depend on its length?
+You can [verify the complete example](#full-example) or follow the construction of the program and its proof below.
 
 ### The Probabilistic Program Itself
 
@@ -126,9 +129,6 @@ proc lossy_list(init_l: List) -> (l: List)
     }
 }
 ```
-
-The program models a list traversal with a (rather alarming) 50% probability of a memory fault *each time we read a node*.
-How likely are we to reach the end of the list without a fault?
 
 #### What Does the Program Do?
 
@@ -337,18 +337,24 @@ Since `l = init_l` just before the loop, we can strengthen the specification to 
 }]} />
 ```
 
-### Running the Complete Example {#full-example}
+### Verifying the Complete Example {#full-example}
 
-The complete example uses the stronger specification.
-Download the HeyVL file below and open it in VS Code with the Caesar extension, or select **Show run command** to verify it on the command line.
-Try changing just the `pre` clause back to `pre [len(init_l) == 1] * 0.5` and verify the program again.
+The complete example asks Caesar to verify the lower bound $2^{-n}$ for every input list of length $n$.
 
 ```mdx-code-block
+<WithPlayground fallback={<p>Download the file and select <strong>Show run command</strong> for the verification command.</p>}>
+  <p>Select <strong>Edit &amp; Verify</strong> to check the complete program in your browser.</p>
+</WithPlayground>
+
 <ExampleSources exampleId="lossy-list" sources={[{
   variantId: 'main', code: lossySource, downloadUrl: lossyDownload,
   title: 'Complete lossy list traversal',
 }]} />
 ```
+
+The same invariant also proves the earlier specification `pre [len(init_l) == 1] * 0.5`.
+For lists of length one, both ask for a lower bound of $1/2$.
+For every other length, the earlier specification asks only for a lower bound of zero.
 
 ### Reasoning About Upper Bounds (Coprocedures) {#upper-bounds}
 
@@ -359,25 +365,14 @@ A `coproc` is just like a `proc`, but the `pre` clause now gives an upper bound 
 HeyVL also has dual `co`-versions of its [verification statements](#verification-statements), which we'll introduce later.
 
 For example, how many nodes can remain unread when the traversal finishes without a fault?
-To check an upper bound of zero, add this coprocedure to the downloaded file.
+The following coprocedure verifies an upper bound of zero using the same list operations and axiom.
 
-```heyvl
-@wp
-coproc lossy_list_up(init_l: List) -> (l: List)
-    pre 0
-    post len(l)
-{
-    l = init_l
-    @invariant(0)
-    while len(l) > 0 {
-        var read_succeeds: Bool = flip(0.5)
-        if read_succeeds {
-            l = pop(l)
-        } else {
-            assert 0
-        }
-    }
-}
+```mdx-code-block
+<ExampleSources exampleId="lossy-list" sources={[{
+  variantId: 'upper-bound', code: upperSource, downloadUrl: upperDownload,
+  title: 'Unread nodes after a successful traversal',
+  start: '@wp\ncoproc lossy_list_up', highlight: '1-4,7',
+}]} />
 ```
 
 For simplicity, we'll use Park induction again.
@@ -507,9 +502,10 @@ The [nondeterministic choice reference](../heyvl/statements.md#nondeterministic-
 The statement `reward e` adds `e` to the following verification condition: working backwards from `f` yields `e + f`.
 Rewards let you specify which operations contribute to the cost being measured.
 
-In the geometric loop from the [first example](./first-proof.mdx), `reward 1` counts one iteration, and `post 0` adds no cost after the loop terminates.
-The `@ert` annotation selects the expected runtime calculus; Caesar does not automatically charge for assignments or other statements.
-Together, these choices make the `pre 2` specification an upper bound on the expected number of iterations.
+In the [first example](./first-example.mdx), `reward 1` counts each coin flip, including the final heads.
+The `@ert` annotation selects the expected runtime calculus.
+Caesar charges only the specified rewards, and `post 0` adds no cost after the loop terminates.
+Thus, `pre 2` asks Caesar to prove an upper bound of $2$ on the expected number of coin flips.
 
 Caesar also accepts `tick` as an alias for `reward`.
 See [Reward and Weigh](../heyvl/statements.md#reward-and-weigh) for the statement reference.
@@ -518,7 +514,7 @@ See [Reward and Weigh](../heyvl/statements.md#reward-and-weigh) for the statemen
 
 Read these examples in order:
 
-1. [Geometric Loop](./zoo/geometric-loop.mdx): prove an upper bound with ordinary induction before exploring the other proof techniques.
-2. [One-Sided Random Walks](./zoo/one-sided-random-walks.mdx): distinguish almost-sure termination, a finite expected number of loop iterations, and a numerical bound on that expectation.
+1. [Geometric Loop](./zoo/geometric-loop.mdx) proves that the expected number of coin flips until the first heads is exactly $2$.
+2. [One-Sided Random Walks](./zoo/one-sided-random-walks.mdx) distinguishes almost-sure termination, a finite expected number of loop iterations, and a numerical bound on that expectation.
 
 For more problems and proof techniques, browse the [example gallery](./zoo.md).

@@ -236,9 +236,3 @@
     margin-right: 9px;
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  :global(html):has(.homepage) {
-    scroll-behavior: smooth;
-  }
-}

@@ -66,6 +66,12 @@
   --caesar-surface-hover: #24362d;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html[data-smooth-scroll] {
+    scroll-behavior: smooth;
+  }
+}
+
 .plugin-docs .theme-layout-main,
 .plugin-blog .theme-layout-main {
   background-color: var(--caesar-surface-reading);

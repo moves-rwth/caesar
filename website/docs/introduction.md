@@ -1,5 +1,5 @@
 ---
-description: Learn what Caesar can verify, run a first proof in HeyVL, and find the language and tool references.
+description: Verify your first HeyVL program, explore examples, and find the language and tool references.
 sidebar_position: 1
 slug: /
 ---
@@ -12,11 +12,24 @@ It also checks whether a program terminates with probability one and whether it 
 
 ## Getting Started {#overview}
 
-[Install Caesar](./getting-started/installation.mdx) to verify programs in VS Code or from the command line.
-In the [first example](./getting-started/first-proof.mdx), you verify that a loop that flips a fair coin until heads takes at most two iterations in expectation.
+How many times do we need to flip a fair coin to get heads?
+In the first example, you verify that the expected number of coin flips is at most $2$, then adapt the proof to a biased coin.
 
-The [Guide to HeyVL](./getting-started/heyvl-guide.md) shows how to write your own programs and specifications.
-Browse [HeyVL Examples](./getting-started/zoo.md) for worked proofs and downloadable programs, from sorting and sampling algorithms to random walks and communication protocols.
+```mdx-code-block
+import Link from '@docusaurus/Link';
+import WithPlayground from '@site/src/components/WithPlayground';
+
+<p style={{display: 'flex', flexWrap: 'wrap', gap: '0.75rem'}}>
+  <Link className="button button--primary" to="/docs/getting-started/first-example">Try the first example</Link>
+  <WithPlayground>
+    <Link className="button button--outline button--primary" to="/playground">Open Playground</Link>
+  </WithPlayground>
+</p>
+```
+
+- [Install Caesar](./getting-started/installation.mdx) to verify programs in VS Code or from the command line.
+- The [Guide to HeyVL](./getting-started/heyvl-guide.md) shows how to write your own programs and specifications.
+- Browse [HeyVL Examples](./getting-started/zoo.md) for worked proofs, from sorting and sampling algorithms to random walks and communication protocols.
 
 ## How Verification Works
 
