@@ -2351,7 +2351,7 @@ checksum = "cfe53a6657fd280eaa890a3bc59152892ffa3e30101319d168b781ed6529b049"
 [[package]]
 name = "z3"
 version = "0.13.2"
-source = "git+https://github.com/Philipp15b/z3.rs.git?rev=b71b21b9075fda2ba1d9f519d94aaffea666e257#b71b21b9075fda2ba1d9f519d94aaffea666e257"
+source = "git+https://github.com/Philipp15b/z3.rs.git?rev=98948e7fa8a05801a5457e707d99e0721624c811#98948e7fa8a05801a5457e707d99e0721624c811"
 dependencies = [
  "log",
  "num",
@@ -2361,7 +2361,7 @@ dependencies = [
 [[package]]
 name = "z3-sys"
 version = "0.9.3"
-source = "git+https://github.com/Philipp15b/z3.rs.git?rev=b71b21b9075fda2ba1d9f519d94aaffea666e257#b71b21b9075fda2ba1d9f519d94aaffea666e257"
+source = "git+https://github.com/Philipp15b/z3.rs.git?rev=98948e7fa8a05801a5457e707d99e0721624c811#98948e7fa8a05801a5457e707d99e0721624c811"
 dependencies = [
  "bindgen",
  "cmake",

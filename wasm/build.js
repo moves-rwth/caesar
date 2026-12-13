@@ -13,7 +13,9 @@ const metadata = JSON.parse(execFileSync("cargo", [
 const z3Sys = metadata.packages.find(pkg => pkg.name === "z3-sys");
 const z3 = path.join(path.dirname(z3Sys.manifest_path), "z3");
 const buildDir = path.join(metadata.target_directory, target);
-const z3Build = path.join(buildDir, "z3");
+// CMake records the absolute source directory, which changes with the Git pin.
+const z3Revision = z3Sys.source?.split("#")[1] ?? "local";
+const z3Build = path.join(buildDir, "z3", z3Revision);
 
 function run(command, args, env = {}) {
     execFileSync(command, args, {
