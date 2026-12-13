@@ -13,6 +13,7 @@ use crate::{
         util::{VariableCollector, is_bot_lit, is_top_lit, remove_casts},
         visit::{VisitorMut, walk_stmt},
     },
+    front::tycheck::TycheckError,
     opt::constfold::is_one_lit,
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
@@ -115,7 +116,7 @@ impl WhileLoop<'_> {
         )
     }
 
-    pub fn unroll(self, span: Span, k: u128, mut continuation: Vec<Stmt>) -> Vec<Stmt> {
+    pub fn unroll(self, span: Span, k: usize, mut continuation: Vec<Stmt>) -> Vec<Stmt> {
         for _ in 0..k {
             continuation = vec![self.iteration(span, continuation)];
         }
@@ -297,11 +298,15 @@ pub fn lit_rational(expr: &Expr) -> BigRational {
     unreachable!()
 }
 
-pub fn lit_u128(expr: &Expr) -> u128 {
-    if let ExprKind::Lit(LitKind::UInt(value)) = &expr.kind {
-        return TryInto::<u128>::try_into(value).unwrap();
+/// The depth is a HeyVL `UInt` literal but counts copies of the loop body in memory.
+pub fn loop_depth(expr: &Expr) -> Result<usize, TycheckError> {
+    let ExprKind::Lit(LitKind::UInt(value)) = &expr.kind else {
+        unreachable!("expected a UInt literal after checking annotation arguments")
     };
-    unreachable!()
+    usize::try_from(value).map_err(|_| TycheckError::InvalidArgument {
+        span: expr.span,
+        message: "Loop depth k is too large for this platform.",
+    })
 }
 
 /// Construct a [`Param`] for intrinsic annotations

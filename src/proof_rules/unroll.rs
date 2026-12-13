@@ -22,7 +22,7 @@ use crate::{
 
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
-    util::{hey_const, intrinsic_param, lit_u128},
+    util::{hey_const, intrinsic_param, loop_depth},
 };
 
 pub struct UnrollAnnotation(AnnotationDecl);
@@ -66,7 +66,9 @@ impl Encoding for UnrollAnnotation {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), TycheckError> {
-        tycheck_annotation_call_with_optional_args(tycheck, call_span, &self.0, args, 1)
+        tycheck_annotation_call_with_optional_args(tycheck, call_span, &self.0, args, 1)?;
+        loop_depth(&args[0])?;
+        Ok(())
     }
 
     fn resolve(
@@ -85,7 +87,7 @@ impl Encoding for UnrollAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let k = lit_u128(&args[0]);
+        let k = loop_depth(&args[0]).expect("typechecked unrolling depth");
         let terminator = enc_env.terminator(args.get(1));
 
         let error_msg = format!("loop unrolling limit might be reached (k = {k})");

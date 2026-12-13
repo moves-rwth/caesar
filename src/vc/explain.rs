@@ -329,7 +329,7 @@ fn explain_unroll(
     call_span: Span,
     post: &Expr,
 ) -> Result<Expr, CaesarError> {
-    let k = proof_rules::lit_u128(&args[0]);
+    let k = proof_rules::loop_depth(&args[0]).expect("typechecked unrolling depth");
     let explanation = vcgen.explanation.as_ref().unwrap();
     let direction = *explanation.direction;
     let terminator = Terminator::resolve(
@@ -367,7 +367,7 @@ fn vcgen_unroll(
     loop_stmt: WhileLoop<'_>,
     stmt_span: Span,
     post: &Expr,
-    k: u128,
+    k: usize,
     cutoff: [Stmt; 2],
 ) -> Result<Expr, CaesarError> {
     let mut temp_vcgen = Vcgen::new(vcgen.tcx, &vcgen.limits_ref, None);

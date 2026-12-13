@@ -25,7 +25,7 @@ use crate::{
 
 use super::{
     Encoding, EncodingEnvironment, GeneratedEncoding, WhileLoop,
-    util::{encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, lit_u128},
+    util::{encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, loop_depth},
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
@@ -90,7 +90,7 @@ impl Encoding for InvariantAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(tcx, args, loop_stmt, enc_env)
+        Ok(transform_k_induction(tcx, 1, &args[0], loop_stmt, enc_env))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -150,6 +150,12 @@ impl Encoding for KIndAnnotation {
         args: &mut [Expr],
     ) -> Result<(), TycheckError> {
         tycheck_annotation_call(tycheck, call_span, &self.0, args)?;
+        if loop_depth(&args[0])? == 0 {
+            return Err(TycheckError::InvalidArgument {
+                span: args[0].span,
+                message: "k must be greater than 0.",
+            });
+        }
         Ok(())
     }
 
@@ -160,7 +166,8 @@ impl Encoding for KIndAnnotation {
         loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        transform_k_induction(tcx, args, loop_stmt, enc_env)
+        let k = loop_depth(&args[0]).expect("typechecked induction depth");
+        Ok(transform_k_induction(tcx, k, &args[1], loop_stmt, enc_env))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -171,24 +178,12 @@ impl Encoding for KIndAnnotation {
 /// Encode both Park induction (k = 1) and k-induction.
 fn transform_k_induction(
     tcx: &TyCtx,
-    args: &[Expr],
+    k: usize,
+    invariant: &Expr,
     loop_stmt: WhileLoop<'_>,
     enc_env: EncodingEnvironment,
-) -> Result<GeneratedEncoding, AnnotationError> {
-    let (k, invariant) = match args {
-        [invariant] => (1, invariant),
-        [k, invariant] => (lit_u128(k), invariant),
-        _ => unreachable!(),
-    };
+) -> GeneratedEncoding {
     let annotation_span = enc_env.call_span;
-    if k == 0 {
-        return Err(AnnotationError::WrongArgument {
-            span: annotation_span,
-            arg: args[0].clone(),
-            message: String::from("k must be greater than 0."),
-        });
-    }
-
     let direction = enc_env.induction_direction();
 
     let havoc_vars = loop_stmt
@@ -217,10 +212,7 @@ fn transform_k_induction(
     }
     buf.push(loop_stmt.iteration(enc_env.stmt_span, next));
 
-    Ok(GeneratedEncoding::inline(
-        Spanned::new(enc_env.stmt_span, buf),
-        direction,
-    ))
+    GeneratedEncoding::inline(Spanned::new(enc_env.stmt_span, buf), direction)
 }
 
 /// Encode the loop "spec call" with respective error messages.

@@ -255,6 +255,16 @@ fn test_terminator_mismatch_is_fatal_with_werr() {
 }
 
 #[test]
+fn test_oversized_loop_depth() {
+    let k = format!("{}0", usize::MAX);
+    for rule in [format!("@unroll({k})"), format!("@k_induction({k}, 1)")] {
+        let source = format!("@wp proc p() -> () {{ {rule} while true {{}} }}");
+        let err = single_desugar_test(&source).unwrap_err();
+        assert!(err.to_string().contains("Loop depth k"), "{err}");
+    }
+}
+
+#[test]
 fn test_optional_terminators_reject_invalid_argument_counts() {
     for (annotation, expected) in [
         ("@unroll()", "Expected 1 to 2 arguments, got 0"),
