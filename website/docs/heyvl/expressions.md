@@ -55,6 +55,7 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Multiplication: `Expr * Expr`
   * Division: `Expr / Expr`
   * Modulo: `Expr % Expr`
+  * [Exponentiation](../stdlib/powers.md) with `pow(Expr, Expr)`
 * Other Expressions:
   * [Let Expressions and Substitutions](#let-expressions)
     * `let(Ident, Expr, Expr)`

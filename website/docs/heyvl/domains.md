@@ -35,7 +35,10 @@ Therefore, Caesar will throw an error on such axioms.
 
 The preferred way to declare `func`s is to give a definition of the body with them.
 
-Consider the following silly example, declaring a function for exponentials of ½.
+The following function defines powers of $1/2$ by recursion on the exponent.
+We use a recursive definition here to illustrate how functions work.
+In a program, you can write [`pow(0.5, exponent)`](../stdlib/powers.md) directly.
+
 ```heyvl
 domain Exponentials {
     func exp_05(exponent: UInt): UReal = ite(exponent == 0, 1, 0.5 * exp_05(exponent - 1))

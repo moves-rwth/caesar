@@ -236,6 +236,14 @@ export const references = {
     year: 2019,
     label: "Bjørner et al.",
   },
+  swine2025: {
+    href: "https://arxiv.org/html/2402.01501v4#S4.SS2",
+    title: "Satisfiability Modulo Exponential Integer Arithmetic",
+    authors: "Florian Frohn and Jürgen Giesl",
+    label: "Frohn and Giesl",
+    year: 2025,
+    venue: "arXiv:2402.01501v4",
+  },
   dataLinkProtocol1994: {
     href: "https://doi.org/10.1007/3-540-58085-9_75",
     title: "Proof-Checking a Data Link Protocol",
