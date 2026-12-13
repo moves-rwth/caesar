@@ -40,16 +40,24 @@
 }
 
 .outcome {
-  color: var(--ifm-color-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ifm-color-gray-700);
   font-size: 0.75rem;
 }
 
-.outcome[data-outcome='refutation'] {
-  color: var(--ifm-color-warning-darkest);
+.outcome svg {
+  filter: grayscale(1);
+  opacity: 0.8;
 }
 
-:global([data-theme='dark']) .outcome[data-outcome='refutation'] {
-  color: var(--ifm-color-warning-lightest);
+:global([data-theme='dark']) .outcome {
+  color: var(--ifm-color-gray-500);
+}
+
+:global([data-theme='dark']) .outcome svg {
+  filter: grayscale(1) invert(1);
 }
 
 .codePanel {
@@ -137,4 +145,9 @@
   width: 100%;
   min-width: 0;
   margin: 0.25rem 0 0;
+}
+
+.actions .edit {
+  color: var(--ifm-color-primary);
+  font-weight: 600;
 }

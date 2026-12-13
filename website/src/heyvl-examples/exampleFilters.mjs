@@ -57,3 +57,7 @@ export function exampleCommand(variant) {
   const filename = variant.sourcePath.split('/').at(-1);
   return ['caesar', 'verify', filename, ...variant.args].map(shellWord).join(' ');
 }
+
+export function exampleSource(code) {
+  return code.replace(/^\/\/\s*(?:RUN|XFAIL|IGNORE):[^\n]*(?:\n|$)/gm, '').trim();
+}

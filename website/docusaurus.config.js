@@ -1,16 +1,21 @@
 // @ts-check
 // Note: type annotations allow type checking and IDEs autocompletion
 
+import {existsSync} from 'node:fs';
+import path from 'node:path';
 import {themes as prismThemes} from 'prism-react-renderer';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {examples, exampleUrl, groups} from './src/heyvl-examples/catalog.mjs';
+
+const playground = existsSync(path.join(__dirname, 'static/heyvl-editor/index.html'));
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'Caesar Verifier',
   tagline: 'Verify probabilistic programs with Caesar, a deductive verifier built on the HeyVL intermediate verification language.',
   favicon: 'favicon.ico',
+  customFields: {playground},
 
   // Set the production url of your site here
   url: 'https://www.caesarverifier.org',
@@ -214,14 +219,14 @@ const config = {
           src: 'img/laurel.svg',
         },
         items: [
-          {to: '/docs/getting-started', label: 'Getting Started', position: 'left'},
-          {to: '/docs/getting-started/zoo', label: 'Examples', position: 'left'},
           {
             type: 'docSidebar',
             sidebarId: 'docsSidebar',
             position: 'left',
             label: 'Docs',
           },
+          {to: '/docs/getting-started/zoo', label: 'Examples', position: 'left'},
+          ...(playground ? [{to: '/playground', label: 'Playground', position: 'left'}] : []),
           {
             to: '/about',
             position: 'left',

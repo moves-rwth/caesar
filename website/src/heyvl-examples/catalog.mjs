@@ -81,14 +81,16 @@ const computation = ['--function-encoding', 'fuel-param-computation'];
 const fuel = ['--function-encoding', 'fuel-param'];
 const eMatching = ['--quantifier-instantiation', 'e-matching'];
 
-// These examples supply excerpts, downloads, and commands only for the proof rules.
+// Proof-rule examples are available in the editor without adding gallery cards.
 export const ruleExamples = [
   {
     id: 'classical-loop-variant',
+    docSection: 'proof-rules/omega-invariants#classical-loop-variants',
     variants: [variant('countdown', 'Countdown with a loop variant', 'tests/loop-rules/omega_invariants/classical-variant.heyvl', ['omega-invariants'], ['--werr'])],
   },
   {
     id: 'symmetric-random-walk',
+    docSection: 'proof-rules/ast-sublevel#usage',
     variants: [variant('square-rank', 'One-dimensional random walk', 'tests/loop-rules/ast_sublevel/random-walk-square-rank.heyvl', ['ast-sublevel'], ['--werr'])],
   },
 ];
@@ -399,6 +401,19 @@ export const examples = [
     variants: [variant('main', 'Success probability for any list length', 'tests/loop-rules/induction/chain/lossy_list.heyvl', ['invariants'], eMatching)],
   },
 ];
+
+export const playgroundExamples = [
+  ...examples,
+  ...ruleExamples.map(entry => ({...entry, title: 'Proof Rules', topics: []})),
+];
+
+export function programInfo(exampleId, variant) {
+  return {
+    id: exampleId + '/' + variant.id,
+    filename: variant.sourcePath.split('/').at(-1),
+    args: variant.args,
+  };
+}
 
 export function exampleUrl(example) {
   if (example.sourceOnly) {
